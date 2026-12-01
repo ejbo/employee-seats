@@ -52,7 +52,7 @@ The user interface is in Chinese.
 - **AI assistant and MCP** (needs AI): the top-bar 「AI 助手」 answers questions about people and free seats,
   changes employee details, moves a department or a list of people to another floor and exports seat tables.
   Every change is shown as a preview first and only applied, with an audit trail, once confirmed. The same
-  tools are available to external agents over MCP (`/api/mcp`, bearer tokens). See
+  tools are available to external agents such as Claude or Cursor over MCP (`/api/mcp`, personal tokens). See
   [office-import-and-assistant.md](docs/office-import-and-assistant.md) (Chinese).
 - **Photo to 3D object** (needs AI): turn a photo of a piece of furniture into a parametric 3D model, refine
   it with feedback, then adjust it part by part in the object builder.
@@ -125,8 +125,15 @@ Everything is configured through environment variables; [`.env.example`](.env.ex
 
 Signed-in accounts are linked to roster employees by employee number or email.
 
-**AI (optional)**: without it, floor plans and objects use the manual flows, and the AI buttons explain how
-to turn it on.
+**AI (optional)**: an admin opens 「管理 → AI 模型」 (`/admin/ai`), picks a provider and pastes an API key; no
+config files, no restart. The list leads with OpenAI, Claude, Gemini, DeepSeek, Qwen (通义千问), Zhipu GLM, Kimi
+and Doubao (豆包); 「更多」 adds Grok, OpenRouter, Mistral, Groq, Z.ai, MiniMax, SiliconFlow (硅基流动), Meta and
+local Ollama / LM Studio / vLLM, and any OpenAI- or Anthropic-compatible endpoint can be added as custom. A key
+pasted under the wrong provider connects to the one it belongs to. Besides the main model you can set a separate
+vision model for floor-plan and photo recognition. Keys are stored encrypted (AES-256-GCM, key derived from
+`AUTH_SECRET`) and only their last four characters are ever shown.
+
+Without settings on that page the environment variables are used; the page wins when both exist:
 
 | Provider | Example |
 |---|---|
@@ -134,9 +141,16 @@ to turn it on.
 | Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
 | Any OpenAI-compatible server (vLLM, Ollama, LiteLLM, model gateways) | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<a vision model>` |
 
-**MCP (optional)**: set `MCP_CREDENTIALS` (SHA-256 hashes of bearer tokens mapped to existing user ids) to
-open `POST /api/mcp`; without it the endpoint is off. Clients that send a browser `Origin` also need
-`MCP_ALLOWED_ORIGINS`. Setup: [office-import-and-assistant.md](docs/office-import-and-assistant.md#mcp).
+With neither, floor plans and objects use the manual flows; the 「AI 助手」 button still shows and takes admins
+straight to the settings page.
+
+**MCP (optional)**: the user menu's 「MCP 接入」 page (`/settings/mcp`) shows the endpoint, creates personal access
+tokens (shown once, stored as a SHA-256 hash, revocable at any time) and gives ready-to-paste configuration for
+Claude Code, Claude Desktop, Cursor and generic Streamable HTTP clients, plus the tool list. A token acts as the
+person who created it, with that account's current permissions; admins can see and revoke every token. The
+endpoint is off (404) until a token exists. `MCP_CREDENTIALS` (SHA-256 hashes mapped to user ids) still works;
+clients that send a browser `Origin` also need `MCP_ALLOWED_ORIGINS`. See
+[office-import-and-assistant.md](docs/office-import-and-assistant.md#mcp).
 
 ## Running inside Jboo
 
@@ -155,7 +169,7 @@ Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo
 `DEMO_MODE=true` turns an instance into a public demo with no sign-in: visitors land as a shared guest who can
 browse, assign seats, edit layouts, import rosters and create offices and custom objects, while account and
 permission management, AI (including the assistant and floor-plan recognition), MCP and deleting the sample
-offices are refused on the server. Guest requests are
+offices are refused on the server (the 「AI 助手」, 「AI 模型」 and 「MCP 接入」 entry points stay visible, read-only). Guest requests are
 rate-limited per IP, uploads, imports and the number of things guests create are capped, and
 `pnpm demo:reset` (run it nightly) removes what guests created and restores the sample offices. The owner
 signs in with a local account at `/auth/login?owner`. `FRAME_ANCESTORS` lets other sites embed the app in an

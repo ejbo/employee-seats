@@ -26,7 +26,7 @@
 - **花名册导入**：Excel / CSV / 直接粘贴；表头自动识别，认不出的列可以手动对应；先预览差异（新建、更新、落座、移动、释放、离职）再写入，有问题的行直接告诉你怎么改。
 - **户型图导入**：上传户型图后在图上描出房间、标定比例，生成可编辑的房间、墙和门；也可以只把它当底图。配置了 AI 时可先让视觉模型识别房间、工位区和每张桌面的编号与朝向（可分块精读），校对后一步生成，再用名单按座位编号批量落座；校对结果可存成导入包换电脑继续。
 - **照片生成 3D 物件**（需 AI）：上传家具照片生成参数化模型，可带反馈重新生成，生成后在物件编辑器里逐个部件调整。
-- **AI 助手与 MCP**（需 AI）：顶栏「AI 助手」用自然语言查人和空位、调整员工信息、按部门或名单批量换楼层、导出座位表；所有改动先给出可核对的预览，确认后才执行并记审计。同一套工具也通过 MCP（`/api/mcp`，Bearer token）提供给外部智能体。见 [AI 助手与 MCP](docs/office-import-and-assistant.md)。
+- **AI 助手与 MCP**（需 AI）：顶栏「AI 助手」用自然语言查人和空位、调整员工信息、按部门或名单批量换楼层、导出座位表；所有改动先给出可核对的预览，确认后才执行并记审计。同一套工具也通过 MCP（`/api/mcp`，个人令牌）提供给 Claude、Cursor 等外部智能体。见 [AI 助手与 MCP](docs/office-import-and-assistant.md)。
 - **示例办公室与使用指引**：一键加载 4 个示例办公室（7 层楼、上百个房间、近 900 件家具、300 多名员工：带形象墙的大堂、咖啡吧与中岛、游戏室、阅读角、专注舱），新用户第一次进楼层页会看到几步简短的指引，用户菜单里可随时重看。
 - **权限与审计**：超级管理员 → 管理员 → 办公室管理员 → 座位编辑 → 员工；所有改动都有审计日志。
 - **离线可用**：字体随应用分发，3D 家具是程序化模型，运行时不访问任何 CDN；只有可选的 AI 与 Jboo 接入需要访问外部服务。
@@ -90,7 +90,13 @@ pnpm dev                       # http://localhost:3000，首次打开创建超�
 
 登录账号按工号或邮箱自动关联到花名册里的员工。
 
-**AI（可选）**：不配置时，户型图和物件都走手动流程，相关按钮会提示如何开启。
+**AI（可选）**：管理员在「管理 → AI 模型」（`/admin/ai`）里选服务商、粘贴 API key 即可，不用改配置、不用重启。
+列表里有 OpenAI、Claude、Gemini、DeepSeek、通义千问、智谱 GLM、Kimi、豆包，「更多」里有 Grok、OpenRouter、Mistral、Groq、
+Z.ai、MiniMax、硅基流动、Meta 和本机的 Ollama / LM Studio / vLLM，也可以接自定义的 OpenAI / Anthropic 兼容端点；
+贴错行的 key 会自动连到它所属的服务商。主模型之外可以另设一个能看图的「识图模型」给户型图 / 照片识别用。
+key 用 AES-256-GCM 加密存库（密钥由 `AUTH_SECRET` 派生），页面上只显示末 4 位。
+
+页面上没有设置时，退回环境变量（适合用配置文件管理的部署）；页面上的设置优先：
 
 | 提供方 | 示例 |
 |---|---|
@@ -98,8 +104,12 @@ pnpm dev                       # http://localhost:3000，首次打开创建超�
 | Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
 | 任意 OpenAI 兼容服务（vLLM、Ollama、LiteLLM、企业网关） | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<支持图片输入的模型>` |
 
-**MCP（可选）**：设置 `MCP_CREDENTIALS`（token 的 SHA-256 哈希 → 现有用户 id）后开放 `POST /api/mcp`，未设置时该端点关闭；
-有浏览器 Origin 的客户端还需要 `MCP_ALLOWED_ORIGINS`。配置步骤见 [AI 助手与 MCP](docs/office-import-and-assistant.md#mcp)。
+都不配置时，户型图和物件走手动流程；「AI 助手」仍然显示，管理员点了直接进设置页。
+
+**MCP（可选）**：用户菜单 →「MCP 接入」（`/settings/mcp`）显示端点地址、建个人令牌（只显示一次、库里只存哈希、可随时撤销），
+并给出 Claude Code、Claude Desktop、Cursor 和通用 Streamable HTTP 客户端的配置与工具清单。令牌代表建它的人，权限随账号实时生效；
+管理员可以查看、撤销所有令牌。库里没有令牌时端点关闭（404）。也可以用 `MCP_CREDENTIALS` 写死凭据；有浏览器 Origin 的客户端还需要
+`MCP_ALLOWED_ORIGINS`。见 [AI 助手与 MCP](docs/office-import-and-assistant.md#mcp)。
 
 ## 在 Jboo 里使用
 
@@ -115,7 +125,8 @@ JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.exampl
 ## 公开演示
 
 `DEMO_MODE=true` 把实例变成免登录的公开演示：访客打开就以共享的「访客」身份进入，可以查看、分配座位、编辑布局、
-导入名单、新建办公室和自定义物件；账号与授权管理、AI（含 AI 助手与户型图识别）、MCP、删除示例办公室等操作在服务端拒绝。访客请求按 IP 限速，
+导入名单、新建办公室和自定义物件；账号与授权管理、AI（含 AI 助手与户型图识别）、MCP、删除示例办公室等操作在服务端拒绝
+（「AI 助手」「AI 模型」「MCP 接入」对访客可见、只读）。访客请求按 IP 限速，
 上传 / 导入 / 新建数量有更小的上限，`pnpm demo:reset`（建议每晚定时运行）删掉访客建的数据并恢复示例办公室。
 管理员从 `/auth/login?owner` 用本地账号登录。`FRAME_ANCESTORS` 允许其他站点用 iframe 嵌入。细节见
 [部署指南](docs/deploy.md#9-演示模式公开展示)。

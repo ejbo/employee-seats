@@ -93,9 +93,15 @@ curl -sI http://127.0.0.1:3200/auth/login                  # 子路径：/seats/
 
 - 服务器只能经代理访问外网时，在 systemd 单元里设置 `HTTPS_PROXY` 与 `NO_PROXY`；应用对 OIDC 和 LLM 请求逐主机决定是否走代理
   （`NO_PROXY` 里的主机、本机与私有网段直连）。
-- AI 识别户型图 / 照片生成物件 / AI 助手需要支持图片输入的模型：OpenAI、Anthropic，或任何 OpenAI 兼容端点（vLLM、Ollama…），见 `.env.example`。
-  不配置时户型图与物件退化为手动，「AI 助手」不出现。
-- MCP（`POST /api/mcp`）默认关闭；设置 `MCP_CREDENTIALS` 后开放，配置步骤见 [户型图快速导入、AI 助手与 MCP](office-import-and-assistant.md#mcp)。
+- AI（AI 助手、识别户型图、照片生成物件）：管理员登录后在「管理 → AI 模型」（`/admin/ai`）选服务商、粘贴 API key 即可，
+  国内外主流服务商（OpenAI、Claude、Gemini、DeepSeek、通义千问、智谱、Kimi、豆包、MiniMax、硅基流动、OpenRouter…）、
+  本机 Ollama / LM Studio / vLLM 与自定义 OpenAI / Anthropic 兼容端点都在列表里；可另设一个能看图的「识图模型」。
+  key 用 AES-256-GCM 加密存库（密钥由 `AUTH_SECRET` 派生），保存后立即生效、不用重启。
+  **更换 `AUTH_SECRET` 会让已保存的 key 无法解密**，需要在页面上重新输入。
+- 也可以继续用 `LLM_*` 环境变量（见 `.env.example`）：页面上没有设置时才用环境变量，页面上的设置优先。
+  两者都没有时户型图与物件退化为手动；「AI 助手」仍然显示，管理员点了会进设置页。
+- MCP（`POST /api/mcp`）：用户在「MCP 接入」（`/settings/mcp`）建个人令牌后开放（库里没有令牌、也没设 `MCP_CREDENTIALS` 时 404）。
+  页面上的端点地址由 `AUTH_URL` 推出（子路径部署时自动带上子路径）。配置步骤见 [户型图快速导入、AI 助手与 MCP](office-import-and-assistant.md#mcp)。
   反向代理不要缓存或改写这个路径，请求体可能较大（上传图纸 / 名单的 base64），代理的请求体上限按 `MAX_UPLOAD_MB` 留余量。
 
 ## 7. 常见故障
@@ -121,7 +127,7 @@ git pull && pnpm install --frozen-lockfile && pnpm db:deploy && pnpm build && su
 ## 9. 演示模式（公开展示）
 
 `DEMO_MODE=true` 把实例变成免登录的公开演示。访客打开任何页面都会自动以共享的「访客」账号进入，不需要密码或验证码；
-顶栏有一个「演示」标记。门禁在 API 层（`src/lib/auth/guards.ts`），界面只是把做不了的按钮藏起来：
+顶栏有一个「演示」标记。门禁在 API 层（`src/lib/auth/guards.ts`），界面只是把做不了的按钮藏起来或停用：
 
 | 访客可以 | 访客不可以（服务端 403 `demo_forbidden`） |
 |---|---|
@@ -129,6 +135,7 @@ git pull && pnpm install --frozen-lockfile && pnpm db:deploy && pnpm build && su
 | 在示例办公室里分配座位、编辑布局、导入名单、加楼层 | 删除或改名示例办公室、示例楼层，改动示例部门 |
 | 新建办公室（完全可管理，含删除）、楼层、员工、部门 | 动其他账号建的办公室（只读）与自定义物件 |
 | 手动搭建自定义物件、手动描摹户型图 | AI 识别（户型图 / 照片生成物件）、AI 助手、MCP、加载 / 移除示例数据、改密码 |
+| 打开「AI 助手」（只显示「公开演示不运行 AI 助手」）、只读查看「AI 模型」「MCP 接入」 | 修改 AI 设置、看 key（连末 4 位与地址都不返回）、建 / 撤销 MCP 令牌 |
 
 变更记录里访客只看得到访客账号自己的操作。
 
@@ -144,7 +151,8 @@ git pull && pnpm install --frozen-lockfile && pnpm db:deploy && pnpm build && su
 | `DEMO_MAX_OBJECTS` | 40 | 访客最多新建的自定义物件数 |
 
 另有固定上限：每个办公室 12 个楼层、每层 2000 个座位。限速在进程内按客户端 IP 计（依次取 `CF-Connecting-IP`、
-`X-Real-IP`、`X-Forwarded-For` 的第一个地址），所以应用必须只监听本机、前面是反向代理或隧道。不要配置 `LLM_*`。
+`X-Real-IP`、`X-Forwarded-For` 的第一个地址），所以应用必须只监听本机、前面是反向代理或隧道。
+访客用不了 AI，所以通常不必配置模型；管理员从 `/auth/login?owner` 登录后可以在「管理 → AI 模型」设置（只对管理员自己生效）。
 
 **上线顺序**：先在本机（`http://127.0.0.1:<端口>/auth/setup`）建好管理员账号，再把实例暴露到公网；
 之后管理员从 `/auth/login?owner` 登录（访客账号不算「已有账号」，所以没建管理员之前 `/auth/setup` 对任何人开放）。

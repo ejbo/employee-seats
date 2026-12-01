@@ -1,5 +1,6 @@
-import type { LLMCompleteOptions, LLMCompletion, LLMMessage, LLMProvider } from "./types";
+import { LLMHttpError, type LLMCompleteOptions, type LLMCompletion, type LLMMessage, type LLMProvider } from "./types";
 import { acquireLlmSlot, completeDeadline } from "./limits";
+import { describeProviderFailure } from "./connect";
 
 interface AnthropicMessagesResponse {
   content: Array<{ type: string; text?: string }>;
@@ -11,6 +12,8 @@ export interface AnthropicProviderOptions {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** 报错里的服务商名 */
+  name?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -27,9 +30,11 @@ export class AnthropicProvider implements LLMProvider {
   private readonly apiKey: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly name: string;
 
   constructor(opts: AnthropicProviderOptions) {
     this.apiKey = opts.apiKey;
+    this.name = opts.name ?? "Anthropic";
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.model = opts.model;
     this.fetchImpl = opts.fetchImpl ?? fetch;
@@ -52,7 +57,8 @@ export class AnthropicProvider implements LLMProvider {
       });
       if (!res.ok) {
         const text = await res.text().catch(() => "");
-        throw new Error(`Anthropic ${res.status}: ${text.slice(0, 240)}`);
+        console.error("[llm] anthropic error", res.status, text.slice(0, 500));
+        throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text));
       }
       const json = (await res.json()) as AnthropicMessagesResponse;
       const text = json.content

@@ -219,8 +219,27 @@ The seat-table export uses the same headers as the import, so export → edit �
 Without model configuration the AI buttons fall back to manual flows; the APIs answer
 `503 ai_not_configured`, and model-side failures return `502 ai_failed` with a message.
 
-- **Providers** (`src/lib/llm`): Anthropic or any OpenAI-compatible endpoint, chosen by environment
-  variables, with text and image message parts. Replies are parsed with `extractJsonObject` (strips
+- **Configuration** (`src/lib/llm/settings.ts`, `admin.ts`, page 「管理 → AI 模型」 at `/admin/ai`, ADMIN):
+  one instance-wide main model (`chat`: assistant) and an optional vision model (`vision`: floor-plan and
+  photo recognition; absent = same as main). Saved settings live in the `AiModelSetting` table and win over
+  the `LLM_*` environment variables, which remain the fallback. Reads are cached for a few seconds on
+  `globalThis` and invalidated on every save, so changes apply without a restart. API keys are sealed with
+  AES-256-GCM under a key derived from `AUTH_SECRET` by HKDF (`secret.ts`); the browser only ever sees the
+  last four characters (demo guests not even that), a saved key is only sent back to the address it was
+  saved for, and a keyless vision setting borrows the main key only at the very same address. A key that
+  can no longer be decrypted (rotated `AUTH_SECRET`) counts as not configured and asks for a new one.
+  Changes are audited (`ai.update` / `ai.remove`) without keys.
+- **Provider presets** (`src/lib/llm/presets.ts`, logos in `public/providers/`): OpenAI, Claude, Gemini,
+  DeepSeek, 通义千问, 智谱 GLM, Kimi, 豆包 up front; Grok, OpenRouter, Mistral, Groq, Z.ai, MiniMax,
+  硅基流动, Meta, Ollama, LM Studio, vLLM under 「更多」; plus custom OpenAI- or Anthropic-compatible
+  endpoints. Pasting a key into a row connects it (`connect.ts`, `discover.ts`): a key with a recognisable
+  prefix goes to its own provider and is never sent to the row it was pasted under, regional alternate
+  addresses are tried, the provider's model list decides the starting model (recommended first, then the
+  preset's patterns), and providers without a model list are probed with their recommended models.
+  「测试连接」 sends one tiny completion (with a 32 px image for the vision slot) and reports latency or the
+  provider's error, translated; non-JSON bodies are never echoed back.
+- **Providers** (`src/lib/llm`): Anthropic or any OpenAI-compatible endpoint, with text and image message
+  parts. `getProvider(slot)` / `isLLMConfigured(slot)` are async and read the effective configuration. Replies are parsed with `extractJsonObject` (strips
   reasoning blocks, finds the first parseable object) rather than provider-specific `response_format`,
   which self-hosted servers support unevenly. Calls go through a concurrency limiter with timeouts.
 - **Floor-plan import** (`src/lib/ai/floorplan*.ts`, `workstations.ts`, editor wizard; entry: floor header
@@ -258,11 +277,20 @@ endpoint: `list_offices`, `find_employees`, `list_seats`, `preview_roster`, `pre
   tool definitions, the user's office list and query results; it cannot execute proposals. Uploaded
   CSV / XLSX rosters are kept server-side and passed to the tools whole. Floor-plan images and import
   packages open the import wizard on the chosen floor.
+- **Assistant entry**: the top-bar button is there for every signed-in user. Without a configured model
+  an admin's click goes to `/admin/ai` and everyone else gets a one-line note in the panel.
 - **MCP** (`POST /api/mcp`): stateless Streamable HTTP with JSON responses via the official TypeScript SDK.
-  Off (404) unless `MCP_CREDENTIALS` maps SHA-256 hashes of bearer tokens to existing user ids; browser
-  origins must match `AUTH_URL` or `MCP_ALLOWED_ORIGINS`.
-- **Demo mode**: the guest account is refused by every assistant route, by MCP and by the recognition
-  APIs (`403 demo_forbidden`), and the UI hides the entry points.
+  Personal access tokens are created on 「MCP 接入」 (`/settings/mcp`, user menu and an `/admin` card):
+  `esk_` + 32 random bytes, shown once, stored as SHA-256 with the last four characters, created / last-used
+  times (`McpToken`, `src/lib/assistant/mcp-tokens.ts`). A token acts as its user with that user's current
+  permissions; revoking deletes the row. Admins can list and revoke everyone's tokens; creation and
+  revocation are audited. `MCP_CREDENTIALS` (SHA-256 hashes → user ids) still works alongside. The endpoint
+  is off (404) unless a database token exists or `MCP_CREDENTIALS` is set; browser origins must match
+  `AUTH_URL` or `MCP_ALLOWED_ORIGINS`. The page shows the endpoint (derived from `AUTH_URL`, so it includes
+  the base path), the tool list (`mcp-tools.ts`, shared with `tools/list`) and client snippets.
+- **Demo mode**: the guest account is refused by every assistant route, by MCP, by the recognition APIs,
+  the AI settings writes and the token routes (`403 demo_forbidden`). The entry points stay visible: the
+  assistant panel opens with a one-line note, and `/admin/ai` and `/settings/mcp` render read-only.
 
 See [office-import-and-assistant.md](office-import-and-assistant.md) (Chinese) for usage and MCP setup.
 
@@ -283,5 +311,7 @@ layout diffing, decor migration, rectilinear geometry, wall derivation, rooms, s
 and renumbering, room fill, LLM JSON extraction, floor-plan normalization, workstation recognition and
 tiling, the object DSL and the built-in library (every item's spec, size, 2D glyph and mounting rules,
 workstation dressing), stairs / elevator fixtures, 3D building, the assistant's previews and execution
-(permissions, expiry, tampering, replays) and the MCP transport through the real SDK. Tests need no
+(permissions, expiry, tampering, replays), the MCP transport through the real SDK (environment and
+database tokens, revocation, guests), AI provider presets and key detection, key encryption, the
+database-over-env precedence and the guest refusals on the AI settings and token routes. Tests need no
 database.

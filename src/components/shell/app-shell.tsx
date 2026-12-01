@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/guards";
 import type { OfficeGroup } from "@/lib/offices/queries";
+import type { AssistantState } from "@/components/assistant/assistant-launcher";
 import { TopBar } from "./top-bar";
 import { Sidebar } from "./sidebar";
 import { GuideProvider } from "@/components/guide/guide-provider";
@@ -14,8 +15,8 @@ export function AppShell({
   user: Actor;
   groups: OfficeGroup[];
   demo: boolean;
-  /** 顶栏显示「AI 助手」：配置了模型且不是演示访客 */
-  assistant: boolean;
+  /** 顶栏「AI 助手」的状态（见 assistant-launcher.tsx） */
+  assistant: AssistantState;
   children: React.ReactNode;
 }) {
   return (

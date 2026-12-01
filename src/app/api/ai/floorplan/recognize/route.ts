@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     if (!floor) throw new ApiError(404, "not_found");
     const gate = await gateApi({ office: floor.officeId, need: "MANAGER", guest: "deny" });
     if (!gate.ok) return gate.response;
-    if (!isLLMConfigured()) throw new ApiError(503, "ai_not_configured", { message: "服务端未配置 AI 模型（LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL）" });
+    if (!(await isLLMConfigured("vision"))) throw new ApiError(503, "ai_not_configured", { message: "AI 模型未配置：管理员在「管理 → AI 模型」设置" });
     const started = Date.now();
     const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal });
     await writeAudit(prisma, gate.actor, {

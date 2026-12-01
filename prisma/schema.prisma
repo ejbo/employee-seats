@@ -57,6 +57,7 @@ model User {
   grants      OfficePermission[] @relation("GrantHolder")
   grantsGiven OfficePermission[] @relation("GrantGiver")
   auditLogs   AuditLog[]
+  mcpTokens   McpToken[]
 
   @@unique([provider, subject])
   @@index([employeeNo])
@@ -274,5 +275,44 @@ model ObjectType {
   updatedAt    DateTime @updatedAt
 
   @@index([isActive, category])
+  @@schema("employee_seats")
+}
+
+/// AI 模型设置（「管理 → AI 模型」）。slot：chat = 主模型（助手、识别）；vision = 识图模型（户型图 / 照片识别，
+/// 没有这一行 = 同主模型）。有 chat 行时优先于 LLM_* 环境变量（src/lib/llm/settings.ts）。
+/// API key 用 AES-256-GCM 加密存储（密钥由 AUTH_SECRET 经 HKDF 派生，src/lib/llm/secret.ts），从不回传浏览器。
+model AiModelSetting {
+  slot        String   @id
+  /// 服务商预设 id（src/lib/llm/presets.ts：openai / anthropic / qwen / … / custom）
+  preset      String
+  /// 接口风格：openai（OpenAI 兼容）| anthropic（Anthropic 兼容）
+  kind        String
+  baseUrl     String
+  model       String
+  /// 加密后的 API key（本地模型等免 key 的为空）
+  apiKeyEnc   String?
+  /// key 末 4 位，界面只显示这个
+  keyHint     String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@schema("employee_seats")
+}
+
+/// MCP 个人访问令牌（「MCP 接入」页创建）。只存 SHA-256；令牌代表其所属用户，权限随用户实时生效。
+model McpToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  /// SHA-256(令牌) 十六进制
+  tokenHash  String    @unique
+  /// 令牌末 4 位（列表里区分用）
+  hint       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
   @@schema("employee_seats")
 }

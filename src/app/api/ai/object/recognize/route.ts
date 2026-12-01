@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       const anyOffice = await prisma.officePermission.count({ where: { userId: gate.actor.id, role: "MANAGER" } });
       if (!anyOffice) throw new ApiError(403, "forbidden");
     }
-    if (!isLLMConfigured()) throw new ApiError(503, "ai_not_configured", { message: "服务端未配置 AI 模型（LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL）" });
+    if (!(await isLLMConfigured("vision"))) throw new ApiError(503, "ai_not_configured", { message: "AI 模型未配置：管理员在「管理 → AI 模型」设置" });
     const body = await parseBody(req, bodySchema);
     const { result } = await recognizeObject({ image: body.image, prompt: body.prompt, previous: body.previous, feedback: body.feedback, signal: req.signal });
     const spec = toObjectSpec(result, `custom-${Date.now().toString(36)}`);

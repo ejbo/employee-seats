@@ -22,8 +22,10 @@ function downloadFile(file: NonNullable<AssistantReply["download"]>) {
   const url = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
   const a = document.createElement("a"); a.href = url; a.download = file.filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { data } = useSWR<{ offices: Office[] }>(open ? "/api/assistant/context" : null, fetcher);
+/** notice：不能用时（未配置 / 公开演示）只显示这一句，输入框停用，也不请求助手接口。 */
+export function AssistantPanel({ open, onOpenChange, notice }: { open: boolean; onOpenChange: (v: boolean) => void; notice?: string }) {
+  const off = Boolean(notice);
+  const { data } = useSWR<{ offices: Office[] }>(open && !off ? "/api/assistant/context" : null, fetcher);
   const pathname = usePathname(), router = useRouter();
   const { mutate } = useSWRConfig();
   const [officeChoice, setOfficeChoice] = useState<string | null>(null), [floorChoice, setFloorChoice] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const add = (role: Message["role"], reply: AssistantReply) => setMessages((m) => [...m, { ...reply, id: crypto.randomUUID(), role }]);
   async function send() {
-    if (busy || executing || (!text.trim() && !file)) return;
+    if (off || busy || executing || (!text.trim() && !file)) return;
     if (file && !officeId) { toast.error("请先选择办公室"); return; }
     if (file && (file.type.startsWith("image/") || file.name.endsWith(".json"))) {
       if (!floorId || !office?.canManage) { toast.error("请选择有管理权限的目标楼层"); return; }
@@ -83,12 +85,13 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
     <DialogContent className="bottom-3 left-auto right-3 top-3 flex w-[calc(100%-1.5rem)] max-w-xl translate-x-0 translate-y-0 flex-col gap-3 p-4">
       <DialogHeader className="pr-8"><DialogTitle className="flex items-center gap-2"><Sparkles className="h-4 w-4" />AI 助手</DialogTitle><DialogDescription className="sr-only">查找员工与空位、预览花名册调整和批量搬迁、导出座位表、导入户型图</DialogDescription></DialogHeader>
       <div className="grid grid-cols-2 gap-2">
-        <select aria-label="助手当前办公室" className="h-8 min-w-0 rounded-md border border-border bg-surface px-2 text-xs" value={officeId} onChange={(e) => { setOfficeChoice(e.target.value); setFloorChoice(""); }}><option value="">选择办公室</option>{offices.map((o) => <option key={o.id} value={o.id}>{o.city} · {o.name}</option>)}</select>
-        <select aria-label="助手当前楼层" className="h-8 min-w-0 rounded-md border border-border bg-surface px-2 text-xs" value={floorId} onChange={(e) => setFloorChoice(e.target.value)}><option value="">整个办公室</option>{office?.floors.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+        <select aria-label="助手当前办公室" disabled={off} className="h-8 min-w-0 rounded-md border border-border bg-surface px-2 text-xs disabled:opacity-50" value={officeId} onChange={(e) => { setOfficeChoice(e.target.value); setFloorChoice(""); }}><option value="">选择办公室</option>{offices.map((o) => <option key={o.id} value={o.id}>{o.city} · {o.name}</option>)}</select>
+        <select aria-label="助手当前楼层" disabled={off} className="h-8 min-w-0 rounded-md border border-border bg-surface px-2 text-xs disabled:opacity-50" value={floorId} onChange={(e) => setFloorChoice(e.target.value)}><option value="">整个办公室</option>{office?.floors.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-live="polite" aria-busy={busy}>
+        {notice && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{notice}</p>}
         {!messages.length && <div className="space-y-2 py-2 text-sm">
-          {["查看当前楼层的空闲工位", "导出当前楼层的座位表", "把一个部门搬到另一个楼层", "发送户型图，生成房间和工位"].map((t) => <button key={t} type="button" className="block w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted" onClick={() => (t.startsWith("发送户型图") ? fileRef.current?.click() : setText(t))}>{t}</button>)}
+          {["查看当前楼层的空闲工位", "导出当前楼层的座位表", "把一个部门搬到另一个楼层", "发送户型图，生成房间和工位"].map((t) => <button key={t} type="button" disabled={off} className="block w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted disabled:pointer-events-none disabled:opacity-50" onClick={() => (t.startsWith("发送户型图") ? fileRef.current?.click() : setText(t))}>{t}</button>)}
         </div>}
         {messages.map((m) => <article key={m.id} className={m.role === "user" ? "ml-10 rounded-xl bg-muted px-3 py-2" : "space-y-2"}>
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.message}</p>
@@ -99,8 +102,8 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
       </div>
       <form className="space-y-2 border-t border-border pt-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {file && <div className="flex items-center justify-between rounded bg-muted px-2 py-1 text-xs"><span className="truncate">{file.name}</span><button type="button" aria-label="移除附件" onClick={() => setFile(null)}><X className="h-4 w-4" /></button></div>}
-        <Textarea aria-label="给 AI 助手的指令" rows={3} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：把 2F 的研发一部搬到 3F（先预览）" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-        <div className="flex items-center justify-between"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" />发送文件</Button><Button type="submit" size="sm" disabled={busy || !!executing || (!text.trim() && !file)}><Send className="h-4 w-4" />发送</Button></div>
+        <Textarea aria-label="给 AI 助手的指令" disabled={off} rows={3} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：把 2F 的研发一部搬到 3F（先预览）" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+        <div className="flex items-center justify-between"><Button type="button" variant="outline" size="sm" disabled={off || busy} onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" />发送文件</Button><Button type="submit" size="sm" disabled={off || busy || !!executing || (!text.trim() && !file)}><Send className="h-4 w-4" />发送</Button></div>
         <input ref={fileRef} type="file" accept=".png,.jpg,.jpeg,.webp,.csv,.xlsx,.txt,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size > 20 * 1024 * 1024) toast.error("附件最大 20 MB"); else setFile(f ?? null); e.target.value = ""; }} />
       </form>
     </DialogContent>

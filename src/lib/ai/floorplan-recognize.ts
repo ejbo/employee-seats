@@ -42,7 +42,7 @@ export interface RecognizeInput {
 }
 
 export async function recognizeFloorPlan(input: RecognizeInput): Promise<{ result: Recognized; raw: string }> {
-  const provider = getProvider();
+  const provider = await getProvider("vision");
   const parts: LLMPart[] = [{ type: "image", mime: input.image.mime, base64: input.image.base64 }, { type: "text", text: `请识别这张户型图。${input.hints ? `补充信息：${input.hints}` : ""}` }];
   const reply = await provider.complete({ system: SYSTEM_PROMPT + (input.pass === "workstations" ? "\n本次是局部高清工位精读：仅输出包含 workstations 的 JSON 对象，不要返回 outline 或其他键。坐标相对于这张局部图片。" : ""), messages: [{ role: "user", content: parts }], json: true, maxTokens: 16000, signal: input.signal });
   if (reply.finishReason === "length" || reply.finishReason === "max_tokens") throw new Error("识别输出被模型长度限制截断。请拆分图纸或分别上传局部图纸。");

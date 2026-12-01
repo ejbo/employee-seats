@@ -56,7 +56,7 @@ export function ObjectManager() {
         <Button variant="outline" onClick={() => setStudio({ kind: "new", source: "photo" })}>
           <Sparkles className="h-4 w-4" />
           从照片生成
-          {ai && !ai.configured && <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">未配置</span>}
+          {ai && !ai.vision && <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">未配置</span>}
         </Button>
       </div>
 

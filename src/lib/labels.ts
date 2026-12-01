@@ -74,6 +74,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   demo_limit: "已达到演示环境的数量上限",
   rate_limited: "操作太频繁，请稍后再试",
   body_too_large: "提交的内容太大",
+  ai_not_configured: "AI 模型未配置",
+  ai_failed: "模型调用失败",
+  ai_key_unreadable: "保存的 API key 无法解密，请重新输入",
+  too_many_tokens: "令牌太多了，先撤销不用的",
 };
 
 export function errorMessage(code: string | undefined, fallback = "操作失败"): string {

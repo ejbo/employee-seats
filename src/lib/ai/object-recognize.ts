@@ -13,7 +13,7 @@ export interface RecognizeObjectInput {
 }
 
 export async function recognizeObject(input: RecognizeObjectInput): Promise<{ result: GeneratedObject; raw: string }> {
-  const provider = getProvider();
+  const provider = await getProvider("vision");
   const parts: LLMPart[] = [{ type: "image", mime: input.image.mime, base64: input.image.base64 }, { type: "text", text: `请把这个物件建成参数化模型。${input.prompt ? `要求：${input.prompt}` : ""}` }];
   const messages: LLMMessage[] = [{ role: "user", content: parts }];
   if (input.previous && input.feedback) {

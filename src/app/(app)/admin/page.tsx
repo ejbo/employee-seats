@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Boxes, Building2, ClipboardList, Palette, UserCog } from "lucide-react";
+import { Boxes, Building2, ClipboardList, Palette, Plug, Sparkles, UserCog } from "lucide-react";
 import { requireRole } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { isSuperAdmin } from "@/lib/permissions";
@@ -15,6 +15,8 @@ const CARDS = [
   { href: "/admin/users", title: "用户与权限", desc: "查看登录用户与授权，任免管理员", icon: UserCog, ready: true },
   { href: "/admin/audit", title: "变更记录", desc: "谁在何时改了什么", icon: ClipboardList, ready: true },
   { href: "/admin/objects", title: "自定义物件", desc: "手动搭建或照片生成的 3D 物件：新建、编辑、停用", icon: Boxes, ready: true },
+  { href: "/admin/ai", title: "AI 模型", desc: "AI 助手与户型图、照片识别用的模型和 API key", icon: Sparkles, ready: true },
+  { href: "/settings/mcp", title: "MCP 接入", desc: "让 Claude、Cursor 等客户端用令牌查询和调整座位", icon: Plug, ready: true },
 ];
 
 export default async function AdminPage() {

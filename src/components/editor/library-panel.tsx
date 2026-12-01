@@ -165,7 +165,7 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "photo" })} data-tour="library-photo">
             <Sparkles className="h-3.5 w-3.5" />
             从照片生成
-            {ai && !ai.configured && <span className="rounded bg-muted px-1 text-[9px] font-normal text-muted-foreground">未配置</span>}
+            {ai && !ai.vision && <span className="rounded bg-muted px-1 text-[9px] font-normal text-muted-foreground">未配置</span>}
           </Button>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "parts" })} data-tour="library-custom">
             <Plus className="h-3.5 w-3.5" />

@@ -86,7 +86,8 @@ const fields = z.object({
   no_proxy: optStr(),
 
   // ── AI（户型图识别 / 照片生成物件；未配置时相关功能退化为手动）─────────────
-  // LLM_PROVIDER=anthropic | openai-compatible（OpenAI、vLLM、Ollama 等），见 .env.example
+  // LLM_PROVIDER=anthropic | openai-compatible（OpenAI、vLLM、Ollama 等），见 .env.example。
+  // 「管理 → AI 模型」里有设置时以界面为准，这些只是后备（src/lib/llm/settings.ts）。
   LLM_PROVIDER: optStr(),
   LLM_BASE_URL: optStr(),
   LLM_API_KEY: optStr(),
@@ -95,8 +96,8 @@ const fields = z.object({
   OPENAI_API_KEY: optStr(),
 
   // ── MCP（/api/mcp；见 docs/office-import-and-assistant.md）─────────────────────────────
-  // 独立 Bearer 凭据：JSON 数组 [{ tokenHash: SHA-256 十六进制, userId }]，绑定现有用户；
-  // 不设置 = MCP 关闭（404）。浏览器类客户端带 Origin 时须与 AUTH_URL 同源或列在下面。
+  // 写死的 Bearer 凭据（「MCP 接入」页建的个人令牌之外）：JSON 数组 [{ tokenHash: SHA-256 十六进制, userId }]，
+  // 绑定现有用户；库里没有令牌也不设置这个 = MCP 关闭（404）。浏览器类客户端带 Origin 时须与 AUTH_URL 同源或列在下面。
   MCP_CREDENTIALS: optStr(),
   MCP_ALLOWED_ORIGINS: list(),
 

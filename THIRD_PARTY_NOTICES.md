@@ -13,6 +13,7 @@ Docker image), which is where the authoritative terms live.
 | [three.js](https://threejs.org) | MIT | client bundle (3D view) | Copyright © 2010-2026 three.js authors |
 | [Geist](https://vercel.com/font) and Geist Mono fonts (npm `geist`) | SIL Open Font License 1.1 | self-hosted font files in the build output | Copyright (c) 2023 Vercel, in collaboration with basement.studio |
 | [shadcn/ui](https://ui.shadcn.com) | MIT | `src/components/ui/*` follow shadcn/ui's component patterns (adapted) | Copyright (c) 2023 shadcn |
+| [LobeHub Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.102.0) | MIT | `public/providers/*.svg`, unmodified copies (renamed; see `public/providers/README.md` and `LICENSE` there) | Copyright (c) 2023 LobeHub. The marks belong to their owners and only identify which service a row connects to. |
 
 ## Licenses that deserve a second look
 

@@ -10,7 +10,9 @@ import { ApiError } from "@/lib/api";
 import { isGuestAccount } from "@/lib/demo/mode";
 import { fileLimits } from "@/lib/demo/guest";
 import { parseUpload } from "@/lib/import/parse";
-import { runAssistantTool, toolSchemas, toolDescriptions, executeProposal, requireOffice, type AssistantTool } from "./service";
+import { runAssistantTool, toolSchemas, executeProposal, requireOffice, type AssistantTool } from "./service";
+import { anyMcpToken, findMcpToken, touchMcpToken } from "./mcp-tokens";
+import { executeSchema, fileSchema, MCP_INSTRUCTIONS, mcpToolDefinitions } from "./mcp-tools";
 
 const credentialsSchema = z.array(z.object({ tokenHash: z.string().toLowerCase().regex(/^[0-9a-f]{64}$/), userId: z.string().min(1) })).max(100);
 export type McpCredential = z.infer<typeof credentialsSchema>[number];
@@ -38,28 +40,31 @@ export function matchCredential(credentials: McpCredential[], token: string): Mc
 }
 
 /**
- * MCP 请求的身份：Bearer token → 绑定的现有用户。每次请求重新读用户行，停用账号立即失效；
- * 演示模式的共享访客账号永远不能用 MCP。
+ * MCP 请求的身份：Bearer token → 绑定的现有用户。先查「MCP 接入」页建的令牌（库里存 SHA-256），
+ * 再查 MCP_CREDENTIALS。每次请求重新读用户行，停用账号立即失效；演示模式的共享访客账号永远不能用 MCP。
  */
-export async function mcpActor(req: Request, credentials: McpCredential[]): Promise<Actor> {
+export async function mcpActor(req: Request, credentials: McpCredential[] | null): Promise<Actor> {
   const supplied = req.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!supplied || supplied.length < 32 || supplied.length > 512) throw new ApiError(401, "unauthenticated");
-  const match = matchCredential(credentials, supplied);
-  if (!match) throw new ApiError(401, "unauthenticated");
-  const user = await prisma.user.findUnique({ where: { id: match.userId }, select: { id: true, name: true, email: true, employeeNo: true, role: true, isActive: true, provider: true, subject: true } });
+  const dbToken = await findMcpToken(prisma, supplied);
+  const userId = dbToken?.userId ?? (credentials ? matchCredential(credentials, supplied)?.userId : undefined);
+  if (!userId) throw new ApiError(401, "unauthenticated");
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, employeeNo: true, role: true, isActive: true, provider: true, subject: true } });
   if (!user?.isActive) throw new ApiError(401, "unauthenticated");
   if (isGuestAccount(user)) throw new ApiError(403, "demo_forbidden");
+  if (dbToken) await touchMcpToken(prisma, dbToken);
   return { id: user.id, name: user.name, email: user.email, employeeNo: user.employeeNo, role: user.role, canChangePassword: false, guest: false };
 }
-const executeSchema = z.object({ token: z.string().min(1).max(8_000_000), confirm: z.literal(true) });
-const fileSchema = z.object({ officeId: z.string().min(1), filename: z.string().max(200), base64: z.string().max(28_000_000), mode: z.enum(["merge", "replace"]).default("merge") });
+
+/** MCP 端点开着吗：库里有令牌，或设置了 MCP_CREDENTIALS。 */
+export async function mcpEnabled(credentials: McpCredential[] | null): Promise<boolean> {
+  return Boolean(credentials) || (await anyMcpToken(prisma));
+}
+
 export async function handleMcp(req: Request, actor: Actor) {
-  const server = new Server({ name: "employee-seats", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: "先查询真实楼层/员工信息；修改必须先 preview，向用户展示全部变更并获得确认后才能 execute_proposal。上传图纸用 recognize_floorplan，再校准比例、preview_layout。" });
-  const definitions = Object.entries(toolSchemas).map(([name, schema]) => ({ name, description: toolDescriptions[name as AssistantTool], inputSchema: z.toJSONSchema(schema, { target: "draft-7" }) as { type: "object" }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: name === "recognize_floorplan" } }));
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...definitions,
-    { name: "preview_roster_file", description: "上传 CSV/XLSX 的 base64，预览全部花名册行与落座变更。", inputSchema: z.toJSONSchema(fileSchema, { target: "draft-7" }) as { type: "object" }, annotations: { readOnlyHint: true, openWorldHint: false } },
-    { name: "execute_proposal", description: "执行用户已确认的预览 token。必须先向用户展示预览并取得确认；token 15 分钟过期，绑定当前用户，数据变化时拒绝执行。", inputSchema: z.toJSONSchema(executeSchema, { target: "draft-7" }) as { type: "object" }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } },
-  ] }));
+  const server = new Server({ name: "employee-seats", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS });
+  const tools = mcpToolDefinitions();
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
       let result: unknown;

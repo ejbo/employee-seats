@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
-import { ChevronDown, Compass, KeyRound, Loader2, LogOut } from "lucide-react";
+import { ChevronDown, Compass, KeyRound, Loader2, LogOut, Plug } from "lucide-react";
 import type { Actor } from "@/lib/auth/guards";
 import { api, ApiClientError } from "@/lib/api-client";
 import { errorMessage, ROLE_LABELS } from "@/lib/labels";
@@ -54,7 +55,13 @@ export function UserMenu({ user }: { user: Actor }) {
               </div>
             )}
           </DropdownMenuLabel>
-          {(replayGuide || !user.guest) && <DropdownMenuSeparator />}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/settings/mcp">
+              <Plug className="mr-2 h-4 w-4" />
+              MCP 接入
+            </Link>
+          </DropdownMenuItem>
           {replayGuide && (
             <DropdownMenuItem onSelect={() => replayGuide()}>
               <Compass className="mr-2 h-4 w-4" />
