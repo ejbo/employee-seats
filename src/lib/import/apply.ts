@@ -76,7 +76,7 @@ export async function runImport(
   return prisma.$transaction(
     async (tx) => {
       const snapshot = await loadImportSnapshot(tx, input.officeId);
-      const diff = computeImportDiff({ rows: input.rows, mode: input.mode, snapshot, actorIsAdmin: isAdmin(actor.role) });
+      const diff = computeImportDiff({ rows: input.rows, mode: input.mode, snapshot, actorIsAdmin: isAdmin(actor.role) && !actor.guest });
       if (diff.errors.length) throw new ApiError(400, "import_errors", { errors: diff.errors });
       if (diff.hash !== input.expectedHash) throw new ApiError(409, "preview_stale");
 

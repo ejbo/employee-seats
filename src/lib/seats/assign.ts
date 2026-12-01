@@ -61,7 +61,8 @@ export async function assignSeat(actor: Actor, seatId: string, employeeId: strin
     const from = employee.seat;
     if (from) {
       if (!opts.allowMove) throw new ApiError(409, "employee_seated", { seat: { id: from.id, code: from.code, floorName: from.floor.name } });
-      if (from.officeId !== seat.officeId && !isAdmin(actor.role)) throw new ApiError(403, "cross_office_move_forbidden");
+      // 演示访客不跨办公室移动（另一端可能是只读的办公室）
+      if (from.officeId !== seat.officeId && (!isAdmin(actor.role) || actor.guest)) throw new ApiError(403, "cross_office_move_forbidden");
       await tx.seat.update({ where: { id: from.id }, data: { employeeId: null } });
     }
 
@@ -112,7 +113,7 @@ export async function swapSeats(actor: Actor, seatId: string, otherSeatId: strin
     const b = await tx.seat.findUnique({ where: { id: otherSeatId }, select: seatSelect });
     if (!a || !b) throw new ApiError(404, "not_found");
     if (a.status !== "ACTIVE" || b.status !== "ACTIVE") throw new ApiError(409, "seat_not_assignable");
-    if (a.officeId !== b.officeId && !isAdmin(actor.role)) throw new ApiError(403, "cross_office_move_forbidden");
+    if (a.officeId !== b.officeId && (!isAdmin(actor.role) || actor.guest)) throw new ApiError(403, "cross_office_move_forbidden");
     if (!a.employeeId && !b.employeeId) return { seats: [a, b] };
     const batchId = newBatchId();
     // 先清空再写入，绕开 employeeId 唯一约束

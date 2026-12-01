@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     if (parsed.rows.length === 0 || hasBlockingProblems(problems)) return NextResponse.json({ ...base, diff: null });
 
     const snapshot = await loadImportSnapshot(prisma, officeId);
-    const diff = computeImportDiff({ rows: parsed.rows, mode, snapshot, actorIsAdmin: isAdmin(gate.actor.role) });
+    const diff = computeImportDiff({ rows: parsed.rows, mode, snapshot, actorIsAdmin: isAdmin(gate.actor.role) && !gate.actor.guest });
     return NextResponse.json({ ...base, diff });
   } catch (e) {
     return apiError(e);
