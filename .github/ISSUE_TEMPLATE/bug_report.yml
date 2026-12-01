@@ -1,0 +1,52 @@
+name: Bug report / 问题报告
+description: Something does not work as expected. / 功能异常或报错。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security issues: please do not open a public issue. See [SECURITY.md](../blob/main/SECURITY.md).
+        安全问题请勿公开提交，见 SECURITY.md。
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 现象
+      description: Include error messages or screenshots. Remove names and employee numbers of real people.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Open a floor in edit mode
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected / 期望结果
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 模块
+      options:
+        - 2D map / 2D 平面图
+        - 3D view / 3D 视图
+        - Editor / 编辑器
+        - Seat assignment / 座位分配
+        - Import / export / 导入导出
+        - AI floor plan or objects / AI 户型图或物件
+        - Sign-in / permissions / 登录与权限
+        - Deployment / Docker / 部署
+        - Other / 其他
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit / 版本或 commit
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment / 环境
+      description: Browser, how you deploy (Docker, Node), subpath or not, AI provider if relevant.

@@ -1,0 +1,130 @@
+# 座位图 · employee-seats
+
+[English](README.en.md)
+
+开源、可自托管的办公室座位图。每层楼是一张可编辑的蓝图：画房间、摆工位、导入花名册、把人拖到座位上；
+同一份数据同时提供 2D 平面图和 3D 立体视图，任何同事登录后都能搜人、看座位。
+
+![总览](docs/screenshots/overview.png)
+
+| 2D 平面图 | 3D 视图 |
+|---|---|
+| ![2D 平面图](docs/screenshots/floor-2d.png) | ![3D 视图](docs/screenshots/floor-3d.png) |
+
+| 编辑器 | 导入花名册 |
+|---|---|
+| ![编辑器](docs/screenshots/editor.png) | ![导入](docs/screenshots/import.png) |
+
+## 功能
+
+- **查看与搜索**：区域 → 城市 → 办公室 → 楼层；按姓名、工号或座位号全局搜索并飞行定位；部门淡色区域与图例筛选；`?seat=A12` 深链接；导出 PNG / SVG / Excel。
+- **蓝图编辑器**：拖出矩形建房间、拉边拖角、拼成 L 形；墙由房间边界自动生成，相邻房间共用一面墙；门吸附在墙上可滑动、换开向；智能吸附与参考线、尺寸标注和标尺；对齐 / 分布 / 旋转 / 镜像、重新编号、按房间自动排工位、跨楼层复制粘贴；撤销重做、自动保存、多人编辑冲突保护。
+- **物件库**：工位、会议桌、沙发、柜子、绿植、白板、电话亭…带 3D 缩略图，拖进来或点击盖章；「自定义物件」用几何部件拼出新物件（实时 3D 预览），保存后全楼可用、可再编辑。
+- **座位分配**：把未落座的员工拖到座位上，移动、交换、释放；离职即释放座位。
+- **3D 视图**：程序化工位（椅背按部门着色、在座时屏幕点亮）、按房间类型贴地面材质、低多边形家具模型；整层实例化渲染，键盘可平移、旋转、复位。
+- **花名册导入**：Excel / CSV / 直接粘贴；表头自动识别，认不出的列可以手动对应；先预览差异（新建、更新、落座、移动、释放、离职）再写入，有问题的行直接告诉你怎么改。
+- **户型图导入**：上传户型图后在图上描出房间、标定比例，生成可编辑的房间、墙和门；也可以只把它当底图。配置了 AI 时可先让视觉模型自动识别一遍再校对。
+- **照片生成 3D 物件**（需 AI）：上传家具照片生成参数化模型，可带反馈重新生成，生成后在物件编辑器里逐个部件调整。
+- **示例办公室与使用指引**：一键加载 4 个示例办公室（7 层楼、上百个房间、300 多名员工），新用户第一次进楼层页会看到几步简短的指引，用户菜单里可随时重看。
+- **权限与审计**：超级管理员 → 管理员 → 办公室管理员 → 座位编辑 → 员工；所有改动都有审计日志。
+- **离线可用**：字体、3D 模型随应用分发，运行时不访问任何 CDN；只有可选的 AI 与 Jboo 接入需要访问外部服务。
+
+## 快速开始
+
+### Docker Compose
+
+```bash
+git clone https://github.com/ejbo/employee-seats.git
+cd employee-seats
+echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+docker compose up -d --build                         # http://localhost:3000
+```
+
+首次打开会引导你创建超级管理员账号。想先看效果：登录后进「管理」点「加载示例办公室」，
+或者运行 `docker compose --profile demo run --rm seed`。
+
+应用容器启动时会自动执行数据库迁移；数据库数据和上传文件分别保存在 `db-data`、`uploads` 两个卷里。
+部署到子路径（如 `https://example.com/seats`）时，在 `.env` 里设置 `NEXT_BASE_PATH=/seats` 与
+`AUTH_URL=https://example.com/seats/api/auth` 后重新 `docker compose up -d --build`。
+
+### 本地开发
+
+需要 Node.js 22、pnpm 11 和 PostgreSQL 16+。
+
+```bash
+pnpm install
+cp .env.example .env.local     # 填 DATABASE_URL、AUTH_SECRET
+pnpm db:migrate
+pnpm db:seed                   # 可选：示例办公室（可重复执行；--remove 移除）
+pnpm dev                       # http://localhost:3000，首次打开创建超级管理员
+```
+
+想跳过建号：在 `.env.local` 里设 `ENABLE_DEV_LOGIN=true`、`AUTH_LOCAL=false`、`SUPER_ADMIN_EMAILS=admin@example.com`，
+然后用开发登录输入 `admin@example.com`。更多开发说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 配置
+
+所有配置都通过环境变量完成，完整列表和说明见 [`.env.example`](.env.example)。
+
+| 变量 | 说明 |
+|---|---|
+| `DATABASE_URL` | PostgreSQL 连接串，带 `?schema=employee_seats` |
+| `AUTH_SECRET` | 会话密钥，`openssl rand -base64 32`；设定后保持不变 |
+| `AUTH_URL` | 应用的公开地址；子路径部署时以 `/api/auth` 结尾 |
+| `NEXT_BASE_PATH` | 子路径（构建期变量，如 `/seats`），改动后需重新构建 |
+| `UPLOAD_DIR` | 底图、物件缩略图等上传文件目录 |
+
+**登录**（可同时启用多种，登录页只显示已启用的）
+
+| 方式 | 变量 |
+|---|---|
+| 本地账号（邮箱 + 密码，默认开启） | `AUTH_LOCAL`；`AUTH_ALLOW_SIGNUP` 控制自助注册（默认关闭）；`AUTH_ALLOWED_EMAIL_DOMAINS` 限制邮箱域名 |
+| OpenID Connect（Keycloak、Authentik、Okta、Microsoft Entra ID、Google Workspace…） | `OIDC_ISSUER` `OIDC_CLIENT_ID` `OIDC_CLIENT_SECRET` `OIDC_DISPLAY_NAME`，可选 `OIDC_EMPLOYEE_NO_CLAIM` |
+| Jboo（见下文） | `JBOO_URL` `JBOO_APP_ID`，可选 `JBOO_SECRET_KEY` |
+| 开发登录（仅本地开发，生产环境无效） | `ENABLE_DEV_LOGIN=true` |
+| 自动成为超级管理员的邮箱 | `SUPER_ADMIN_EMAILS`（逗号分隔） |
+
+登录账号按工号或邮箱自动关联到花名册里的员工。
+
+**AI（可选）**：不配置时，户型图和物件都走手动流程，相关按钮会提示如何开启。
+
+| 提供方 | 示例 |
+|---|---|
+| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…` `LLM_MODEL=gpt-4.1` |
+| Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
+| 任意 OpenAI 兼容服务（vLLM、Ollama、LiteLLM、企业网关） | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<支持图片输入的模型>` |
+
+## 在 Jboo 里使用
+
+座位图也可以作为 [Jboo](https://jboo.ca) 上的应用运行：在 Jboo 桌面版和网页版里打开即登录、主题跟随 Jboo，
+自己的站点上多一个「使用 Jboo 登录」。一条命令登记应用并写好配置：
+
+```bash
+JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.example.com --login <开发者账号>
+```
+
+不设置 `JBOO_*` 时没有任何影响。细节见 [docs/jboo.md](docs/jboo.md)。
+
+## 花名册导入模板
+
+在楼层页点「导入」→「下载名单模板」。列：
+`座位编号 | 工号 | 姓名 | 部门 | 备注 | 楼层 | 团队 | 职位 | 邮箱 | 电话 | 状态`，顺序不限，表头叫法不同也可以在导入时手动对应。
+工号是员工的唯一身份；同一座位编号在多个楼层出现时需填「楼层」；`状态=离职` 表示离职并释放座位；只有座位编号的一行表示清空该座位。
+导出的座位表与导入使用同一套表头，可以导出 → 修改 → 再导入。
+
+## 文档
+
+- [部署指南](docs/deploy.md)：反向代理、子路径、HTTPS、升级
+- [架构说明](docs/architecture.md)：数据模型、地图约定、编辑器、3D 与 AI 设计
+- [接入 Jboo](docs/jboo.md)
+- [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
+
+## 技术栈
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · Prisma 7 + PostgreSQL · Auth.js v5 ·
+SVG 编辑器（zustand + zundo）· react-three-fiber / three.js · exceljs
+
+## 许可
+
+[MIT](LICENSE)。第三方组件与素材（Kenney 家具模型 CC0、Geist 字体 OFL、three.js MIT 等）见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

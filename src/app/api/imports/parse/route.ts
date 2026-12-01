@@ -1,0 +1,66 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
+import { gateApi } from "@/lib/auth/guards";
+import { ApiError, apiError } from "@/lib/api";
+import { isAdmin } from "@/lib/permissions";
+import { hasBlockingProblems, mappingProblems, parsePastedTable, parseUpload, type ParseResult, type TableOptions } from "@/lib/import/parse";
+import { computeImportDiff, type ImportMode } from "@/lib/import/diff";
+import { loadImportSnapshot } from "@/lib/import/apply";
+
+export const runtime = "nodejs";
+
+function readColumns(raw: FormDataEntryValue | null): unknown {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new ApiError(400, "invalid_input", { message: "列对应格式错误" });
+  }
+}
+
+/**
+ * 上传（或粘贴）→ 解析 → 与当前数据比对 → 预览。
+ * 可选 `columns`（JSON 数组：第 i 列 → 字段 / null）手动指定列对应；`headerRow=0` 表示第一行就是数据。
+ * 列对应不可用（缺工号与座位编号 / 字段重复 / 读不到任何行）时返回 `diff: null`，前端进入「对应列」步骤。
+ */
+export async function POST(req: Request) {
+  try {
+    const form = await req.formData();
+    const officeId = String(form.get("officeId") ?? "");
+    const mode: ImportMode = form.get("mode") === "replace" ? "replace" : "merge";
+    if (!officeId) throw new ApiError(400, "invalid_input", { message: "缺少 officeId" });
+    const gate = await gateApi({ office: officeId, need: "MANAGER" });
+    if (!gate.ok) return gate.response;
+    const office = await prisma.office.findUnique({ where: { id: officeId }, select: { id: true } });
+    if (!office) throw new ApiError(404, "not_found");
+
+    const opts: TableOptions = { columns: readColumns(form.get("columns")) as TableOptions["columns"], headerRow: form.get("headerRow") !== "0" };
+    const file = form.get("file");
+    const text = form.get("text");
+    let parsed: ParseResult;
+    if (file instanceof File && file.size > 0) {
+      if (file.size > env.MAX_UPLOAD_MB * 1024 * 1024) throw new ApiError(413, "file_too_large", { maxMb: env.MAX_UPLOAD_MB });
+      try {
+        parsed = await parseUpload(file.name, new Uint8Array(await file.arrayBuffer()), opts);
+      } catch (e) {
+        throw new ApiError(400, "unsupported_file", { message: e instanceof Error ? e.message : String(e) });
+      }
+    } else if (typeof text === "string" && text.trim()) {
+      parsed = parsePastedTable(text, opts);
+    } else throw new ApiError(400, "invalid_input", { message: "缺少文件或文本" });
+
+    if (parsed.headers.length === 0) throw new ApiError(400, "no_rows", { matched: [], unknownHeaders: [] });
+    if (parsed.rows.length > env.MAX_IMPORT_ROWS) throw new ApiError(413, "too_many_rows", { max: env.MAX_IMPORT_ROWS });
+
+    const problems = mappingProblems(parsed.columns);
+    const base = { officeId, mode, rows: parsed.rows, matched: parsed.matched, unknownHeaders: parsed.unknownHeaders, headers: parsed.headers, columns: parsed.columns, sample: parsed.sample, problems };
+    if (parsed.rows.length === 0 || hasBlockingProblems(problems)) return NextResponse.json({ ...base, diff: null });
+
+    const snapshot = await loadImportSnapshot(prisma, officeId);
+    const diff = computeImportDiff({ rows: parsed.rows, mode, snapshot, actorIsAdmin: isAdmin(gate.actor.role) });
+    return NextResponse.json({ ...base, diff });
+  } catch (e) {
+    return apiError(e);
+  }
+}

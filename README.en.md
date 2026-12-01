@@ -1,0 +1,157 @@
+# employee-seats
+
+[中文](README.md)
+
+An open-source, self-hosted office seat map. Every floor is an editable blueprint: draw rooms, place desks,
+import your roster and drag people onto seats. The same data powers a 2D floor plan and a 3D view, and
+anyone who signs in can search for a colleague and see where they sit.
+
+The user interface is in Chinese.
+
+![Overview](docs/screenshots/overview.png)
+
+| 2D floor plan | 3D view |
+|---|---|
+| ![2D floor plan](docs/screenshots/floor-2d.png) | ![3D view](docs/screenshots/floor-3d.png) |
+
+| Editor | Roster import |
+|---|---|
+| ![Editor](docs/screenshots/editor.png) | ![Import](docs/screenshots/import.png) |
+
+## Features
+
+- **Browse and search**: region → city → office → floor; global search by name, employee number or seat
+  code with a fly-to animation; department-tinted zones with a filterable legend; `?seat=A12` deep links;
+  export to PNG, SVG and Excel.
+- **Blueprint editor**: drag out rooms, pull edges and corners, combine rectangles into L-shapes. Walls are
+  derived from room outlines, so neighbouring rooms share one wall. Doors snap to walls and slide along
+  them. Smart snapping with guides, dimensions and rulers; align, distribute, rotate, mirror, renumber, fill
+  a room with desks, copy and paste across floors; undo and redo, autosave, and conflict protection when
+  several people edit.
+- **Object library**: desks, meeting tables, sofas, cabinets, plants, whiteboards, phone booths… with 3D
+  thumbnails; drag them in or stamp them. "Custom object" builds new objects from geometric parts with a live
+  3D preview; saved objects are available on every floor and stay editable.
+- **Seat assignment**: drag unseated employees onto seats; move, swap and release; leavers free their seat.
+- **3D view**: procedural workstations (chair colour by department, screens lit when occupied), floor
+  materials by room type, low-poly furniture models, instanced rendering for whole floors, keyboard camera.
+- **Roster import**: Excel, CSV or pasted tables. Headers are recognised automatically and can be mapped by
+  hand when they aren't. Preview every change (new, updated, seated, moved, released, left) before applying;
+  rows with problems say how to fix them; merge or full replace.
+- **Floor-plan import**: trace rooms over an uploaded floor plan, calibrate the scale and get editable rooms,
+  walls and doors — or just use the image as a background. With AI configured, a vision model can make a
+  first pass for you to correct.
+- **Photo to 3D object** (needs AI): turn a photo of a piece of furniture into a parametric 3D model, refine
+  it with feedback, then adjust it part by part in the object builder.
+- **Demo offices and a short guide**: load four sample offices (7 floors, 100+ rooms, 300+ people) in one
+  click; first-time users get a few pointers on the floor page, which they can replay from the user menu.
+- **Roles and audit**: super admin → admin → office manager → seat editor → employee; every change is
+  logged.
+- **Works offline**: fonts and 3D models ship with the app and nothing is loaded from a CDN. Only the
+  optional AI features and the Jboo integration talk to external services.
+
+## Quick start
+
+### Docker Compose
+
+```bash
+git clone https://github.com/ejbo/employee-seats.git
+cd employee-seats
+echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+docker compose up -d --build                         # http://localhost:3000
+```
+
+The first visit asks you to create the super-admin account. To see it in action, open 管理 (Admin) and
+choose 加载示例办公室 (load sample offices), or run `docker compose --profile demo run --rm seed`.
+
+The app container applies database migrations on start. Database files and uploads live in the
+`db-data` and `uploads` volumes. To serve under a subpath such as `https://example.com/seats`, set
+`NEXT_BASE_PATH=/seats` and `AUTH_URL=https://example.com/seats/api/auth` in `.env`, then run
+`docker compose up -d --build` again.
+
+### Local development
+
+Requires Node.js 22, pnpm 11 and PostgreSQL 16 or newer.
+
+```bash
+pnpm install
+cp .env.example .env.local     # set DATABASE_URL and AUTH_SECRET
+pnpm db:migrate
+pnpm db:seed                   # optional: sample offices (re-runnable; --remove removes them)
+pnpm dev                       # http://localhost:3000, create the super admin on first visit
+```
+
+To skip account creation locally, set `ENABLE_DEV_LOGIN=true`, `AUTH_LOCAL=false` and
+`SUPER_ADMIN_EMAILS=admin@example.com` in `.env.local` and use the development login with
+`admin@example.com`. See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and tests.
+
+## Configuration
+
+Everything is configured through environment variables; [`.env.example`](.env.example) lists all of them.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string with `?schema=employee_seats` |
+| `AUTH_SECRET` | session secret (`openssl rand -base64 32`); keep it stable |
+| `AUTH_URL` | public URL of the app; under a subpath it ends in `/api/auth` |
+| `NEXT_BASE_PATH` | subpath such as `/seats`; build-time, so rebuild after changing it |
+| `UPLOAD_DIR` | where floor-plan backgrounds and other uploads are stored |
+
+**Sign-in** (several methods can be enabled at once; the login page shows only those)
+
+| Method | Variables |
+|---|---|
+| Local accounts (email and password, on by default) | `AUTH_LOCAL`; `AUTH_ALLOW_SIGNUP` for self-service sign-up (off by default); `AUTH_ALLOWED_EMAIL_DOMAINS` |
+| OpenID Connect (Keycloak, Authentik, Okta, Microsoft Entra ID, Google Workspace…) | `OIDC_ISSUER` `OIDC_CLIENT_ID` `OIDC_CLIENT_SECRET` `OIDC_DISPLAY_NAME`, optional `OIDC_EMPLOYEE_NO_CLAIM` |
+| Jboo (see below) | `JBOO_URL` `JBOO_APP_ID`, optional `JBOO_SECRET_KEY` |
+| Development login (local only, ignored in production) | `ENABLE_DEV_LOGIN=true` |
+| Emails that become super admin | `SUPER_ADMIN_EMAILS` (comma-separated) |
+
+Signed-in accounts are linked to roster employees by employee number or email.
+
+**AI (optional)**: without it, floor plans and objects use the manual flows, and the AI buttons explain how
+to turn it on.
+
+| Provider | Example |
+|---|---|
+| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…` `LLM_MODEL=gpt-4.1` |
+| Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
+| Any OpenAI-compatible server (vLLM, Ollama, LiteLLM, model gateways) | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<a vision model>` |
+
+## Running inside Jboo
+
+The app can also run as an app on [Jboo](https://jboo.ca): opened in Jboo's desktop or web version it signs
+people in silently and follows Jboo's theme, and the app's own site gets a "Sign in with Jboo" button. One
+command registers the app and writes the configuration:
+
+```bash
+JBOO_PASSWORD=<developer password> pnpm jboo:setup --jboo https://jboo.example.com --login <developer account>
+```
+
+Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo.md).
+
+## Roster import template
+
+On a floor page choose "导入" → "下载名单模板". Columns (any order; differently named headers can be mapped
+during import):
+`座位编号` seat code, `工号` employee number, `姓名` name, `部门` department, `备注` note, `楼层` floor,
+`团队` team, `职位` title, `邮箱` email, `电话` phone, `状态` status. English headers such as `seat`,
+`name` and `department` are recognised too. The employee number is the identity; fill in the floor only
+when a seat code exists on several floors; `状态=离职` marks a leaver and frees the seat; a row with only a
+seat code clears that seat. Exports use the same headers, so export → edit → import round-trips.
+
+## Documentation
+
+- [Deployment guide](docs/deploy.md): reverse proxy, subpath, HTTPS, upgrades
+- [Architecture](docs/architecture.md): data model, map conventions, editor, 3D and AI design
+- [Jboo integration](docs/jboo.md) (Chinese)
+- [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+## Tech stack
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · Prisma 7 + PostgreSQL · Auth.js v5 · SVG editor
+(zustand + zundo) · react-three-fiber / three.js · exceljs
+
+## License
+
+[MIT](LICENSE). Third-party components and assets (Kenney furniture models under CC0, the Geist font under
+OFL, three.js under MIT and others) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
