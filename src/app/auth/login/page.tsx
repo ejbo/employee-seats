@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CornerDownLeft, TriangleAlert } from "lucide-react";
-import { isSignupEnabled, jbooSettings, publicLoginMethods } from "@/lib/auth";
+import { isDemoMode, isSignupEnabled, jbooSettings, publicLoginMethods } from "@/lib/auth";
 import { getActor } from "@/lib/auth/guards";
 import { needsSetup } from "@/lib/auth/accounts";
 import { isReturnableDest, sanitizeCallbackPath } from "@/lib/auth/callback-path";
 import { withBasePath } from "@/lib/base-path";
 import { JBOO_OIDC_PROVIDER_ID } from "@/lib/jboo/ids";
 import { JbooEmbeddedSignIn } from "@/components/jboo/jboo-embedded-sign-in";
+import { DemoSignIn } from "@/components/demo/demo-sign-in";
 import { AuthShell, firstParam } from "../auth-shell";
 import { ProviderButton } from "./provider-button";
 import { PasswordLoginForm } from "./password-login-form";
@@ -22,10 +23,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
   const callbackUrl = firstParam(sp.callbackUrl) || undefined;
+  // 演示模式：访客直接以共享访客账号进入；`/auth/login?owner` 才显示登录表单（管理员用）。
+  const ownerForm = isDemoMode && sp.owner !== undefined;
 
   // 以数据库为准（同登录墙 requireUser）：会话里的用户已不存在 / 已停用时显示登录表单，
-  // 而不是把人送回应用、再被登录墙送回来，无限循环。
-  if (await getActor()) redirect(sanitizeCallbackPath(callbackUrl, basePath));
+  // 而不是把人送回应用、再被登录墙送回来，无限循环。演示访客要求 owner 表单时留在这里（登录后换成自己的会话）。
+  const actor = await getActor();
+  if (actor && !(ownerForm && actor.guest)) redirect(sanitizeCallbackPath(callbackUrl, basePath));
+  if (isDemoMode && !ownerForm) return <DemoSignIn callbackUrl={callbackUrl} />;
   if (await needsSetup()) redirect("/auth/setup");
 
   // 错误码来自查询串，只保留安全字符后展示给用户（便于转述给管理员排查）。

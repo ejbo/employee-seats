@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { env } from "@/lib/env";
-import { gateApi } from "@/lib/auth/guards";
+import { gateApi, guestPrecheck } from "@/lib/auth/guards";
+import { fileLimits } from "@/lib/demo/guest";
 import { apiError, parseBody } from "@/lib/api";
 import { runImport } from "@/lib/import/apply";
 
@@ -23,12 +23,14 @@ const rowSchema = z.object({
 const bodySchema = z.object({
   officeId: z.string().min(1),
   mode: z.enum(["merge", "replace"]),
-  rows: z.array(rowSchema).min(1).max(env.MAX_IMPORT_ROWS),
+  rows: z.array(rowSchema).min(1).max(fileLimits.maxImportRows),
   expectedHash: z.string().min(1),
 });
 
 export async function POST(req: Request) {
   try {
+    const refused = await guestPrecheck();
+    if (refused) return refused;
     const body = await parseBody(req, bodySchema);
     const gate = await gateApi({ office: body.officeId, need: "MANAGER" });
     if (!gate.ok) return gate.response;

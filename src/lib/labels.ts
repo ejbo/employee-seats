@@ -69,6 +69,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   last_super_admin: "不能移除最后一个超级管理员",
   cannot_change_self: "不能修改自己的角色",
   internal_error: "服务器开小差了，请稍后重试",
+  demo_forbidden: "演示环境不开放此操作",
+  demo_limit: "已达到演示环境的数量上限",
+  rate_limited: "操作太频繁，请稍后再试",
+  body_too_large: "提交的内容太大",
 };
 
 export function errorMessage(code: string | undefined, fallback = "操作失败"): string {

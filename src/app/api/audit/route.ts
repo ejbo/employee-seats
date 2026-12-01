@@ -16,7 +16,7 @@ const querySchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const q = parseQuery(req, querySchema);
     if (!isAdmin(gate.actor.role)) {
@@ -24,7 +24,8 @@ export async function GET(req: Request) {
       const caps = await loadOfficeCapabilities(gate.actor, q.officeId);
       if (!caps.canEditLayout) return json(403, { error: "forbidden", need: "MANAGER", officeId: q.officeId });
     }
-    const where: Prisma.AuditLogWhereInput = {};
+    // 演示访客只看得到访客账号自己的操作（不暴露其他账号的姓名 / 邮箱）。
+    const where: Prisma.AuditLogWhereInput = gate.actor.guest ? { actorId: gate.actor.id } : {};
     if (q.officeId) where.officeId = q.officeId;
     if (q.action) where.action = q.action.endsWith(".") ? { startsWith: q.action } : q.action;
     if (q.q) where.OR = [{ summary: { contains: q.q, mode: "insensitive" } }, { actorName: { contains: q.q, mode: "insensitive" } }, { actorLabel: { contains: q.q, mode: "insensitive" } }];

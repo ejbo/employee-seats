@@ -8,7 +8,7 @@ import { demoOfficeCount, loadDemo, removeDemo } from "@/lib/demo/writer";
 /** 示例办公室是否已加载（超级管理员）。 */
 export async function GET() {
   try {
-    const gate = await gateApi({ role: "SUPER_ADMIN" });
+    const gate = await gateApi({ role: "SUPER_ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
     return NextResponse.json({ offices: await demoOfficeCount(prisma) });
   } catch (e) {
@@ -19,7 +19,7 @@ export async function GET() {
 /** 加载（或重置）示例办公室：只动带示例标记的数据，见 src/lib/demo/marker.ts。 */
 export async function POST() {
   try {
-    const gate = await gateApi({ role: "SUPER_ADMIN" });
+    const gate = await gateApi({ role: "SUPER_ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
     const result = await loadDemo(prisma);
     await writeAudit(prisma, gate.actor, {
@@ -37,7 +37,7 @@ export async function POST() {
 /** 移除全部示例数据（示例办公室及其楼层 / 座位、示例员工、空出来的示例部门）。 */
 export async function DELETE() {
   try {
-    const gate = await gateApi({ role: "SUPER_ADMIN" });
+    const gate = await gateApi({ role: "SUPER_ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
     const result = await removeDemo(prisma);
     await writeAudit(prisma, gate.actor, {

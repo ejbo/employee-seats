@@ -15,7 +15,7 @@ const bodySchema = z.union([
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const gate = await gateApi({ office: id, need: "MANAGER" });
+    const gate = await gateApi({ office: id, need: "MANAGER", read: true, guest: "deny" });
     if (!gate.ok) return gate.response;
     return NextResponse.json({ grants: await listOfficeGrants(id), viewer: gate.caps });
   } catch (e) {
@@ -26,7 +26,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function PUT(req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const gate = await gateApi({ office: id, need: "MANAGER" });
+    const gate = await gateApi({ office: id, need: "MANAGER", guest: "deny" });
     if (!gate.ok) return gate.response;
     const body = await parseBody(req, bodySchema);
     const target = "userId" in body ? { userId: body.userId } : { email: body.email, name: body.name };

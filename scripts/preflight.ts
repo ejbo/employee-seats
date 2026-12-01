@@ -62,6 +62,11 @@ async function main() {
     const methods = [env.AUTH_LOCAL && "本地账号", env.OIDC_ISSUER && "OIDC", env.JBOO_URL && env.JBOO_APP_ID && "Jboo", !prod && env.ENABLE_DEV_LOGIN && "开发登录"].filter(Boolean);
     if (methods.length) ok("登录方式", methods.join(" / "));
     else fail("登录方式", "没有可用的登录方式：AUTH_LOCAL=true 或配置 OIDC_ISSUER");
+    if (env.DEMO_MODE) {
+      ok("演示模式", `访客限速 写 ${env.DEMO_WRITES_PER_MINUTE} / 读 ${env.DEMO_READS_PER_MINUTE} 次每分钟；记得每晚运行 pnpm demo:reset`);
+      if (env.LLM_PROVIDER || env.LLM_BASE_URL) warn("演示模式与 AI", "访客用不了 AI，演示实例可以不配置 LLM_*");
+      if (env.AUTH_ALLOW_SIGNUP) warn("演示模式与自助注册", "演示实例通常不需要开放注册");
+    }
     if (env.AUTH_ALLOW_SIGNUP && !env.AUTH_LOCAL) warn("AUTH_ALLOW_SIGNUP", "AUTH_LOCAL=false 时自助注册不生效");
     if (env.AUTH_ALLOW_SIGNUP && env.AUTH_ALLOWED_EMAIL_DOMAINS.length === 0) warn("AUTH_ALLOW_SIGNUP", "开放注册但未限制邮箱域名（AUTH_ALLOWED_EMAIL_DOMAINS）：任何人都能注册");
     if (!env.AUTH_LOCAL && env.SUPER_ADMIN_EMAILS.length === 0) warn("SUPER_ADMIN_EMAILS", "未启用本地账号（没有 /auth/setup）：至少配置一个超级管理员邮箱，否则没人能进管理页");

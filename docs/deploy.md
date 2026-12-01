@@ -115,3 +115,62 @@ git pull && pnpm install --frozen-lockfile && pnpm db:deploy && pnpm build && su
 ```
 
 （子路径部署：`NEXT_BASE_PATH=/seats pnpm build`。）
+
+## 9. 演示模式（公开展示）
+
+`DEMO_MODE=true` 把实例变成免登录的公开演示。访客打开任何页面都会自动以共享的「访客」账号进入，不需要密码或验证码；
+顶栏有一个「演示」标记。门禁在 API 层（`src/lib/auth/guards.ts`），界面只是把做不了的按钮藏起来：
+
+| 访客可以 | 访客不可以（服务端 403 `demo_forbidden`） |
+|---|---|
+| 查看、搜索、导出 | 用户 / 角色 / 办公室授权管理（看不到账号列表、授权列表） |
+| 在示例办公室里分配座位、编辑布局、导入名单、加楼层 | 删除或改名示例办公室、示例楼层，改动示例部门 |
+| 新建办公室（完全可管理，含删除）、楼层、员工、部门 | 动其他账号建的办公室（只读）与自定义物件 |
+| 手动搭建自定义物件 | AI 识别（户型图 / 照片生成物件）、加载 / 移除示例数据、改密码 |
+
+变更记录里访客只看得到访客账号自己的操作。
+
+**计算保护**（限速与数量上限只针对访客）：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DEMO_WRITES_PER_MINUTE` | 60 | 每个 IP 每分钟的写请求（含登录）；超出返回 429 |
+| `DEMO_READS_PER_MINUTE` | 600 | 每个 IP 每分钟的读请求 |
+| `DEMO_MAX_UPLOAD_MB` | 5 | 上传上限（与 `MAX_UPLOAD_MB` 取较小值，演示模式下对所有人生效） |
+| `DEMO_MAX_IMPORT_ROWS` | 500 | 导入行数上限（同上） |
+| `DEMO_MAX_OFFICES` | 20 | 访客最多新建的办公室数 |
+| `DEMO_MAX_OBJECTS` | 40 | 访客最多新建的自定义物件数 |
+
+另有固定上限：每个办公室 12 个楼层、每层 2000 个座位。限速在进程内按客户端 IP 计（依次取 `CF-Connecting-IP`、
+`X-Real-IP`、`X-Forwarded-For` 的第一个地址），所以应用必须只监听本机、前面是反向代理或隧道。不要配置 `LLM_*`。
+
+**上线顺序**：先在本机（`http://127.0.0.1:<端口>/auth/setup`）建好管理员账号，再把实例暴露到公网；
+之后管理员从 `/auth/login?owner` 登录（访客账号不算「已有账号」，所以没建管理员之前 `/auth/setup` 对任何人开放）。
+加载示例办公室：`pnpm db:seed --force`（生产环境需要 `--force`）。演示实例里不要放真实数据。
+
+**每晚重置**：`pnpm demo:reset` 删掉访客账号建的办公室、楼层（含示例办公室里访客加的）、自定义物件、员工、部门、
+访客的变更记录和不再被引用的上传文件，然后把示例办公室原地恢复（id 不变）。幂等，可以在有人浏览时运行；
+其他账号建的数据不动。systemd 定时器示例：
+
+```ini
+# /etc/systemd/system/employee-seats-reset.service
+[Service]
+Type=oneshot
+User=seats
+WorkingDirectory=/opt/employee-seats
+EnvironmentFile=/opt/employee-seats/.env
+ExecStart=/usr/bin/env pnpm demo:reset
+
+# /etc/systemd/system/employee-seats-reset.timer
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**嵌入**：`FRAME_ANCESTORS=https://www.example.com`（空格或逗号分隔）把这些来源加进 `Content-Security-Policy:
+frame-ancestors`（与 Jboo 的来源合并）。嵌入方与本应用同站（同一个注册域名，如 `www.example.com` 嵌入
+`seats.example.com`，都是 https）时默认的 cookie 就能在 iframe 里登录；跨站嵌入时浏览器会拦截 iframe 里的
+cookie，访客会看到「在新窗口打开」。

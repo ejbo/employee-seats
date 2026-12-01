@@ -69,7 +69,7 @@ export async function loadDemo(db: PrismaClient, opts: { reset?: boolean } = {})
       let skippedEmployees = 0;
       const toCreate: Prisma.EmployeeCreateManyInput[] = [];
       for (const e of data.employees) {
-        const row = { employeeNo: e.employeeNo, employeeKey: e.employeeKey, name: e.name, departmentId: deptId.get(e.department) ?? null, team: e.team, title: e.title, email: e.email, isActive: true, leftAt: null };
+        const row = { employeeNo: e.employeeNo, employeeKey: e.employeeKey, name: e.name, departmentId: deptId.get(e.department) ?? null, team: e.team, title: e.title, email: e.email, phone: "", note: "", isActive: true, leftAt: null };
         const cur = byKey.get(e.employeeKey);
         if (cur && !isDemoEmployee(cur)) {
           skippedEmployees += 1;

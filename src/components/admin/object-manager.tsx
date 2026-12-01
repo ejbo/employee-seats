@@ -76,6 +76,7 @@ export function ObjectManager() {
                 <div className="text-xs text-muted-foreground">
                   {CATEGORY_LABELS[r.category as ObjectCategory] ?? r.category} · {r.w}×{r.d}×{r.h} cm · {r.spec.parts.length} 个部件
                 </div>
+                {r.canEdit !== false && (
                 <div className="mt-2 flex items-center gap-3">
                   <Button variant="outline" size="sm" className="h-7" onClick={() => setStudio({ kind: "edit", object: { id: r.id, name: r.name, category: r.category, spec: r.spec } })}>
                     <Pencil className="h-3 w-3" />
@@ -86,6 +87,7 @@ export function ObjectManager() {
                     {r.isActive ? "启用" : "已停用"}
                   </label>
                 </div>
+                )}
               </div>
             </div>
           ))}

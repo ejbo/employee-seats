@@ -11,6 +11,7 @@ import { hashPassword, passwordProblem, verifyPassword } from "@/lib/auth/passwo
 import { isBootstrapSuperAdmin, linkEmployeeToUser } from "@/lib/auth/provision";
 import { normalizeEmployeeNo } from "@/lib/employee-key";
 import { isSuperAdmin } from "@/lib/permissions";
+import { GUEST_PROVIDER } from "@/lib/demo/mode";
 
 /** Raw shapes from forms; field rules are checked below so each failure has its own error code. */
 export const accountInputSchema = z.object({
@@ -81,10 +82,13 @@ async function assertEmailFree(email: string, exceptUserId?: string) {
 
 let setupDone = false;
 
+/** Accounts that count as "somebody exists": the demo-mode guest does not (visitors may arrive before the owner sets up). */
+const REAL_ACCOUNTS = { provider: { not: GUEST_PROVIDER } } satisfies Prisma.UserWhereInput;
+
 /** First run: local accounts are on and nobody exists yet ⇒ /auth/setup creates the super admin. */
 export async function needsSetup(): Promise<boolean> {
   if (!authSettings.local || setupDone) return false;
-  const any = await prisma.user.findFirst({ select: { id: true } });
+  const any = await prisma.user.findFirst({ where: REAL_ACCOUNTS, select: { id: true } });
   if (any) setupDone = true;
   return !any;
 }
@@ -98,7 +102,7 @@ export async function createFirstAdmin(input: AccountInput): Promise<User> {
   const passwordHash = await checkedHash(input.password ?? "");
   const user = await prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe(SETUP_LOCK_SQL);
-    if ((await tx.user.count()) > 0) throw new ApiError(409, "already_setup");
+    if ((await tx.user.count({ where: REAL_ACCOUNTS })) > 0) throw new ApiError(409, "already_setup");
     return tx.user.create({
       data: { provider: LOCAL_PROVIDER, name: requireName(input.name, email), email, passwordHash, role: "SUPER_ADMIN" },
     });
@@ -283,5 +287,5 @@ export async function findOrCreateUserByEmail(rawEmail: string, name?: string): 
 }
 
 function asActor(u: User): Actor {
-  return { id: u.id, name: u.name, email: u.email, employeeNo: u.employeeNo, role: u.role, canChangePassword: Boolean(u.passwordHash) };
+  return { id: u.id, name: u.name, email: u.email, employeeNo: u.employeeNo, role: u.role, canChangePassword: Boolean(u.passwordHash), guest: false };
 }

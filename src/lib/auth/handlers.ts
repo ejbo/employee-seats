@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { handlers } from '@/lib/auth';
+import { clientIp } from '@/lib/demo/rate-limit';
+import { rateLimited, takeDemoToken } from '@/lib/demo/guest';
 
 // ── Subpath deploy fix (NEXT_BASE_PATH=/seats) ────────────────────────
 // Next.js STRIPS the configured basePath from a route handler's request URL before
@@ -27,5 +29,8 @@ export function GET(req: NextRequest) {
 }
 
 export function POST(req: NextRequest) {
+  // 演示模式：登录 / 退出也按 IP 计入写配额（访客进入、owner 密码尝试都在这里）。未开启时总是放行。
+  const limit = takeDemoToken('write', clientIp(req.headers));
+  if (!limit.ok) return rateLimited(limit.retryAfterSec);
   return handlers.POST(withBasePath(req));
 }

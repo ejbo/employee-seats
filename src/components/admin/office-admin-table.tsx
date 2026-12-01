@@ -13,7 +13,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OfficeFormDialog } from "@/components/offices/office-form-dialog";
 
-export function OfficeAdminTable({ offices }: { offices: OfficeSummary[] }) {
+/** `locked`：不能编辑 / 删除的办公室（演示访客看到的示例与他人的办公室）。 */
+export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSummary[]; locked?: string[] }) {
   const router = useRouter();
   const [target, setTarget] = useState<OfficeSummary | null>(null);
   const [pending, setPending] = useState(false);
@@ -63,6 +64,7 @@ export function OfficeAdminTable({ offices }: { offices: OfficeSummary[] }) {
                 {o.occupied}/{o.total}
               </TableCell>
               <TableCell className="text-right">
+                {!locked.includes(o.id) && (
                 <div className="inline-flex items-center gap-1">
                   <OfficeFormDialog
                     mode="edit"
@@ -77,6 +79,7 @@ export function OfficeAdminTable({ offices }: { offices: OfficeSummary[] }) {
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
+                )}
               </TableCell>
             </TableRow>
           ))}

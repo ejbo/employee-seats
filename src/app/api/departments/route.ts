@@ -5,10 +5,11 @@ import { ApiError, apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { departmentInputSchema } from "@/lib/offices/schema";
 import { paletteColor } from "@/lib/map/colors";
+import { isSampleDepartment } from "@/lib/demo/mode";
 
 export async function GET() {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const departments = await prisma.department.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -22,6 +23,8 @@ export async function GET() {
         sortOrder: d.sortOrder,
         employeeCount: d._count.employees,
         zoneCount: d._count.zones,
+        // 演示访客不能改动的部门（界面据此隐藏编辑 / 删除）
+        locked: gate.actor.guest && isSampleDepartment(d.name),
       })),
     });
   } catch (e) {

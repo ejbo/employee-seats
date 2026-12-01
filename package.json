@@ -19,6 +19,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx scripts/seed.ts",
+    "demo:reset": "tsx scripts/demo-reset.ts",
     "preflight": "tsx scripts/preflight.ts",
     "jboo:setup": "node scripts/jboo-setup.mjs",
     "test": "vitest run",

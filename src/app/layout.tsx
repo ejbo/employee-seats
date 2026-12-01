@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
-import { auth, jbooSettings } from "@/lib/auth";
+import { auth, isDemoMode, jbooSettings } from "@/lib/auth";
 import { getActor } from "@/lib/auth/guards";
 import { AuthProvider } from "@/components/auth-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -37,7 +37,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <AuthProvider session={live ? session : null}>
             {children}
             <AppToaster />
-            {jboo && <JbooBridge />}
+            {jboo && <JbooBridge demo={isDemoMode} />}
           </AuthProvider>
         </ThemeProvider>
       </body>

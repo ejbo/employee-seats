@@ -47,12 +47,14 @@ export function UserMenu({ user }: { user: Actor }) {
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuLabel>
             <div className="text-sm font-medium">{user.name}</div>
-            <div className="mt-0.5 truncate text-xs text-muted-foreground">
-              {subtitle ? `${subtitle} · ` : ""}
-              {ROLE_LABELS[user.role]}
-            </div>
+            {!user.guest && (
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                {subtitle ? `${subtitle} · ` : ""}
+                {ROLE_LABELS[user.role]}
+              </div>
+            )}
           </DropdownMenuLabel>
-          <DropdownMenuSeparator />
+          {(replayGuide || !user.guest) && <DropdownMenuSeparator />}
           {replayGuide && (
             <DropdownMenuItem onSelect={() => replayGuide()}>
               <Compass className="mr-2 h-4 w-4" />
@@ -65,10 +67,13 @@ export function UserMenu({ user }: { user: Actor }) {
               修改密码
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => void logout()}>
-            <LogOut className="mr-2 h-4 w-4" />
-            退出登录
-          </DropdownMenuItem>
+          {/* 演示访客退出后会立刻被自动登录回来，没有意义 */}
+          {!user.guest && (
+            <DropdownMenuItem onSelect={() => void logout()}>
+              <LogOut className="mr-2 h-4 w-4" />
+              退出登录
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {user.canChangePassword && <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />}

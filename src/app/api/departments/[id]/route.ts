@@ -4,6 +4,8 @@ import { gateApi } from "@/lib/auth/guards";
 import { ApiError, apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { departmentPatchSchema } from "@/lib/offices/schema";
+import { demoForbidden } from "@/lib/demo/guest";
+import { isSampleDepartment } from "@/lib/demo/mode";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,6 +17,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const patch = await parseBody(req, departmentPatchSchema);
     const before = await prisma.department.findUnique({ where: { id } });
     if (!before) throw new ApiError(404, "not_found");
+    // 演示访客不能改动示例部门（示例楼层的配色靠它们）。
+    if (gate.actor.guest && isSampleDepartment(before.name)) throw demoForbidden();
     if (patch.name && patch.name !== before.name) {
       const dup = await prisma.department.findUnique({ where: { name: patch.name } });
       if (dup) throw new ApiError(409, "department_exists");
@@ -41,6 +45,8 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!gate.ok) return gate.response;
     const before = await prisma.department.findUnique({ where: { id } });
     if (!before) throw new ApiError(404, "not_found");
+    // 演示访客不能改动示例部门（示例楼层的配色靠它们）。
+    if (gate.actor.guest && isSampleDepartment(before.name)) throw demoForbidden();
     await prisma.department.delete({ where: { id } });
     await writeAudit(prisma, gate.actor, {
       action: "department.delete",

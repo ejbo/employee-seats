@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth/guards";
+import { isDemoMode } from "@/lib/auth";
 import { groupOffices, listOfficesWithStats } from "@/lib/offices/queries";
 import { AppShell } from "@/components/shell/app-shell";
 
@@ -7,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const actor = await requireUser();
   const offices = await listOfficesWithStats();
   return (
-    <AppShell user={actor} groups={groupOffices(offices)}>
+    <AppShell user={actor} groups={groupOffices(offices)} demo={isDemoMode}>
       {children}
     </AppShell>
   );

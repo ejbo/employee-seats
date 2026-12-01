@@ -5,13 +5,15 @@ import { ApiError, apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { getOfficeSummary } from "@/lib/offices/queries";
 import { officePatchSchema } from "@/lib/offices/schema";
+import { demoForbidden } from "@/lib/demo/guest";
+import { guestOfficeAccess } from "@/lib/demo/mode";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const office = await getOfficeSummary(id);
     if (!office) throw new ApiError(404, "not_found");
@@ -30,6 +32,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const patch = await parseBody(req, officePatchSchema);
     const before = await prisma.office.findUnique({ where: { id } });
     if (!before) throw new ApiError(404, "not_found");
+    // 演示访客只能改自己建的办公室（示例办公室的名称、描述是重置时认它们的依据）。
+    if (gate.actor.guest && guestOfficeAccess(before, gate.actor.id) !== "own") throw demoForbidden();
     const office = await prisma.office.update({ where: { id }, data: patch });
     await writeAudit(prisma, gate.actor, {
       action: "office.update",
@@ -53,6 +57,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!gate.ok) return gate.response;
     const office = await prisma.office.findUnique({ where: { id } });
     if (!office) throw new ApiError(404, "not_found");
+    if (gate.actor.guest && guestOfficeAccess(office, gate.actor.id) !== "own") throw demoForbidden();
     const seated = await prisma.seat.count({ where: { officeId: id, employeeId: { not: null } } });
     if (seated > 0) throw new ApiError(409, "office_has_seated", { seated });
     await prisma.office.delete({ where: { id } });

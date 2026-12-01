@@ -10,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const gate = await gateApi({ office: id, need: "MANAGER" });
+    const gate = await gateApi({ office: id, need: "MANAGER", read: true, guest: "deny" });
     if (!gate.ok) return gate.response;
     const { q } = parseQuery(req, z.object({ q: z.string().trim().max(64).default("") }));
     return NextResponse.json({ users: await searchGrantCandidates(q) });

@@ -20,12 +20,14 @@ const CARDS = [
 export default async function AdminPage() {
   const actor = await requireRole("ADMIN", "/admin");
   const demoOffices = isSuperAdmin(actor.role) ? await demoOfficeCount(prisma) : null;
+  // 演示访客看不到账号与授权管理
+  const cards = actor.guest ? CARDS.filter((c) => c.href !== "/admin/users") : CARDS;
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <h1 className="text-xl font-semibold tracking-tight">管理</h1>
       <p className="mt-1 text-sm text-muted-foreground">仅管理员可见。</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {CARDS.map(({ href, title, desc, icon: Icon, ready }) =>
+        {cards.map(({ href, title, desc, icon: Icon, ready }) =>
           ready ? (
             <Link
               key={href}

@@ -95,6 +95,8 @@ Everything is configured through environment variables; [`.env.example`](.env.ex
 | `AUTH_URL` | public URL of the app; under a subpath it ends in `/api/auth` |
 | `NEXT_BASE_PATH` | subpath such as `/seats`; build-time, so rebuild after changing it |
 | `UPLOAD_DIR` | where floor-plan backgrounds and other uploads are stored |
+| `FRAME_ANCESTORS` | sites allowed to embed the app in an iframe (space- or comma-separated origins) |
+| `DEMO_MODE` | public demo mode (see below), off by default |
 
 **Sign-in** (several methods can be enabled at once; the login page shows only those)
 
@@ -128,6 +130,16 @@ JBOO_PASSWORD=<developer password> pnpm jboo:setup --jboo https://jboo.example.c
 ```
 
 Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo.md).
+
+## Public demo
+
+`DEMO_MODE=true` turns an instance into a public demo with no sign-in: visitors land as a shared guest who can
+browse, assign seats, edit layouts, import rosters and create offices and custom objects, while account and
+permission management, AI and deleting the sample offices are refused on the server. Guest requests are
+rate-limited per IP, uploads, imports and the number of things guests create are capped, and
+`pnpm demo:reset` (run it nightly) removes what guests created and restores the sample offices. The owner
+signs in with a local account at `/auth/login?owner`. `FRAME_ANCESTORS` lets other sites embed the app in an
+iframe. Details (in Chinese): [deployment guide](docs/deploy.md#9-演示模式公开展示).
 
 ## Roster import template
 

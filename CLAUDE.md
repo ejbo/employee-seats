@@ -16,6 +16,7 @@
 - 门禁：`src/lib/auth/guards.ts`（`getActor` / `requireUser` / `requireRole` / `requireOfficeAccess` / `gateApi`），等级格在 `src/lib/permissions.ts`（USER < EDITOR < MANAGER < ADMIN < SUPER_ADMIN，ADMIN 隐含所有办公室 MANAGER）。办公室授权不进 JWT，每次改动请求查一次 `OfficePermission`。
 - 边缘中间件 `src/proxy.ts` 只发布 `x-pathname`，绝不做鉴权（子路径 + 反代下读不到安全 cookie）。
 - 登录：`src/lib/auth/registry.ts` 是登录方式注册表（`providers/{local,oidc,dev}.ts`，按 env 开关）；每个方式只交出一张 ticket（`identity.ts`：`user` = 已在本库验证，`identity` = 外部担保的 provider + subject），统一由 `index.ts` 的 `signIn` 回调交给 `provision.ts::completeSignIn` 落到 `User` 行（先 provider + subject，再按邮箱沿用 / 绑定未绑定的本地账号，`SUPER_ADMIN_EMAILS` 只升不降，`AUTH_ALLOWED_EMAIL_DOMAINS` 限制自动建号）。密码是 node:crypto scrypt（`password.ts`）；建号 / 改密 / 首次初始化在 `accounts.ts`。新增登录方式（如 token 交换）= 新 provider 文件 + 注册表加一行，不动 provision。
+- 演示模式（`DEMO_MODE`，`src/lib/demo/{mode,guest,rate-limit,reset}.ts`）：访客是共享账号（provider `demo` / subject `guest`，全局 ADMIN），`getActor` 标 `actor.guest`，`loadOfficeCapabilities` 按办公室归属收窄（示例办公室可编辑、自己建的可管理、别人建的只读）；`gateApi` 对访客做 `guest: "deny"`、请求体上限、按 IP 限速（`read: true` 走读配额，其余按写计）；新增 API 时想清楚访客该不该能用。`pnpm demo:reset` 按审计日志 / `createdById` 删访客数据后 `loadDemo` 原地恢复示例。
 - `User`：`provider`/`subject`（唯一）、`name`、`email`（小写，有值唯一）、`employeeNo`、`passwordHash`。办公室授权按邮箱或姓名搜索（没有账号的邮箱先建占位账号，首次 OIDC 登录按邮箱认领）。
 - 工号匹配用 `accountMatchKey`（只做 NFKC、去空白、大小写折叠，不假设格式），`Employee.employeeKey` 唯一；登录账号按工号或邮箱关联花名册（`provision.ts::linkEmployeeToUser` / `employees/link.ts`）；部门只来自导入 / 手工。
 - 办公室分组：区域（`Office.region`，可空，空区域不显示标题）→ 城市 → 办公室。
@@ -34,6 +35,6 @@
 
 ## 测试与验证
 
-- vitest：`tests/`（导入解析 / 差异、工号键、权限、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、物件规格）。
+- vitest：`tests/`（导入解析 / 差异、工号键、权限、演示模式门禁 / 限速、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、物件规格）。
 - 浏览器验证用 Claude in Chrome：**WebGL（3D 视图）在后台标签页不会绘制，截图会超时 —— 不是代码问题**；验证 3D 需要标签页在前台。后台标签页久了会被 Chrome 节流（rAF/RO 不触发、定时器一分钟一次），出现「页面无响应」先开新标签页再判断。
 - 内置 React Compiler lint 规则：effect 里不要同步 setState（用派生值或 `useSyncExternalStore`），渲染期间不要读 `ref.current`。

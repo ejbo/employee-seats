@@ -7,7 +7,7 @@ import { resetPassword } from "@/lib/auth/accounts";
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const gate = await gateApi({ role: "ADMIN" });
+    const gate = await gateApi({ role: "ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
     const { password } = await parseBody(req, z.object({ password: z.string().max(256) }));
     await resetPassword(gate.actor, id, password);

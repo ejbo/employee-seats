@@ -7,7 +7,7 @@ import { createEmployee } from "@/lib/employees/mutations";
 
 export async function GET(req: Request) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const q = parseQuery(req, employeeQuerySchema);
     const result = await searchEmployees(q);

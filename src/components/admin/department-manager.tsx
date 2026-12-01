@@ -18,6 +18,8 @@ interface Dept {
   sortOrder: number;
   employeeCount: number;
   zoneCount: number;
+  /** 不可改动（演示访客看到的示例部门） */
+  locked?: boolean;
 }
 
 export function DepartmentManager() {
@@ -120,8 +122,17 @@ function DepartmentRow({
   const dirty = name.trim() !== dept.name && name.trim().length > 0;
   return (
     <div className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-0">
-      <ColorPicker value={dept.color} onChange={(c) => void onPatch({ color: c })} />
-      <Input value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
+      {dept.locked ? (
+        <>
+          <span className="h-7 w-7 shrink-0 rounded-full border border-border-strong shadow-sm" style={{ background: dept.color }} />
+          <span className="px-3 text-sm">{dept.name}</span>
+        </>
+      ) : (
+        <>
+          <ColorPicker value={dept.color} onChange={(c) => void onPatch({ color: c })} />
+          <Input value={name} onChange={(e) => setName(e.target.value)} className="max-w-xs" />
+        </>
+      )}
       {dirty && (
         <Button variant="outline" size="sm" onClick={() => void onPatch({ name: name.trim() })}>
           <Check className="h-3.5 w-3.5" />
@@ -131,9 +142,11 @@ function DepartmentRow({
       <span className="ml-auto text-xs text-muted-foreground">
         {dept.employeeCount} 人 · {dept.zoneCount} 个区域
       </span>
-      <Button variant="ghost" size="icon-sm" className="text-danger hover:text-danger" aria-label="删除" onClick={onDelete}>
-        <Trash2 className="h-3.5 w-3.5" />
-      </Button>
+      {!dept.locked && (
+        <Button variant="ghost" size="icon-sm" className="text-danger hover:text-danger" aria-label="删除" onClick={onDelete}>
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      )}
     </div>
   );
 }

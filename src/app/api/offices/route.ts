@@ -5,10 +5,11 @@ import { apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { listOfficesWithStats } from "@/lib/offices/queries";
 import { officeInputSchema } from "@/lib/offices/schema";
+import { assertGuestOfficeQuota } from "@/lib/demo/guest";
 
 export async function GET() {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const offices = await listOfficesWithStats();
     return NextResponse.json({ offices });
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
     const gate = await gateApi({ role: "ADMIN" });
     if (!gate.ok) return gate.response;
     const input = await parseBody(req, officeInputSchema);
+    if (gate.actor.guest) await assertGuestOfficeQuota(gate.actor.id);
     const office = await prisma.office.create({ data: { ...input, createdById: gate.actor.id } });
     await writeAudit(prisma, gate.actor, {
       action: "office.create",

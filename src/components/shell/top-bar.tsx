@@ -7,8 +7,9 @@ import { MobileNav } from "./mobile-nav";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { GlobalSearch } from "./global-search";
+import { DemoBadge } from "@/components/demo/demo-badge";
 
-export function TopBar({ user, groups }: { user: Actor; groups: OfficeGroup[] }) {
+export function TopBar({ user, groups, demo }: { user: Actor; groups: OfficeGroup[]; demo: boolean }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 sm:gap-4 sm:px-4">
       <MobileNav groups={groups} admin={isAdmin(user.role)} />
@@ -18,6 +19,7 @@ export function TopBar({ user, groups }: { user: Actor; groups: OfficeGroup[] })
         </span>
         <span className="hidden sm:inline">座位图</span>
       </Link>
+      {demo && <DemoBadge />}
       <div className="flex flex-1 justify-center px-2">
         <GlobalSearch />
       </div>

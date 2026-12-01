@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { env } from "@/lib/env";
-import { gateApi } from "@/lib/auth/guards";
+import { gateApi, guestPrecheck } from "@/lib/auth/guards";
+import { fileLimits } from "@/lib/demo/guest";
 import { ApiError, apiError } from "@/lib/api";
 import { isAdmin } from "@/lib/permissions";
 import { hasBlockingProblems, mappingProblems, parsePastedTable, parseUpload, type ParseResult, type TableOptions } from "@/lib/import/parse";
@@ -26,6 +26,8 @@ function readColumns(raw: FormDataEntryValue | null): unknown {
  */
 export async function POST(req: Request) {
   try {
+    const refused = await guestPrecheck();
+    if (refused) return refused;
     const form = await req.formData();
     const officeId = String(form.get("officeId") ?? "");
     const mode: ImportMode = form.get("mode") === "replace" ? "replace" : "merge";
@@ -40,7 +42,7 @@ export async function POST(req: Request) {
     const text = form.get("text");
     let parsed: ParseResult;
     if (file instanceof File && file.size > 0) {
-      if (file.size > env.MAX_UPLOAD_MB * 1024 * 1024) throw new ApiError(413, "file_too_large", { maxMb: env.MAX_UPLOAD_MB });
+      if (file.size > fileLimits.maxUploadMb * 1024 * 1024) throw new ApiError(413, "file_too_large", { maxMb: fileLimits.maxUploadMb });
       try {
         parsed = await parseUpload(file.name, new Uint8Array(await file.arrayBuffer()), opts);
       } catch (e) {
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
     } else throw new ApiError(400, "invalid_input", { message: "缺少文件或文本" });
 
     if (parsed.headers.length === 0) throw new ApiError(400, "no_rows", { matched: [], unknownHeaders: [] });
-    if (parsed.rows.length > env.MAX_IMPORT_ROWS) throw new ApiError(413, "too_many_rows", { max: env.MAX_IMPORT_ROWS });
+    if (parsed.rows.length > fileLimits.maxImportRows) throw new ApiError(413, "too_many_rows", { max: fileLimits.maxImportRows });
 
     const problems = mappingProblems(parsed.columns);
     const base = { officeId, mode, rows: parsed.rows, matched: parsed.matched, unknownHeaders: parsed.unknownHeaders, headers: parsed.headers, columns: parsed.columns, sample: parsed.sample, problems };

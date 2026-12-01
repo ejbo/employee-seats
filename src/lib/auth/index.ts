@@ -40,7 +40,7 @@ declare module "next-auth/jwt" {
   }
 }
 
-export { isDevLoginEnabled, isLocalAuthEnabled, isSignupEnabled, jbooSettings, publicLoginMethods } from "@/lib/auth/registry";
+export { isDemoMode, isDevLoginEnabled, isLocalAuthEnabled, isSignupEnabled, jbooSettings, publicLoginMethods } from "@/lib/auth/registry";
 
 // Auth.js 把 basePath 当作它的挂载点：子路径部署时必须包含 Next 的 basePath，
 // 否则回调 URL 少了前缀（见 docs/deploy.md）。根部署为 "/api/auth"。

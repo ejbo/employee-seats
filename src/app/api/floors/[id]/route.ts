@@ -5,8 +5,19 @@ import { loadFloorPageData } from "@/lib/floors/scene";
 import { ApiError, apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { floorPatchSchema } from "@/lib/offices/schema";
+import { demoForbidden } from "@/lib/demo/guest";
+import { guestMayManageFloor, guestOfficeAccess } from "@/lib/demo/mode";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/** 演示访客：示例楼层不能改名 / 删除，其他账号的办公室里的楼层也不行（见 demo/mode.ts）。 */
+async function assertGuestMayManageFloor(guestId: string, floor: { officeId: string; name: string }): Promise<void> {
+  const office = await prisma.office.findUnique({
+    where: { id: floor.officeId },
+    select: { createdById: true, description: true, region: true, city: true, name: true },
+  });
+  if (!office || !guestMayManageFloor(guestOfficeAccess(office, guestId), office, floor.name)) throw demoForbidden();
+}
 
 export async function PATCH(req: Request, { params }: Ctx) {
   try {
@@ -15,6 +26,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (!before) throw new ApiError(404, "not_found");
     const gate = await gateApi({ office: before.officeId, need: "MANAGER" });
     if (!gate.ok) return gate.response;
+    if (gate.actor.guest) await assertGuestMayManageFloor(gate.actor.id, before);
     const patch = await parseBody(req, floorPatchSchema);
     if (patch.name && patch.name !== before.name) {
       const dup = await prisma.floor.findUnique({ where: { officeId_name: { officeId: before.officeId, name: patch.name } } });
@@ -44,6 +56,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     if (!floor) throw new ApiError(404, "not_found");
     const gate = await gateApi({ role: "ADMIN" });
     if (!gate.ok) return gate.response;
+    if (gate.actor.guest) await assertGuestMayManageFloor(gate.actor.id, floor);
     const seated = await prisma.seat.count({ where: { floorId: id, employeeId: { not: null } } });
     if (seated > 0) throw new ApiError(409, "floor_has_seated", { seated });
     await prisma.floor.delete({ where: { id } });
@@ -65,7 +78,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const data = await loadFloorPageData(id);
     if (!data) throw new ApiError(404, "not_found");

@@ -6,6 +6,8 @@ import { localMethod } from "@/lib/auth/providers/local";
 import { oidcMethod } from "@/lib/auth/providers/oidc";
 import { devMethod } from "@/lib/auth/providers/dev";
 import { jbooMethods } from "@/lib/auth/providers/jboo";
+import { demoMethod } from "@/lib/auth/providers/demo";
+import { isDemoMode } from "@/lib/demo/guest";
 
 /**
  * The login-method registry: the ONE place that decides which Auth.js providers
@@ -41,6 +43,7 @@ function buildLoginMethods(): LoginMethod[] {
   if (authSettings.jboo) methods.push(...jbooMethods(authSettings.jboo));
   if (authSettings.local) methods.push(localMethod());
   if (authSettings.dev) methods.push(devMethod());
+  if (isDemoMode) methods.push(demoMethod());
   return methods;
 }
 
@@ -56,5 +59,7 @@ export function publicLoginMethods(): PublicLoginMethod[] {
 export const isLocalAuthEnabled = authSettings.local;
 export const isSignupEnabled = authSettings.signup;
 export const isDevLoginEnabled = authSettings.dev;
+/** DEMO_MODE: visitors enter as the shared guest account (providers/demo.ts). */
+export { isDemoMode };
 /** Jboo integration (SDK tag, framing, launch-token sign-in), or null. */
 export const jbooSettings = authSettings.jboo;

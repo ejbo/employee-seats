@@ -6,6 +6,7 @@ import { newBatchId, writeAuditMany, type AuditEntry } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/guards";
 import { normalizeSeatCode } from "@/lib/employee-key";
 import type { LayoutSaveBody } from "./ops-schema";
+import { assertGuestSeatQuota } from "@/lib/demo/guest";
 
 export interface LayoutSaveResult {
   version: number;
@@ -143,6 +144,9 @@ export async function saveLayout(actor: Actor, floorId: string, body: LayoutSave
         }
       }
     }
+
+    // 演示访客：每层座位数有上限（超出则整批回滚）。
+    if (actor.guest && counts.seatsCreated > 0) assertGuestSeatQuota(await tx.seat.count({ where: { floorId } }));
 
     entries.push({
       action: "layout.save",

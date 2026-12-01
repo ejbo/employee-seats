@@ -98,6 +98,19 @@ const fields = z.object({
   UPLOAD_DIR: z.string().default("./storage"),
   MAX_UPLOAD_MB: num(20, 1),
   MAX_IMPORT_ROWS: num(5000, 1),
+
+  // ── 嵌入（运行时；src/proxy.ts 合并进 CSP frame-ancestors）──────────────────
+  // 允许用 iframe 嵌入本应用的来源，空格或逗号分隔，如 https://www.example.com
+  FRAME_ANCESTORS: optStr(),
+
+  // ── 演示模式（公开展示；见 docs/deploy.md「演示模式」与 src/lib/demo/mode.ts）────
+  DEMO_MODE: bool(),
+  DEMO_WRITES_PER_MINUTE: num(60, 1),
+  DEMO_READS_PER_MINUTE: num(600, 1),
+  DEMO_MAX_UPLOAD_MB: num(5, 1),
+  DEMO_MAX_IMPORT_ROWS: num(500, 1),
+  DEMO_MAX_OFFICES: num(20, 0),
+  DEMO_MAX_OBJECTS: num(40, 0),
 });
 
 const schema = fields.superRefine((e, ctx) => {

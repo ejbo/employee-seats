@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { prisma } from "@/lib/db";
-import { gateApi } from "@/lib/auth/guards";
+import { gateApi, guestPrecheck } from "@/lib/auth/guards";
 import { ApiError, apiError, parseBody } from "@/lib/api";
 import { isLLMConfigured, isLlmTimeout, LLMNetworkError } from "@/lib/llm";
 import { recognizeFloorPlan } from "@/lib/ai/floorplan-recognize";
@@ -17,10 +17,12 @@ const bodySchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    const refused = await guestPrecheck({ guest: "deny" });
+    if (refused) return refused;
     const body = await parseBody(req, bodySchema);
     const floor = await prisma.floor.findUnique({ where: { id: body.floorId }, select: { id: true, name: true, officeId: true } });
     if (!floor) throw new ApiError(404, "not_found");
-    const gate = await gateApi({ office: floor.officeId, need: "MANAGER" });
+    const gate = await gateApi({ office: floor.officeId, need: "MANAGER", guest: "deny" });
     if (!gate.ok) return gate.response;
     if (!isLLMConfigured()) throw new ApiError(503, "ai_not_configured", { message: "服务端未配置 AI 模型（LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL）" });
     const started = Date.now();

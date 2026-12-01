@@ -19,7 +19,7 @@ const bodySchema = z.object({
 /** 照片 → 参数化物件（办公室管理员及以上：能编辑布局的人才需要建物件）。 */
 export async function POST(req: Request) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ guest: "deny" });
     if (!gate.ok) return gate.response;
     if (gate.actor.role === "USER") {
       const anyOffice = await prisma.officePermission.count({ where: { userId: gate.actor.id, role: "MANAGER" } });

@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 /** 受登录保护的文件读取（底图等）。 */
 export async function GET(_req: Request, { params }: { params: Promise<{ key: string[] }> }) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
     const { key } = await params;
     const file = await openFile(key.join("/"));

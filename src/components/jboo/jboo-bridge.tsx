@@ -17,8 +17,9 @@ import { EMBEDDED_ATTR, isEmbeddedWindow, launchToken, signInWithLaunchToken, su
  *     must not inherit the last person's session from the iframe's cookie jar;
  *   - rich presence: 「在看 上海总部 · 3F」 while on an office or floor.
  * Signing in from nothing happens on the login page (jboo-embedded-sign-in).
+ * In demo mode everyone is the shared guest, so the session is left alone.
  */
-export function JbooBridge() {
+export function JbooBridge({ demo = false }: { demo?: boolean }) {
   const { setTheme } = useTheme();
 
   // Same as the theme class: a dev Strict Mode remount drops the mark the inline script put on <html>.
@@ -46,7 +47,7 @@ export function JbooBridge() {
 
   return (
     <>
-      <SameJbooPerson />
+      {!demo && <SameJbooPerson />}
       <Presence />
     </>
   );

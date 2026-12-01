@@ -14,7 +14,7 @@ const querySchema = z.object({
 
 export async function GET(req: Request) {
   try {
-    const gate = await gateApi({ role: "ADMIN" });
+    const gate = await gateApi({ role: "ADMIN", read: true, guest: "deny" });
     if (!gate.ok) return gate.response;
     const q = parseQuery(req, querySchema);
     const where: Prisma.UserWhereInput = q.q
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const gate = await gateApi({ role: "ADMIN" });
+    const gate = await gateApi({ role: "ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
     const input = await parseBody(req, accountInputSchema);
     const user = await createUser(gate.actor, input);

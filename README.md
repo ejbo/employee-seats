@@ -73,6 +73,8 @@ pnpm dev                       # http://localhost:3000，首次打开创建超�
 | `AUTH_URL` | 应用的公开地址；子路径部署时以 `/api/auth` 结尾 |
 | `NEXT_BASE_PATH` | 子路径（构建期变量，如 `/seats`），改动后需重新构建 |
 | `UPLOAD_DIR` | 底图、物件缩略图等上传文件目录 |
+| `FRAME_ANCESTORS` | 允许用 iframe 嵌入本应用的站点（空格或逗号分隔的来源） |
+| `DEMO_MODE` | 公开演示模式（见下文），默认关闭 |
 
 **登录**（可同时启用多种，登录页只显示已启用的）
 
@@ -104,6 +106,14 @@ JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.exampl
 ```
 
 不设置 `JBOO_*` 时没有任何影响。细节见 [docs/jboo.md](docs/jboo.md)。
+
+## 公开演示
+
+`DEMO_MODE=true` 把实例变成免登录的公开演示：访客打开就以共享的「访客」身份进入，可以查看、分配座位、编辑布局、
+导入名单、新建办公室和自定义物件；账号与授权管理、AI、删除示例办公室等操作在服务端拒绝。访客请求按 IP 限速，
+上传 / 导入 / 新建数量有更小的上限，`pnpm demo:reset`（建议每晚定时运行）删掉访客建的数据并恢复示例办公室。
+管理员从 `/auth/login?owner` 用本地账号登录。`FRAME_ANCESTORS` 允许其他站点用 iframe 嵌入。细节见
+[部署指南](docs/deploy.md#9-演示模式公开展示)。
 
 ## 花名册导入模板
 
