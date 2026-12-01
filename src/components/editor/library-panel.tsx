@@ -25,7 +25,7 @@ import { cn } from "@/lib/cn";
 export type Placement = LibraryPayload;
 type CustomRow = ObjectTypeSummary & { key: string; canEdit?: boolean };
 
-const CATS: (ObjectCategory | "seat" | "custom")[] = ["seat", "custom", "desk", "seating", "table", "storage", "office", "kitchen", "decor", "partition", "building"];
+const CATS: (ObjectCategory | "seat" | "custom")[] = ["seat", "custom", "desk", "seating", "table", "storage", "office", "kitchen", "plant", "lighting", "decor", "leisure", "partition", "building"];
 const CAT_LABELS: Record<ObjectCategory | "seat" | "custom", string> = { seat: "工位", custom: "自定义", ...CATEGORY_LABELS };
 
 // 缩略图来源按 key 缓存，保证引用稳定

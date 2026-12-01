@@ -9,7 +9,7 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
-import { Box, Circle, Copy, Cylinder, ImagePlus, Loader2, Plus, RefreshCw, Scan, Sparkles, Square, Trash2 } from "lucide-react";
+import { Box, Circle, Cone, Copy, Cylinder, ImagePlus, Loader2, Plus, RefreshCw, Scan, Sparkles, Square, Trash2 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
 import { errorMessage } from "@/lib/labels";
 import { downscaleImage, type DownscaledImage } from "@/lib/image/downscale";
@@ -49,9 +49,10 @@ const SHAPES: { key: PartShape; label: string; icon: typeof Box }[] = [
   { key: "box", label: "方块", icon: Square },
   { key: "rbox", label: "圆角块", icon: Box },
   { key: "cylinder", label: "圆柱", icon: Cylinder },
+  { key: "cone", label: "锥台", icon: Cone },
   { key: "sphere", label: "球", icon: Circle },
 ];
-const SHAPE_LABEL: Record<PartShape, string> = { box: "方块", rbox: "圆角块", cylinder: "圆柱", sphere: "球" };
+const SHAPE_LABEL: Record<PartShape, string> = { box: "方块", rbox: "圆角块", cylinder: "圆柱", cone: "锥台", sphere: "球" };
 const TOKEN_LABEL: Record<string, string> = {
   $desk: "桌面",
   $frame: "框架",
@@ -64,6 +65,9 @@ const TOKEN_LABEL: Record<string, string> = {
   $wood: "木头",
   $fabric: "布艺",
   $glass: "玻璃",
+  $stone: "石材",
+  $cushion: "软垫",
+  $light: "灯光",
 };
 
 function describeError(e: unknown): string {
@@ -405,7 +409,7 @@ function PartsPanel({
         })}
         {spec.parts.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">加一个部件开始</p>}
       </div>
-      <div className="grid grid-cols-4 gap-1" data-tour="object-studio-add-part">
+      <div className="grid grid-cols-5 gap-1" data-tour="object-studio-add-part">
         {SHAPES.map(({ key, label, icon: Icon }) => (
           <Button key={key} variant="outline" size="sm" className="h-8 gap-1 px-1 text-[11px]" disabled={atLimit} onClick={() => onReplace({ ...spec, parts: [...spec.parts, newPart(spec, key)] }, spec.parts.length)}>
             <Plus className="h-3 w-3" />

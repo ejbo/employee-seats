@@ -16,6 +16,7 @@ import { RoomFixtures } from "./fixtures-2d";
 import { DrawingControls } from "./drawing-controls";
 import { deriveWalls } from "@/lib/map/walls";
 import { collectFixtures } from "@/lib/map/fixtures";
+import { byDrawLayer } from "@/lib/map/mount";
 import type { MapElement, RoomEl } from "@/lib/map/types";
 import type { RenderStyle } from "@/lib/map/render-style";
 import { useRenderPrefs } from "@/stores/render-prefs-store";
@@ -68,6 +69,8 @@ export function FloorMap2D({ scene, style = "standard", assignMode = false, onSe
   const background = floor.backgroundKey && decor.background ? { key: floor.backgroundKey, ...decor.background } : null;
   const fixtures = useMemo(() => collectFixtures(decor.elements), [decor.elements]);
   const fixtureIds = useMemo(() => new Set(fixtures.filter((f) => f.source === "room").map((f) => f.id)), [fixtures]);
+  // 地毯在最下、桌面物件压在台面上、吊灯在最上
+  const drawOrder = useMemo(() => byDrawLayer(decor.elements), [decor.elements]);
   // 「图纸」风格且有原图纸：房间 / 墙 / 楼梯电梯都以原图为准，只叠加工位等数据
   const overDrawing = style === "drawing" && Boolean(background) && !vectorOverlay;
 
@@ -219,7 +222,7 @@ export function FloorMap2D({ scene, style = "standard", assignMode = false, onSe
           {!overDrawing && <WallsAndDoors derived={derived} k={transform.k} style={style} />}
 
           {/* 物件、文字 */}
-          {decor.elements.map((el) => {
+          {drawOrder.map((el) => {
             switch (el.kind) {
               case "furniture":
                 return <ObjectGlyph key={el.id} item={el} lod={lod} k={transform.k} style={style} custom={el.typeId ? (scene.objectTypes?.[el.typeId] ?? null) : null} />;

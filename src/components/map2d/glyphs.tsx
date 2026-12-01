@@ -187,7 +187,282 @@ export function ObjectGlyph({ item, def, k = 1, selected, custom, style = "stand
         </>
       );
     }
+    const O = "var(--bp-object)";
+    const O2 = "var(--bp-object-2)";
+    const PL = "var(--bp-plant)";
+    const base = { stroke, strokeWidth: sw };
+    const thin = { stroke, strokeWidth: sw * 0.7 };
+    const dashed = { stroke, strokeWidth: sw, strokeDasharray: `${5 / k} ${4 / k}` };
+    const count = (len: number, step: number, min = 2) => Math.max(min, Math.round(len / step));
+    // 三角函数在服务端 / 浏览器的末位可能不同：取两位小数，避免水合不一致
+    const r2 = (v: number) => Math.round(v * 100) / 100;
     switch (d.glyph) {
+      case "desk-standing":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={4} fill={O} {...base} />
+            {[0.13, 0.87].map((t) => <rect key={t} x={w * t - 4} y={h * 0.2} width={8} height={h * 0.6} rx={2} fill={O2} {...thin} />)}
+            <rect x={w * 0.3} y={h * 0.08} width={w * 0.4} height={h * 0.08} fill="var(--bp-line)" opacity={0.6} />
+          </>
+        );
+      case "bench-desk":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={4} fill={O} {...base} />
+            <line x1={4} y1={h / 2} x2={w - 4} y2={h / 2} stroke={stroke} strokeWidth={sw * 2.2} />
+            <line x1={w / 2} y1={0} x2={w / 2} y2={h} {...thin} strokeDasharray={`${4 / k} ${3 / k}`} />
+          </>
+        );
+      case "monitor":
+        return (
+          <>
+            <rect x={w * 0.36} y={h * 0.15} width={w * 0.28} height={h * 0.5} rx={2} fill={O2} {...thin} />
+            <rect x={0} y={h * 0.55} width={w} height={h * 0.25} rx={1.5} fill="var(--bp-line)" />
+          </>
+        );
+      case "monitor-dual":
+        return (
+          <>
+            <rect x={w * 0.43} y={0} width={w * 0.14} height={h * 0.45} rx={2} fill={O2} {...thin} />
+            {[-1, 1].map((sd) => (
+              <rect key={sd} x={sd < 0 ? w * 0.01 : w * 0.51} y={h * 0.5} width={w * 0.48} height={h * 0.2} rx={1.5} fill="var(--bp-line)" transform={`rotate(${sd * 10} ${w / 2 + sd * w * 0.25} ${h * 0.6})`} />
+            ))}
+          </>
+        );
+      case "laptop":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={2} fill={O} {...base} />
+            <line x1={0} y1={h * 0.12} x2={w} y2={h * 0.12} {...thin} />
+            <rect x={w * 0.1} y={h * 0.3} width={w * 0.8} height={h * 0.35} rx={1} fill={O2} {...thin} />
+          </>
+        );
+      case "sofa-l": {
+        // 与 3D 规格同一轮廓：靠背沿上沿，右侧是贵妃位
+        const cw = w * 0.336;
+        const md = h * 0.46;
+        const back = h * 0.09;
+        const outline = `M 0 0 L ${w} 0 L ${w} ${h} L ${w - cw} ${h} L ${w - cw} ${md} L 0 ${md} Z`;
+        const seat = `M ${w * 0.06} ${back} L ${w * 0.93} ${back} L ${w * 0.93} ${h - 6} L ${w - cw + 6} ${h - 6} L ${w - cw + 6} ${md - 6} L ${w * 0.06} ${md - 6} Z`;
+        return (
+          <>
+            <path d={outline} fill={O} {...base} strokeLinejoin="round" />
+            <path d={seat} fill={O2} {...thin} strokeLinejoin="round" />
+            {[0.34, 0.64].map((t) => <line key={t} x1={w * t} y1={back} x2={w * t} y2={md - 6} {...thin} />)}
+          </>
+        );
+      }
+      case "lounge-chair":
+        return (
+          <>
+            <rect x={0} y={h * 0.05} width={w} height={h * 0.9} rx={w * 0.22} fill={O} {...base} />
+            <rect x={w * 0.13} y={h * 0.3} width={w * 0.74} height={h * 0.6} rx={w * 0.18} fill={O2} {...thin} />
+            <path d={`M ${w * 0.12} ${h * 0.2} Q ${w / 2} ${h * 0.02} ${w * 0.88} ${h * 0.2}`} fill="none" {...thin} />
+          </>
+        );
+      case "beanbag":
+        return (
+          <>
+            <ellipse cx={w / 2} cy={h * 0.52} rx={w * 0.48} ry={h * 0.46} fill={O} {...base} />
+            <ellipse cx={w / 2} cy={h * 0.28} rx={w * 0.4} ry={h * 0.2} fill={O2} {...thin} />
+          </>
+        );
+      case "booth-seat":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h * 0.29} rx={6} fill={O2} {...base} />
+            <rect x={0} y={h * 0.71} width={w} height={h * 0.29} rx={6} fill={O2} {...base} />
+            <line x1={4} y1={h * 0.07} x2={w - 4} y2={h * 0.07} {...thin} />
+            <line x1={4} y1={h * 0.93} x2={w - 4} y2={h * 0.93} {...thin} />
+            <rect x={w * 0.04} y={h * 0.31} width={w * 0.92} height={h * 0.38} rx={3} fill={O} {...base} />
+          </>
+        );
+      case "locker-bank":
+      case "shelf-grid":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill={O} {...base} />
+            {(d.glyph === "locker-bank" ? [1 / 3, 2 / 3] : [0.25, 0.5, 0.75]).map((t) => <line key={t} x1={w * t} y1={0} x2={w * t} y2={h} {...thin} />)}
+            {d.glyph === "shelf-grid" && <line x1={0} y1={h * 0.85} x2={w} y2={h * 0.85} {...thin} />}
+          </>
+        );
+      case "appliance":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={3} fill={O} {...base} />
+            <rect x={w * 0.12} y={h * 0.6} width={w * 0.76} height={h * 0.3} rx={2} fill={O2} {...thin} />
+            <circle cx={w * 0.72} cy={h * 0.3} r={Math.min(w, h) * 0.12} fill="none" {...thin} />
+          </>
+        );
+      case "island":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={3} fill={O} {...base} />
+            <line x1={4} y1={h * 0.73} x2={w - 4} y2={h * 0.73} {...thin} strokeDasharray={`${4 / k} ${3 / k}`} />
+            <rect x={w * 0.15} y={h * 0.15} width={w * 0.21} height={h * 0.34} rx={4} fill={O2} {...thin} />
+          </>
+        );
+      case "bowl":
+        return (
+          <>
+            <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={O} {...base} />
+            {[
+              [0.38, 0.42],
+              [0.62, 0.55],
+              [0.48, 0.68],
+            ].map(([x, y]) => (
+              <circle key={x} cx={w * x} cy={h * y} r={Math.min(w, h) * 0.13} fill={O2} {...thin} />
+            ))}
+          </>
+        );
+      case "plant-tree":
+      case "plant-palm":
+      case "plant-spiky": {
+        const n = d.glyph === "plant-palm" ? 8 : d.glyph === "plant-spiky" ? 7 : 6;
+        return (
+          <>
+            <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={PL} {...base} />
+            {Array.from({ length: n }, (_, i) => {
+              const a = (i / n) * Math.PI * 2 + 0.3;
+              if (d.glyph === "plant-tree") return <circle key={i} cx={r2(w / 2 + Math.cos(a) * w * 0.3)} cy={r2(h / 2 + Math.sin(a) * h * 0.3)} r={Math.min(w, h) * 0.15} fill={PL} {...thin} />;
+              return <line key={i} x1={w / 2} y1={h / 2} x2={r2(w / 2 + Math.cos(a) * w * 0.46)} y2={r2(h / 2 + Math.sin(a) * h * 0.46)} {...thin} opacity={0.8} />;
+            })}
+            <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) * 0.1} fill={O2} {...thin} />
+          </>
+        );
+      }
+      case "planter": {
+        const n = count(w, 28);
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={3} fill={O} {...base} />
+            {Array.from({ length: n }, (_, i) => (
+              <circle key={i} cx={(w / n) * (i + 0.5)} cy={h / 2} r={Math.min(h * 0.4, w / n / 2)} fill={PL} {...thin} />
+            ))}
+          </>
+        );
+      }
+      case "green-wall":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill={PL} {...base} />
+            <path d={Array.from({ length: count(w, 20) }, (_, i) => `M ${i * 20 + 4} ${h * 0.2} l 8 ${h * 0.6}`).join(" ")} {...thin} fill="none" opacity={0.7} />
+          </>
+        );
+      case "glass":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill="var(--bp-paper)" {...base} />
+            <line x1={0} y1={h / 2} x2={w} y2={h / 2} {...thin} opacity={0.7} />
+          </>
+        );
+      case "acoustic": {
+        const n = count(w, 20, 1);
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill={O2} {...base} />
+            {Array.from({ length: n - 1 }, (_, i) => (
+              <line key={i} x1={(w / n) * (i + 1)} y1={0} x2={(w / n) * (i + 1)} y2={h} {...thin} />
+            ))}
+          </>
+        );
+      }
+      case "booth":
+      case "pod":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={4} fill={O} {...base} />
+            <line x1={w * 0.06} y1={h - 3} x2={w * 0.94} y2={h - 3} stroke="var(--bp-line)" strokeWidth={sw * 2} opacity={0.5} />
+            {d.glyph === "pod" ? (
+              <>
+                {[0.08, 0.7].map((t) => <rect key={t} x={w * t} y={h * 0.08} width={w * 0.22} height={h * 0.7} rx={4} fill={O2} {...thin} />)}
+                <rect x={w * 0.38} y={h * 0.2} width={w * 0.24} height={h * 0.45} rx={2} fill={O} {...thin} />
+              </>
+            ) : (
+              <>
+                <rect x={w * 0.1} y={h * 0.08} width={w * 0.8} height={h * 0.32} rx={3} fill={O2} {...thin} />
+                <circle cx={w / 2} cy={h * 0.62} r={Math.min(w, h) * 0.16} fill={O2} {...thin} />
+              </>
+            )}
+          </>
+        );
+      case "pendant":
+        return (
+          <>
+            <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill="none" {...dashed} />
+            <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) * 0.12} fill="var(--bp-line)" opacity={0.7} />
+          </>
+        );
+      case "pendant-linear":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={Math.min(w, h) / 2} fill="none" {...dashed} />
+            <line x1={h / 2} y1={h / 2} x2={w - h / 2} y2={h / 2} stroke="var(--bp-line)" strokeWidth={sw * 1.5} opacity={0.6} />
+          </>
+        );
+      case "rug-round":
+        return (
+          <>
+            <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={O2} fillOpacity={0.6} {...base} />
+            <ellipse cx={w / 2} cy={h / 2} rx={w * 0.4} ry={h * 0.4} fill="none" {...thin} strokeDasharray={`${6 / k} ${4 / k}`} />
+          </>
+        );
+      case "art":
+        return <rect x={0} y={0} width={w} height={h} fill="var(--bp-line)" opacity={0.75} />;
+      case "logo-wall": {
+        const n = count(w, 15);
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill={O2} {...base} />
+            {Array.from({ length: n - 1 }, (_, i) => (
+              <line key={i} x1={(w / n) * (i + 1)} y1={h * 0.15} x2={(w / n) * (i + 1)} y2={h * 0.85} {...thin} opacity={0.5} />
+            ))}
+            <rect x={w * 0.3} y={h * 0.45} width={w * 0.4} height={h * 0.55} fill="var(--bp-line)" opacity={0.75} />
+          </>
+        );
+      }
+      case "coat-rack":
+        return (
+          <>
+            <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) * 0.42} fill={O} {...base} />
+            {[0.785, 2.356, 3.927, 5.498].map((a) => <line key={a} x1={w / 2} y1={h / 2} x2={r2(w / 2 + Math.cos(a) * w * 0.3)} y2={r2(h / 2 + Math.sin(a) * h * 0.3)} {...thin} />)}
+            <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) * 0.08} fill="var(--bp-line)" />
+          </>
+        );
+      case "ping-pong":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={2} fill={O} {...base} />
+            <rect x={w * 0.02} y={h * 0.03} width={w * 0.96} height={h * 0.94} fill="none" {...thin} />
+            <line x1={w * 0.02} y1={h / 2} x2={w * 0.98} y2={h / 2} {...thin} />
+            <line x1={w / 2} y1={-h * 0.02} x2={w / 2} y2={h * 1.02} stroke={stroke} strokeWidth={sw * 2.2} />
+          </>
+        );
+      case "foosball":
+        return (
+          <>
+            <rect x={w * 0.07} y={h * 0.1} width={w * 0.86} height={h * 0.8} rx={3} fill={O} {...base} />
+            <rect x={w * 0.1} y={h * 0.14} width={w * 0.8} height={h * 0.72} fill={O2} {...thin} />
+            {Array.from({ length: 8 }, (_, i) => (
+              <line key={i} x1={w * (0.125 + i * 0.107)} y1={0} x2={w * (0.125 + i * 0.107)} y2={h} {...thin} />
+            ))}
+          </>
+        );
+      case "screen":
+        // 细长的（挂墙电视 / 投影幕）画成实心条；带支架的大屏画出底座
+        if (h < 25)
+          return (
+            <>
+              <rect x={0} y={0} width={w} height={h} fill="var(--bp-line)" stroke={stroke} strokeWidth={sw} />
+              <line x1={w * 0.04} y1={h / 2} x2={w * 0.96} y2={h / 2} stroke="var(--bp-paper)" strokeWidth={Math.min(h * 0.25, 2)} opacity={0.5} />
+            </>
+          );
+        return (
+          <>
+            <rect x={w * 0.2} y={h * 0.15} width={w * 0.6} height={h * 0.75} rx={3} fill={O} {...thin} />
+            <rect x={0} y={0} width={w} height={Math.min(h * 0.25, 12)} fill="var(--bp-line)" stroke={stroke} strokeWidth={sw} />
+          </>
+        );
       case "toilet":
         return <><rect x={w * 0.05} y={0} width={w * 0.9} height={h * 0.28} rx={3} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} /><ellipse cx={w / 2} cy={h * 0.62} rx={w * 0.46} ry={h * 0.35} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} /><ellipse cx={w / 2} cy={h * 0.62} rx={w * 0.3} ry={h * 0.23} fill="var(--bp-object-2)" stroke={stroke} strokeWidth={sw} /></>;
       case "table-round":
@@ -231,12 +506,47 @@ export function ObjectGlyph({ item, def, k = 1, selected, custom, style = "stand
           </>
         );
       case "whiteboard":
-      case "screen":
       case "partition":
-        return <rect x={0} y={0} width={w} height={h} fill={d.glyph === "screen" ? "var(--bp-line)" : "var(--bp-object)"} stroke={stroke} strokeWidth={sw} />;
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} />
+            <line x1={0} y1={h / 2} x2={w} y2={h / 2} {...thin} opacity={0.6} />
+          </>
+        );
+      case "table-rect":
+      case "coffee-table":
+      case "counter": {
+        const inset = Math.min(w, h) * 0.12;
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={d.glyph === "coffee-table" ? 6 : 3} fill={O} {...base} />
+            {d.glyph === "counter" ? <line x1={0} y1={h * 0.45} x2={w} y2={h * 0.45} {...thin} /> : <rect x={inset} y={inset} width={w - inset * 2} height={h - inset * 2} rx={2} fill="none" {...thin} opacity={0.5} />}
+          </>
+        );
+      }
+      case "printer":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={3} fill={O} {...base} />
+            <rect x={w * 0.12} y={h * 0.12} width={Math.min(w * 0.76, h * 0.9)} height={h * 0.42} rx={2} fill={O2} {...thin} />
+          </>
+        );
+      case "water":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} rx={4} fill={O} {...base} />
+            <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) * 0.32} fill={O2} {...thin} />
+          </>
+        );
+      case "locker":
+        return (
+          <>
+            <rect x={0} y={0} width={w} height={h} fill={O} {...base} />
+            <line x1={w * 0.15} y1={h * 0.82} x2={w * 0.85} y2={h * 0.82} {...thin} />
+          </>
+        );
       case "bookshelf":
       case "cabinet":
-      case "locker":
       case "fridge":
         return (
           <>

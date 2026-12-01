@@ -16,22 +16,25 @@ export function sales12F(): DemoFloor {
   f.door(rec, [400, 1800], { w: 160 });
   f.door(rec, [800, 1250], { w: 120 });
   f.item("reception-counter", 400, 1330, { w: 240, h: 80, face: "s", name: "前台" });
+  f.item("vase", 490, 1340);
+  f.item("logo-wall", 14 + 15, 1290, { face: "e", name: "形象墙" });
+  for (const x of [320, 480]) f.item("pendant-light", x, 1330);
   const front = f.seat(400, 1220, "s");
   front.code = "R01";
   front.dept = "行政部";
   front.title = "前台";
   onWall(f, recBox, "w", 0.72, "sofa-2");
   f.item("coffee-table", 190, 1600, { rotation: 90, w: 80, h: 50 });
-  cornerPlant(f, recBox, "se");
+  cornerPlant(f, recBox, "se", 40, "plant-tree");
 
   // 北侧房间
   const gm = execOffice(f, "总经理室", { x: 0, y: 0, w: 500, h: 600 }, { wall: "s", at: 400 }, { deskFaces: "s", bookshelf: "n" });
   gm.seat.code = "G01";
   gm.seat.dept = "销售部";
   gm.seat.title = "销售总监";
-  meetingRoom(f, "鹏城厅", { x: 500, y: 0, w: 800, h: 600 }, { wall: "s", at: 690 }, 8, { plants: ["nw"] });
-  meetingRoom(f, "洽谈室 A", { x: 1300, y: 0, w: 500, h: 600 }, { wall: "s", at: 110 }, 4);
-  meetingRoom(f, "洽谈室 B", { x: 1800, y: 0, w: 500, h: 600 }, { wall: "s", at: 110 }, 4);
+  meetingRoom(f, "鹏城厅", { x: 500, y: 0, w: 800, h: 600 }, { wall: "s", at: 690 }, 8, { plants: ["nw"], credenza: true });
+  meetingRoom(f, "洽谈室 A", { x: 1300, y: 0, w: 500, h: 600 }, { wall: "s", at: 110 }, 4, { plants: ["ne"] });
+  meetingRoom(f, "洽谈室 B", { x: 1800, y: 0, w: 500, h: 600 }, { wall: "s", at: 110 }, 4, { plants: ["ne"] });
   storageRoom(f, "样品间", { x: 2300, y: 0, w: 500, h: 600 }, { wall: "s", at: 250 });
 
   // 开放办公区（L 形，西南角让给前台、东南角让给茶水间）
@@ -57,7 +60,8 @@ export function sales12F(): DemoFloor {
   roundTable(f, 2520, 1000, ["n", "s", "w"]);
   f.item("whiteboard", 2780 - 14 - 5, 1000, { face: "w" });
   f.item("printer", 640, 1050, { face: "n" });
-  f.item("plant", 2740, 660);
+  f.item("plant-palm", 2735, 665, { w: 60, h: 60 });
+  f.item("planter-box", 1550, 880, { rotation: 90 });
   return f.build();
 }
 
@@ -71,8 +75,11 @@ export function sg15F(): DemoFloor {
   f.door(rec, [350, 1500], { w: 160 });
   f.door(rec, [580, 900], { w: 120 });
   f.item("reception-counter", 230, 1150, { w: 200, h: 70, face: "e", name: "前台" });
+  f.item("vase", 240, 1200);
+  f.item("logo-wall", 14 + 15, 1150, { face: "e", name: "形象墙" });
   onWall(f, recBox, "e", 0.6, "sofa-2");
-  cornerPlant(f, recBox, "sw");
+  onWall(f, recBox, "e", 0.6, "wall-art");
+  cornerPlant(f, recBox, "sw", 40, "plant-tree");
 
   meetingRoom(f, "狮城厅", { x: 0, y: 0, w: 800, h: 550 }, { wall: "s", at: 690 }, 6, { plants: ["nw"] });
   phoneRoom(f, "电话间 1", { x: 800, y: 0, w: 250, h: 550 }, { wall: "s", at: 125 });
@@ -95,7 +102,7 @@ export function sg15F(): DemoFloor {
   f.number(marketing, "C");
   f.mark("C06", "RESERVED", "共享工位");
   loungeSet(f, 1850, 1300, "n");
-  f.item("plant", 2350, 1450);
+  f.item("plant-palm", 2345, 1445, { w: 60, h: 60 });
   f.item("printer", 1420, 1440, { face: "n" });
   return f.build();
 }

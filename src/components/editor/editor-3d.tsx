@@ -13,6 +13,7 @@ import { readPalette } from "@/lib/map3d/palette";
 import { useTheme } from "@/components/theme/theme-provider";
 import { catalogDef, SEAT_PRESET_BY_STYLE, specFor } from "@/lib/map/catalog";
 import { CHAIR, deskSpec, MONITOR, seatLayout } from "@/lib/map/object-specs";
+import { surfaceElevation } from "@/lib/map/mount";
 import { buildRect, containingZone, doorsAfterRoomResize, footprint, pickAt, placementIssue, roomContentsFit, roomFromRect } from "@/lib/map/build";
 import { elementBounds, nextSeatCode, snap } from "@/lib/map/geometry";
 import { moveRoomVertex, polygonArea, rectToPoints, unionRectilinear, type Pt } from "@/lib/map/rectilinear";
@@ -21,7 +22,7 @@ import { elementsInRoom, reanchorDoors } from "@/lib/map/rooms";
 import { collectCandidates, snapMove, type Guide } from "@/lib/map/snap";
 import { groupBounds, translateEl, withRotation, rotationOf } from "@/lib/map/transform";
 import { decorOf, seatsOf, zonesOf } from "@/lib/map/diff";
-import { ROOM_TYPE_LABELS, type DoorEl, type FloorScene, type MapElement, type RoomType, type SeatEl } from "@/lib/map/types";
+import { ROOM_TYPE_LABELS, type DoorEl, type FloorScene, type FurnitureEl, type MapElement, type RoomType, type SeatEl } from "@/lib/map/types";
 import { redo, undo, useEditorStore, type Tool } from "@/stores/editor-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { useLibraryDragStore, type LibraryPayload } from "@/stores/library-drag-store";
@@ -399,10 +400,13 @@ function BuildInteraction(props: InteractionProps) {
   useEffect(() => { cancel(); }, [tool]);
   useEffect(() => { if (last.current && !gesture.current) refresh(last.current); }, [props.rotation, props.placement, props.copyItem, libraryDrag]);
 
-  return <group ref={picks}>{Object.values(elements).map((el) => {
+  const placed = Object.values(elements).filter((el): el is SeatEl | FurnitureEl => el.kind === "seat" || el.kind === "furniture");
+  return <group ref={picks}>{placed.map((el) => {
     if (el.kind !== "seat" && el.kind !== "furniture") return null;
     const height = el.kind === "seat" ? 0.8 : (el.typeId ? useObjectTypesStore.getState().types[el.typeId]?.h ?? 100 : catalogDef(el.typeKey).h) / 100;
-    return <mesh key={el.id} userData={{ elementId: el.id }} position={[(el.x + el.w / 2) / 100, height / 2, (el.y + el.h / 2) / 100]} rotation={[0, -el.rotation * Math.PI / 180, 0]}><boxGeometry args={[el.w / 100, height, el.h / 100]} /><MeshDiscardMaterial /></mesh>;
+    // 桌面物件的命中盒抬到台面上，才能在桌子上点中它
+    const lift = el.kind === "furniture" ? surfaceElevation(el, placed) / 100 : 0;
+    return <mesh key={el.id} userData={{ elementId: el.id }} position={[(el.x + el.w / 2) / 100, lift + height / 2, (el.y + el.h / 2) / 100]} rotation={[0, -el.rotation * Math.PI / 180, 0]}><boxGeometry args={[el.w / 100, height, el.h / 100]} /><MeshDiscardMaterial /></mesh>;
   })}</group>;
 }
 
@@ -414,7 +418,9 @@ function GhostObject({ el }: { el: MapElement }) {
   if (el.kind !== "seat" && el.kind !== "furniture") return null;
   const custom = el.kind === "furniture" && el.typeId ? useObjectTypesStore.getState().types[el.typeId] : null;
   const spec = el.kind === "seat" ? deskSpec(el.style, el.w, el.h) : custom?.spec ?? specFor(catalogDef(el.typeKey));
-  return <group position={[(el.x + el.w / 2) / 100, 0.025, (el.y + el.h / 2) / 100]} rotation={[0, -el.rotation * Math.PI / 180, 0]}>
+  const placed = Object.values(useEditorStore.getState().elements).filter((o): o is SeatEl | FurnitureEl => o.id !== el.id && (o.kind === "seat" || o.kind === "furniture"));
+  const lift = el.kind === "furniture" ? surfaceElevation(el, placed) / 100 : 0;
+  return <group position={[(el.x + el.w / 2) / 100, 0.025 + lift, (el.y + el.h / 2) / 100]} rotation={[0, -el.rotation * Math.PI / 180, 0]}>
     <ProceduralObject spec={spec} position={[0, 0, 0]} scale={[el.w / spec.footprint[0] * (el.kind === "furniture" && el.flip ? -1 : 1), 1, el.h / spec.footprint[1]]} p={p} opacity={0.6} />
     {el.kind === "seat" && (() => {
       const lay = seatLayout(el.style, el.w, el.h);

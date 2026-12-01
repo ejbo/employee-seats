@@ -3,7 +3,7 @@
  *   5F 平台 / 数据 / 测试 · 6F 移动 / 测试 / 客户成功（竖排工位组）
  */
 import { FloorPlan, poly, rect, type DemoFloor, type PlanSeat } from "../plan";
-import { cornerPlant, execOffice, loungeSet, meetingRoom, onWall, pantry, phoneRoom, roundTable, storageRoom, tableWithChairs, towerCore, type Box } from "../furnish";
+import { cafeIsland, cornerPlant, execOffice, gamesCorner, loungeSet, meetingRoom, onWall, pantry, phoneRoom, roundTable, storageRoom, tableWithChairs, towerCore, type Box } from "../furnish";
 
 const BW = 4000;
 const BH = 3000;
@@ -26,8 +26,8 @@ export function rd5F(): DemoFloor {
   const f = new FloorPlan("rd-5f", "5F", BW, BH);
   shell(f);
 
-  meetingRoom(f, "西湖厅", { x: 0, y: 0, w: 800, h: 600 }, { wall: "s", at: 690 }, 8, { plants: ["nw"] });
-  meetingRoom(f, "钱塘厅", { x: 800, y: 0, w: 600, h: 600 }, { wall: "s", at: 490 }, 6);
+  meetingRoom(f, "西湖厅", { x: 0, y: 0, w: 800, h: 600 }, { wall: "s", at: 690 }, 8, { plants: ["nw"], credenza: true });
+  meetingRoom(f, "钱塘厅", { x: 800, y: 0, w: 600, h: 600 }, { wall: "s", at: 490 }, 6, { credenza: true });
   phoneRoom(f, "电话间 1", { x: 1400, y: 0, w: 250, h: 600 }, { wall: "s", at: 125 });
   phoneRoom(f, "电话间 2", { x: 1650, y: 0, w: 250, h: 600 }, { wall: "s", at: 125 });
   meetingRoom(f, "讨论室", { x: 1900, y: 0, w: 500, h: 600 }, { wall: "s", at: 110 }, 4);
@@ -36,14 +36,17 @@ export function rd5F(): DemoFloor {
   lead.seat.title = "技术总监";
   storageRoom(f, "储物间", { x: 2800, y: 0, w: 400, h: 600 }, { wall: "s", at: 200 });
 
-  pantry(f, "茶水间", { x: 0, y: 2400, w: 1000, h: 600 }, { wall: "n", at: 860 }, "s", [
-    [220, 230],
-    [560, 230],
-  ], { plants: ["nw"] });
+  pantry(f, "茶水间", { x: 0, y: 2400, w: 1000, h: 600 }, { wall: "n", at: 860 }, "s", [], { plants: ["nw"] });
+  cafeIsland(f, 380, 2660, "n");
+  roundTable(f, 760, 2670, ["n", "s", "e", "w"], { centerpiece: "fruit-bowl", pendant: true });
+  // 活动室：乒乓球 + 桌上足球 + 懒人沙发
   const restBox: Box = { x: 1000, y: 2400, w: 600, h: 600 };
-  const rest = f.room("休息室", "other", rect(restBox.x, restBox.y, restBox.w, restBox.h), { floorStyle: "wood" });
+  const rest = f.room("活动室", "other", rect(restBox.x, restBox.y, restBox.w, restBox.h), { floorStyle: "wood" });
   f.door(rest, [1300, 2400], { w: 120 });
-  loungeSet(f, 1300, 2700, "n");
+  gamesCorner(f, { x: 1300, y: 2720 }, { x: 1450, y: 2475 }, [
+    { x: 1090, y: 2480, face: "s" },
+    { x: 1090, y: 2885, face: "n" },
+  ]);
 
   const platform = [140, 720].flatMap((x) => [820, 1300].flatMap((y) => f.pod(x, y, { n: 4 })));
   const data = [1760, 2340].flatMap((x) => [820, 1300].flatMap((y) => f.pod(x, y, { n: 4 })));
@@ -59,14 +62,18 @@ export function rd5F(): DemoFloor {
   f.mark("C08", "RESERVED", "外包驻场");
   f.mark("B32", "DISABLED", "桌腿松动待修");
 
-  // 公共设施：西南角打印 + 电话亭，东侧协作区
+  // 公共设施：西南角打印 + 电话亭，东侧协作区，工位组之间的花槽
   f.item("phone-booth", 2960, 780);
   f.item("phone-booth", 3100, 920);
+  for (const y of [880, 1360]) {
+    f.item("planter-box", 670, y, { rotation: 90 });
+    f.item("planter-box", 2290, y, { rotation: 90 });
+  }
   tableWithChairs(f, 3010, 1460, { tables: ["meeting-table-6"], horizontal: true, ends: false });
   f.item("whiteboard", 3010, 1300, { face: "s" });
   f.item("printer", 1350, 1740, { face: "n" });
   f.item("bookshelf", 1350, 700, { face: "s" });
-  f.item("plant", 1480, 1740);
+  f.item("plant-tree", 1480, 1735, { w: 60, h: 60 });
   f.item("water-dispenser", 3160, 1740, { face: "n" });
   return f.build();
 }
@@ -79,9 +86,17 @@ export function rd6F(): DemoFloor {
   const lab = f.room("移动测试实验室", "other", rect(labBox.x, labBox.y, labBox.w, labBox.h), { floorStyle: "plain" });
   f.door(lab, [880, 600], { w: 120 });
   for (const t of [0.05, 0.2, 0.35, 0.5]) onWall(f, labBox, "n", t, "cabinet", { w: 80, h: 50, name: "测试机柜" });
-  tableWithChairs(f, 400, 360, { tables: ["meeting-table-6"], horizontal: true, ends: false });
+  tableWithChairs(f, 400, 360, { tables: ["meeting-table-6"], horizontal: true, ends: false, laptops: 1 });
   onWall(f, labBox, "w", 0.5, "whiteboard");
-  meetingRoom(f, "天目厅", { x: 1000, y: 0, w: 600, h: 600 }, { wall: "s", at: 490 }, 6);
+  // 共享长桌：两侧各两人，中间是隔屏
+  f.item("bench-desk", 800, 250);
+  for (const dx of [-60, 60]) {
+    f.item("chair", 800 + dx, 250 - 98, { face: "s" });
+    f.item("chair", 800 + dx, 250 + 98, { face: "n" });
+    f.item(dx < 0 ? "dual-monitor" : "monitor", 800 + dx, 250 - 18, { face: "n" });
+    f.item(dx < 0 ? "monitor" : "dual-monitor", 800 + dx, 250 + 18, { face: "s" });
+  }
+  meetingRoom(f, "天目厅", { x: 1000, y: 0, w: 600, h: 600 }, { wall: "s", at: 490 }, 6, { credenza: true });
   meetingRoom(f, "莫干厅", { x: 1600, y: 0, w: 500, h: 600 }, { wall: "s", at: 390 }, 4);
   phoneRoom(f, "电话间 1", { x: 2100, y: 0, w: 250, h: 600 }, { wall: "s", at: 125 });
   phoneRoom(f, "电话间 2", { x: 2350, y: 0, w: 250, h: 600 }, { wall: "s", at: 125 });
@@ -97,7 +112,10 @@ export function rd6F(): DemoFloor {
   const lockerBox: Box = { x: 1000, y: 2400, w: 600, h: 600 };
   const lockers = f.room("储物柜间", "storage", rect(lockerBox.x, lockerBox.y, lockerBox.w, lockerBox.h));
   f.door(lockers, [1300, 2400], { w: 120 });
-  for (let i = 0; i < 12; i++) onWall(f, lockerBox, "s", i / 11, "locker");
+  for (let i = 0; i < 4; i++) onWall(f, lockerBox, "s", i / 3, "locker-bank");
+  f.item("ottoman", 1240, 2700);
+  f.item("ottoman", 1360, 2700);
+  f.item("coat-rack", 1530, 2470);
 
   // 竖排工位组：桌子沿 y 排、人朝东西
   const cols = [160, 520, 880, 1800, 2160];
@@ -122,8 +140,9 @@ export function rd6F(): DemoFloor {
   f.item("bookshelf", 1450, 700, { face: "s" });
   roundTable(f, 1450, 1050);
   f.item("bookshelf", 1360, 1740, { face: "n" });
-  f.item("plant", 1540, 1740);
+  f.item("plant-palm", 1540, 1735, { w: 60, h: 60 });
   f.item("plant", 60, 1740);
+  for (const x of [400, 760, 1980]) f.item("snake-plant", x, 1200);
   cornerPlant(f, { x: 0, y: 600, w: 3200, h: 1200 }, "nw");
   return f.build();
 }

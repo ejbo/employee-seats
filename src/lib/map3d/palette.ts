@@ -19,6 +19,10 @@ export interface Palette3D {
   wood: string;
   fabric: string;
   glass: string;
+  /** 物件的 $stone（台面石材）/ $cushion（软垫强调色）/ $light（灯光，自发光、不受光照） */
+  marble: string;
+  cushion: string;
+  light: string;
   room: string;
   roomEdge: string;
   text: string;
@@ -68,6 +72,9 @@ export function readPalette(): Palette3D {
     wood: isDark ? "#4a3b2e" : "#c9a97e",
     fabric: isDark ? "#52667a" : "#8199af",
     glass: isDark ? "#7fa2c4" : "#bcd7ee",
+    marble: isDark ? "#5a5a60" : "#ece8e1",
+    cushion: isDark ? "#a86a4a" : "#d58d64",
+    light: isDark ? "#ffd98f" : "#fff0c8",
     room: isDark ? "#1c1c22" : "#f7f7f8",
     roomEdge: isDark ? "#3a3a44" : "#c9c9d1",
     text: cssVar("--seat-text", "#18181b"),
@@ -113,6 +120,9 @@ export function clayPalette(p: Palette3D): Palette3D {
     wood: body,
     fabric: soft,
     glass: c("#eaf0f5", "#4a5560"),
+    marble: body,
+    cushion: soft,
+    light: c("#ffffff", "#6a6e78"),
     room: c("#f4f4f2", "#212227"),
     steel: soft,
     steelDark: deep,

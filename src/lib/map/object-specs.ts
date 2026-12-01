@@ -5,13 +5,8 @@
 import type { ObjectSpec, Part } from "./object-spec";
 import type { SeatStyle } from "./types";
 import { elevatorPlan, FLOOR_TO_FLOOR, stairPlan } from "./fixtures";
-
-const box = (size: Part["size"], pos: NonNullable<Part["pos"]>, color: string, extra: Partial<Part> = {}): Part => ({ shape: "box", size, pos, color, ...extra });
-const soft = (size: Part["size"], pos: NonNullable<Part["pos"]>, color: string, extra: Partial<Part> = {}): Part => ({ shape: "rbox", size, pos, color, ...extra });
-const cyl = (r: number, h: number, pos: NonNullable<Part["pos"]>, color: string, extra: Partial<Part> = {}): Part => ({ shape: "cylinder", size: [r * 2, h, r * 2], pos, color, ...extra });
-const ball = (size: Part["size"], pos: NonNullable<Part["pos"]>, color: string, extra: Partial<Part> = {}): Part => ({ shape: "sphere", size, pos, color, ...extra });
-const spec = (id: string, w: number, d: number, height: number, parts: Part[]): ObjectSpec => ({ id, footprint: [w, d], height, parts });
-const feet = (w: number, d: number, h: number): Part[] => [-1, 1].flatMap((x) => [-1, 1].map((z) => soft([4, h, 4], [x * (w / 2 - 7), h / 2, z * (d / 2 - 7)], "$metal")));
+import { ball, box, cone, cyl, feet, soft, spec } from "./spec-kit";
+import { EXTRA_PROP_SPECS } from "./prop-specs";
 
 /**
  * L 形桌的比例：主桌面深度占总深度的 main，侧翼宽度占总宽度的 wing。
@@ -103,6 +98,11 @@ export interface SeatLayout {
   plate: { x: number; z: number; w: number };
   /** 命中盒（桌 + 椅）：中心 z 与深度 */
   hit: { z: number; d: number };
+  /**
+   * 桌面装饰的位置（workstation-dressing.ts）：a = 后排大角（绿植 / 台灯 / 书），b = 后排小角（杯子 / 笔筒 / 相框），
+   * c = 手边（杯子 / 笔记本）；dualX = 双屏显示器的中心 x（L 形桌往桌内收，不出桌沿）。都避开名牌与键盘。
+   */
+  deco: { a: [number, number]; b: [number, number]; c: [number, number]; dualX: number };
 }
 
 /**
@@ -124,6 +124,7 @@ export function seatLayout(style: SeatStyle, w: number, d: number): SeatLayout {
       plant: [sx * (w / 2 - 14), -d / 2 + 14],
       plate: { x: wingX, z: -d / 2 + md + wd / 2, w: Math.min(ww * 0.9, wd * 1.8, 110) },
       hit: { z: 0, d },
+      deco: { a: [sx * (w / 2 - 14), -d / 2 + 14], b: [-sx * (w / 2 - 9), -d / 2 + 12], c: [-sx * (w / 2 - 10), -d / 2 + md - 12], dualX: Math.max(-w / 2 + 56, Math.min(w / 2 - 56, nx)) },
     };
   }
   return {
@@ -133,6 +134,7 @@ export function seatLayout(style: SeatStyle, w: number, d: number): SeatLayout {
     plant: [-w / 2 + 14, -d / 2 + 14],
     plate: { x: 0, z: d * 0.12, w: Math.min(w * 0.85, 110) },
     hit: { z: 25, d: d + 50 },
+    deco: { a: [-w / 2 + 14, -d / 2 + 14], b: [w / 2 - 12, -d / 2 + 13], c: [w / 2 - 12, d / 2 - 13], dualX: 0 },
   };
 }
 
@@ -232,16 +234,16 @@ export const PROP_SPECS: Record<string, ObjectSpec> = {
   cabinet: cabinet("cabinet", 90, 45, 180), locker: cabinet("locker", 40, 50, 180, 1), bookshelf: shelf(),
   whiteboard: spec("whiteboard", 180, 50, 190, [soft([180, 115, 5], [0, 130, 0], "$metal"), box([172, 107, 1], [0, 130, 3], "$desk"), box([160, 3, 10], [0, 71, 4], "$metal"), ...[-1, 1].flatMap((s) => [box([4, 72, 4], [s * 74, 36, 0], "$metal"), soft([8, 4, 50], [s * 74, 3, 0], "$frame")]), box([35, 2, 0.4], [-45, 155, 3.7], "#6a968c"), box([55, 2, 0.4], [-35, 145, 3.7], "#9aafba"), box([26, 2, 0.4], [45, 126, 3.7], "#c69477")]),
   "tv-screen": spec("tv-screen", 160, 45, 180, [soft([160, 91, 5], [0, 134, 0], "$frame"), box([150, 81, 0.6], [0, 135, 3], "$screen"), box([58, 2, 0.8], [-32, 151, 3.5], "#7caaa9"), box([85, 2, 0.8], [-18, 142, 3.5], "#9caebe"), box([7, 100, 6], [0, 50, -2], "$metal"), soft([85, 4, 45], [0, 2, 0], "$metal")]),
-  plant: spec("plant", 60, 60, 150, [cyl(22, 40, [0, 20, 0], "$pot"), cyl(20, 2, [0, 41, 0], "#654b36"), cyl(3, 68, [0, 73, 0], "$wood"), ...[0, 1, 2, 3, 4].map((i) => { const a = i * 2.4; return ball([28, 55, 23], [Math.cos(a) * 13, 85 + i * 9, Math.sin(a) * 13], i % 2 ? "#87ae79" : "$leaf", { rot: [0, a, 0.35] }); })]),
+  plant: spec("plant", 60, 60, 150, [cone(22, 40, [0, 20, 0], "$pot", true), cyl(20, 2, [0, 41, 0], "#654b36"), cyl(3, 68, [0, 73, 0], "$wood"), ...[0, 1, 2, 3, 4].map((i) => { const a = i * 2.4; return ball([28, 55, 23], [Math.cos(a) * 13, 85 + i * 9, Math.sin(a) * 13], i % 2 ? "#87ae79" : "$leaf", { rot: [0, a, 0.35] }); })]),
   printer: spec("printer", 60, 60, 110, [soft([58, 86, 57], [0, 46, 0], "$desk"), box([50, 5, 50], [0, 4, 0], "$frame"), soft([60, 12, 58], [0, 94, 0], "$frame"), soft([50, 8, 46], [0, 104, -4], "$desk"), box([46, 2, 1], [0, 30, 29], "$metal"), box([46, 2, 1], [0, 53, 29], "$metal"), box([30, 10, 2], [0, 75, 29], "$frame"), soft([17, 7, 12], [17, 100, 22], "$screen", { rot: [0.25, 0, 0] }), box([26, 0.5, 17], [0, 80, 22], "$desk")]),
   "water-dispenser": spec("water-dispenser", 35, 35, 130, [soft([35, 98, 35], [0, 49, 0], "$desk"), soft([23, 32, 2], [0, 66, 17], "$frame"), box([25, 3, 10], [0, 48, 16], "$metal"), ...[-1, 1].map((s) => soft([5, 5, 5], [s * 7, 76, 17], s === 1 ? "#bc776b" : "#7dabc5")), cyl(12, 29, [0, 113.5, 0], "$glass"), cyl(8, 3, [0, 129, 0], "$metal"), box([17, 1, 1], [0, 26, 18], "$metal")]),
   fridge: spec("fridge", 60, 65, 180, [soft([60, 180, 63], [0, 90, 0], "$metal"), soft([56, 55, 3], [0, 150, 31], "$desk"), soft([56, 117, 3], [0, 61, 31], "$desk"), soft([3, 30, 4], [23, 140, 33], "$frame"), soft([3, 40, 4], [23, 95, 33], "$frame")]),
   partition: spec("partition", 120, 30, 150, [soft([116, 140, 5], [0, 80, 0], "$fabric"), box([120, 3, 7], [0, 149, 0], "$metal"), ...[-1, 1].flatMap((s) => [box([4, 150, 6], [s * 58, 75, 0], "$metal"), soft([22, 3, 30], [s * 48, 1.5, 0], "$metal")])]),
-  "phone-booth": spec("phone-booth", 110, 110, 220, [soft([110, 7, 110], [0, 3.5, 0], "$wood"), soft([110, 8, 110], [0, 216, 0], "$frame"), box([110, 210, 6], [0, 110, -52], "$fabric"), ...[-1, 1].flatMap((s) => [box([5, 212, 110], [s * 52.5, 110, 0], "$frame"), box([4, 205, 6], [s * 50, 110, 52], "$metal")]), box([94, 202, 2], [0, 110, 52], "$glass"), soft([3, 25, 4], [37, 103, 54], "$metal"), soft([96, 4, 40], [0, 106, -27], "$wood"), cyl(18, 5, [0, 66, 17], "$chair"), cyl(3, 61, [0, 33, 17], "$metal"), cyl(19, 3, [0, 7, 17], "$metal"), box([68, 2, 42], [0, 211, 0], "#f0dab0")]),
-  "reception-counter": spec("reception-counter", 240, 80, 110, [soft([240, 104, 35], [0, 54, 20], "$wood"), soft([240, 5, 65], [0, 107.5, 7], "$desk"), soft([230, 4, 55], [0, 74, -10], "$desk"), ...[-1, 1].map((s) => box([8, 104, 76], [s * 116, 52, 0], "$wood")), box([210, 6, 1], [0, 28, 38], "$accent"), box([65, 18, 1], [0, 74, 38], "$desk")]),
+  "phone-booth": spec("phone-booth", 110, 110, 220, [soft([110, 7, 110], [0, 3.5, 0], "$wood"), soft([110, 8, 110], [0, 216, 0], "$frame"), box([110, 210, 6], [0, 110, -52], "$fabric"), ...[-1, 1].flatMap((s) => [box([5, 212, 110], [s * 52.5, 110, 0], "$frame"), box([4, 205, 6], [s * 50, 110, 52], "$metal")]), box([94, 202, 2], [0, 110, 52], "$glass"), soft([3, 25, 4], [37, 103, 54], "$metal"), soft([96, 4, 40], [0, 106, -27], "$wood"), cyl(18, 5, [0, 66, 17], "$chair"), cyl(3, 61, [0, 33, 17], "$metal"), cyl(19, 3, [0, 7, 17], "$metal"), box([68, 2, 42], [0, 211, 0], "$light")]),
+  "reception-counter": spec("reception-counter", 240, 80, 110, [soft([240, 104, 35], [0, 54, 20], "$wood"), soft([240, 5, 65], [0, 107.5, 7], "$stone"), soft([230, 4, 55], [0, 74, -10], "$desk"), ...[-1, 1].map((s) => box([8, 104, 76], [s * 116, 52, 0], "$wood")), box([210, 6, 1], [0, 28, 38], "$accent"), box([65, 18, 1], [0, 74, 38], "$desk"), box([232, 1.2, 2], [0, 103.6, 38], "$light")]),
   "trash-bin": bin("trash-bin", "$frame"),
   "recycling-station": spec("recycling-station", 116, 36, 64, ["#789d8a", "#7899b1", "#c6a575"].flatMap((color, i) => bin("bin", color).parts.map((p) => ({ ...p, pos: [p.pos![0] + (i - 1) * 40, p.pos![1], p.pos![2]] })))),
-  "floor-lamp": spec("floor-lamp", 45, 45, 175, [cyl(20, 4, [0, 2, 0], "$metal"), cyl(2.5, 142, [0, 75, 0], "$metal"), cyl(22, 29, [0, 160, 0], "$desk"), cyl(20, 2, [0, 145, 0], "#ead2a1")]),
+  "floor-lamp": spec("floor-lamp", 45, 45, 175, [cyl(20, 4, [0, 2, 0], "$metal"), cyl(2.5, 142, [0, 75, 0], "$metal"), cone(22, 29, [0, 160, 0], "$desk"), cyl(19, 0.6, [0, 145.8, 0], "$light"), cyl(12, 0.6, [0, 174.4, 0], "$light")]),
   "coffee-station": spec("coffee-station", 120, 60, 133, [...counter("counter").parts, soft([42, 38, 38], [-24, 111, 0], "$frame"), box([34, 25, 2], [-24, 114, 19], "$metal"), box([23, 12, 3], [-24, 105, 20], "$screen"), cyl(4, 6, [-30, 94, 18], "$desk"), cyl(4, 6, [-17, 94, 18], "$desk"), cyl(8, 17, [32, 98.5, -9], "$metal"), box([20, 2, 21], [31, 91, 16], "$wood"), cyl(4, 7, [31, 95, 16], "$desk")]),
   "vending-machine": spec("vending-machine", 90, 75, 190, [soft([90, 190, 75], [0, 95, 0], "$fabric"), box([64, 126, 3], [-8, 111, 37], "$frame"), ...[0, 1, 2, 3].flatMap((row) => [box([60, 3, 16], [-8, 62 + row * 29, 28], "$metal"), ...[0, 1, 2, 3].map((col) => soft([10, 19, 10], [-30 + col * 15, 73 + row * 29, 30], ["#b78e71", "#8bada0", "#c7b27c", "#859bb4"][(row + col) % 4]))]), box([64, 124, 1], [-8, 111, 39], "$glass"), soft([50, 15, 2], [-8, 27, 38], "$frame"), soft([14, 18, 2], [33, 130, 38], "$screen"), box([12, 3, 2], [33, 104, 38], "$metal"), box([66, 12, 2], [-8, 179, 38], "$desk")]),
   "sink-counter": spec("sink-counter", 120, 60, 115, [...counter("sink").parts, soft([48, 2, 37], [0, 91, 0], "$metal"), soft([40, 1, 29], [0, 92, 0], "$frame"), cyl(2.5, 23, [0, 102, -22], "$metal"), box([5, 4, 18], [0, 113, -15], "$metal"), cyl(4, 12, [42, 96, -10], "$pot")]),
@@ -271,4 +273,5 @@ export const PROP_SPECS: Record<string, ObjectSpec> = {
   "projector-screen": spec("projector-screen", 200, 12, 200, [soft([206, 8, 8], [0, 196, 0], "$frame"), box([200, 140, 0.5], [0, 122, 0], "$desk"), box([200, 2, 2], [0, 52, 0], "$frame")]),
   "air-conditioner": spec("air-conditioner", 50, 35, 180, [soft([50, 180, 35], [0, 90, 0], "$desk"), box([40, 30, 1], [0, 150, 17.6], "$frame"), box([12, 4, 1], [0, 120, 17.6], "$screen"), box([40, 50, 1], [0, 40, 17.6], "$metal")]),
   custom: spec("custom", 100, 100, 100, [soft([100, 100, 100], [0, 50, 0], "$desk")]),
+  ...EXTRA_PROP_SPECS,
 };

@@ -10,11 +10,15 @@ import { boundsIntersect, rotatedRectBounds, type Bounds } from "../map/geometry
 import { textWidth } from "../map/room-labels";
 import { normalizeSeatCode } from "../employee-key";
 import type { MapElement, RoomEl } from "../map/types";
+import { blocksPassage, mayOverlap, mountOf, solidRects, surfaceOf, type Placed } from "../map/mount";
 import { chairZone, type DemoFloor } from "./plan";
 
 const HALF_WALL = 6;
-const FLAT_ITEMS = new Set(["rug"]);
 const EPS = 0.5;
+
+function contains(outer: Bounds, inner: Bounds): boolean {
+  return inner.x >= outer.x - EPS && inner.y >= outer.y - EPS && inner.x + inner.w <= outer.x + outer.w + EPS && inner.y + inner.h <= outer.y + outer.h + EPS;
+}
 
 function grow(b: Bounds, d: number): Bounds {
   return { x: b.x - d, y: b.y - d, w: b.w + d * 2, h: b.h + d * 2 };
@@ -156,18 +160,21 @@ export function validateFloor(floor: DemoFloor): string[] {
   }
 
   // ── 座位 / 物件 ──
-  // 地毯贴地：要在房间里、不穿墙，但别的东西可以压在上面
-  type Solid = { id: string; label: string; b: Bounds; kind: "seat" | "chair" | "furniture" | "flat" };
+  // 叠放规则见 map/mount.ts：地毯可以被压、吊灯下面随便放、挂画下面放矮家具、桌面物件整个落在台面上
+  type Solid = { id: string; label: string; b: Bounds; kind: "seat" | "chair" | "furniture"; placed: Placed };
   const solids: Solid[] = [];
   const codes = new Set<string>();
   for (const s of floor.seats) {
     if (codes.has(s.code)) add(`座位编号重复：${s.code}`);
     codes.add(s.code);
-    solids.push({ id: s.id, label: `座位 ${s.code}`, b: rotatedRectBounds(s.x, s.y, s.w, s.h, s.rotation), kind: "seat" });
-    solids.push({ id: `${s.id}:chair`, label: `座位 ${s.code} 的椅子`, b: chairZone(s), kind: "chair" });
+    solids.push({ id: s.id, label: `座位 ${s.code}`, b: rotatedRectBounds(s.x, s.y, s.w, s.h, s.rotation), kind: "seat", placed: { kind: "seat" } });
+    solids.push({ id: `${s.id}:chair`, label: `座位 ${s.code} 的椅子`, b: chairZone(s), kind: "chair", placed: { kind: "seat" } });
   }
   for (const e of els) {
-    if (e.kind === "furniture") solids.push({ id: e.id, label: `物件 ${e.typeKey}(${e.id})`, b: rotatedRectBounds(e.x, e.y, e.w, e.h, e.rotation), kind: FLAT_ITEMS.has(e.typeKey) ? "flat" : "furniture" });
+    if (e.kind !== "furniture") continue;
+    // L 形物件（转角沙发）按两块算，缺角可以放东西
+    const rects = solidRects(e);
+    rects.forEach((r, i) => solids.push({ id: rects.length > 1 ? `${e.id}#${i}` : e.id, label: `物件 ${e.typeKey}(${e.id})`, b: rotatedRectBounds(r.x, r.y, r.w, r.h, r.rotation), kind: "furniture", placed: e }));
   }
   for (const so of solids) {
     const { b } = so;
@@ -182,11 +189,20 @@ export function validateFloor(floor: DemoFloor): string[] {
     for (let j = i + 1; j < solids.length; j++) {
       const a = solids[i];
       const b = solids[j];
-      if (a.kind === "flat" || b.kind === "flat") continue;
       if (a.kind === "chair" && b.id === a.id.replace(/:chair$/, "")) continue;
       if (b.kind === "chair" && a.id === b.id.replace(/:chair$/, "")) continue;
-      if (boundsIntersect(a.b, b.b)) add(`重叠：${a.label} 与 ${b.label}`);
+      if (a.id.split("#")[0] === b.id.split("#")[0]) continue;
+      if (!boundsIntersect(a.b, b.b)) continue;
+      // 椅子净空不是台面
+      const aIn = b.kind !== "chair" && contains(b.b, a.b);
+      const bIn = a.kind !== "chair" && contains(a.b, b.b);
+      if (!mayOverlap(a.placed, b.placed, aIn, bIn)) add(`重叠：${a.label} 与 ${b.label}`);
     }
+  // 桌面物件要放在台面上（不放在地上）
+  for (const so of solids) {
+    if (so.kind !== "furniture" || mountOf(so.placed) !== "table") continue;
+    if (!solids.some((o) => o !== so && o.kind !== "chair" && surfaceOf(o.placed) !== null && contains(o.b, so.b))) add(`${so.label} 没有放在台面上`);
+  }
   // 独立墙（外墙）按厚度算一条带
   for (const e of els) {
     if (e.kind !== "wall") continue;
@@ -197,7 +213,7 @@ export function validateFloor(floor: DemoFloor): string[] {
   }
   for (const g of doorGeoms) {
     for (const clear of doorClearances(g)) {
-      for (const so of solids) if (so.kind !== "flat" && boundsIntersect(grow(clear, -2), so.b)) add(`门 ${g.id} 被 ${so.label} 挡住`);
+      for (const so of solids) if (blocksPassage(so.placed) && boundsIntersect(grow(clear, -2), so.b)) add(`门 ${g.id} 被 ${so.label} 挡住`);
     }
   }
 
@@ -233,7 +249,7 @@ export function validateFloor(floor: DemoFloor): string[] {
     const [cx, cy] = polygonCentroid(r.points);
     const labelBox: Bounds = { x: cx - 110, y: cy - 45, w: 220, h: 90 };
     if (!pointInPolygon([cx, cy], r.points)) continue;
-    for (const so of solids) if (so.kind !== "chair" && boundsIntersect(labelBox, so.b)) add(`房间「${r.name}」的名称被 ${so.label} 压住`);
+    for (const so of solids) if (so.kind !== "chair" && blocksPassage(so.placed) && boundsIntersect(labelBox, so.b)) add(`房间「${r.name}」的名称被 ${so.label} 压住`);
   }
 
   // ── 连通性：从入口房间出发，经门（走廊之间直接相通）能走到每个房间（电梯井除外） ──

@@ -1,8 +1,9 @@
 /** Shared, side-effect-free geometry for direct manipulation in the 3D editor. */
-import type { DoorEl, MapElement, RoomEl, ZoneEl } from "./types";
+import type { DoorEl, FurnitureEl, MapElement, RoomEl, SeatEl, ZoneEl } from "./types";
 import { elementBounds, rotateVec, snap, type Bounds } from "./geometry";
 import { pointInPolygon, rectToPoints, roomsOverlap, type Pt } from "./rectilinear";
 import { hostEdges, projectOnSegment, resolveDoor } from "./doors";
+import { mayOverlap, solidRects } from "./mount";
 
 export function buildRect(a: Pt, b: Pt, grid: number): Bounds {
   const [ax, ay, bx, by] = [snap(a[0], grid), snap(a[1], grid), snap(b[0], grid), snap(b[1], grid)];
@@ -73,7 +74,18 @@ export function placementIssue(candidate: MapElement, elements: MapElement[], fl
   }
   if (candidate.kind === "seat" || candidate.kind === "furniture") {
     const others = elements.filter((e) => e.id !== candidate.id && !ignore.has(e.id));
-    if (others.some((e) => (e.kind === "seat" || e.kind === "furniture") && footprintsOverlap(poly, footprint(e)))) return "与现有物品重叠";
+    // 叠放规则（地毯、吊灯、挂画、台面上的物件）见 mount.ts
+    const inside = (inner: Pt[], outer: Pt[]) => inner.every((p) => pointInPolygon(p, outer) || outer.some((q, i) => projectOnSegment(p, q, outer[(i + 1) % outer.length]).dist < 0.5));
+    // L 形物件（转角沙发）拆成两块，缺角里可以放东西
+    const pieces = (el: SeatEl | FurnitureEl): Pt[][] => (el.kind === "furniture" ? solidRects(el).map((r) => footprint({ ...el, ...r })) : [footprint(el)]);
+    const mine = pieces(candidate);
+    const clash = others.some((e) => {
+      if (e.kind !== "seat" && e.kind !== "furniture") return false;
+      const theirs = pieces(e);
+      const hit = mine.some((a) => theirs.some((b) => footprintsOverlap(a, b)));
+      return hit && !mayOverlap(candidate, e, inside(poly, footprint(e)), inside(footprint(e), poly));
+    });
+    if (clash) return "与现有物品重叠";
     if (hostEdges(others.filter((e) => e.kind !== "room" || e.type !== "corridor")).some((edge) => segmentCrossesFootprint(edge.a, edge.b, poly))) return "物品不能跨过墙体";
   }
   return null;

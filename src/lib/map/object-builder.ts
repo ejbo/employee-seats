@@ -32,7 +32,13 @@ export const OBJECT_TEMPLATES: ObjectTemplate[] = [
   tpl("cabinet", "柜子", "storage", PROP_SPECS.cabinet),
   tpl("shelf", "书架", "storage", PROP_SPECS.bookshelf),
   tpl("sofa", "沙发", "seating", PROP_SPECS["sofa-2"]),
-  tpl("plant", "绿植", "decor", PROP_SPECS.plant),
+  tpl("standing", "升降桌", "desk", PROP_SPECS["standing-desk"]),
+  tpl("lounge", "休闲椅", "seating", PROP_SPECS["lounge-chair"]),
+  tpl("credenza", "矮柜", "storage", PROP_SPECS.credenza),
+  tpl("plant", "绿植", "plant", PROP_SPECS.plant),
+  tpl("tree", "大型盆栽", "plant", PROP_SPECS["plant-tree"]),
+  tpl("pendant", "吊灯", "lighting", PROP_SPECS["pendant-light"]),
+  tpl("floor-lamp", "落地灯", "lighting", PROP_SPECS["floor-lamp-tripod"]),
 ];
 
 export function cloneSpec(spec: ObjectSpec, id = spec.id): ObjectSpec {
@@ -79,6 +85,7 @@ const DEFAULT_SIZE: Record<PartShape, [number, number, number]> = {
   box: [40, 40, 40],
   rbox: [40, 40, 40],
   cylinder: [30, 40, 30],
+  cone: [30, 30, 30],
   sphere: [30, 30, 30],
 };
 

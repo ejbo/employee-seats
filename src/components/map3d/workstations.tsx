@@ -1,14 +1,16 @@
 "use client";
 
 /**
- * 工位：桌 + 椅 + 显示器 + 键盘（+ 随机绿植）全部走 ProceduralInstances；
+ * 工位：桌 + 椅 + 显示器 + 键盘 + 每个座位确定性的桌面装饰（workstation-dressing.ts）全部走 ProceduralInstances；
  * 命中用一层不可见的脚印实例；名牌是贴在桌面上的 canvas 纹理平面。
  */
 import { useEffect, useMemo } from "react";
 import { Instance, Instances, MeshDiscardMaterial } from "@react-three/drei";
 import type { DepartmentSummary, EmployeeSummary, SeatEl } from "@/lib/map/types";
 import { seatState } from "@/lib/map/types";
-import { CHAIR, deskSpec, KEYBOARD, MONITOR, PLANT_SMALL, seatLayout } from "@/lib/map/object-specs";
+import { CHAIR, deskSpec, KEYBOARD, MONITOR, seatLayout } from "@/lib/map/object-specs";
+import { DUAL_MONITOR_ON_DESK } from "@/lib/map/prop-specs";
+import { dressingSpec, dressSeat } from "@/lib/map/workstation-dressing";
 import { shortName } from "@/lib/map/geometry";
 import { labelTexture } from "@/lib/map3d/label-texture";
 import type { Palette3D } from "@/lib/map3d/palette";
@@ -17,12 +19,6 @@ import { useInstanceFrames } from "./grow-in";
 
 const M = 0.01;
 const DESK_H = 0.74;
-
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 
 /** 座位局部坐标（cm，桌面中心为原点，+z 朝椅子）→ 世界 (m) */
 function local(seat: SeatEl, dx: number, dz: number): [number, number, number] {
@@ -73,13 +69,15 @@ export function Workstations({ interactive = true, seats, employees, departments
         return [v[0], lift, v[2]];
       };
       const lay = seatLayout(seat.style, seat.w, seat.h);
+      const dress = dressSeat(seat, state);
       out.push({ key: `${seat.id}:desk`, spec: deskSpec(seat.style, seat.w, seat.h), position: at(0, 0), rotationY: rotY, ctx, transparent });
-      // 椅子正面朝 +z，转 180° 面向桌子
-      out.push({ key: `${seat.id}:chair`, spec: CHAIR, position: at(...lay.chair), rotationY: rotY + Math.PI, ctx, transparent });
+      // 椅子正面朝 +z，转 180° 面向桌子；有人坐的椅子拉开、转一点
+      out.push({ key: `${seat.id}:chair`, spec: CHAIR, position: at(lay.chair[0] + dress.chair.dx, lay.chair[1] + dress.chair.dz), rotationY: rotY + Math.PI + dress.chair.rot, ctx, transparent });
       if (state !== "disabled") {
-        out.push({ key: `${seat.id}:monitor`, spec: MONITOR, position: at(...lay.monitor), rotationY: rotY, ctx, transparent });
+        if (dress.dual) out.push({ key: `${seat.id}:monitor`, spec: DUAL_MONITOR_ON_DESK, position: at(dress.dual.x, lay.monitor[1]), rotationY: rotY, ctx, transparent });
+        else out.push({ key: `${seat.id}:monitor`, spec: MONITOR, position: at(...lay.monitor), rotationY: rotY, ctx, transparent });
         out.push({ key: `${seat.id}:kb`, spec: KEYBOARD, position: at(...lay.keyboard), rotationY: rotY, ctx, transparent });
-        if (hash(seat.id) % 4 === 0) out.push({ key: `${seat.id}:plant`, spec: PLANT_SMALL, position: at(...lay.plant), rotationY: rotY, ctx, transparent });
+        dress.items.forEach((item, i) => out.push({ key: `${seat.id}:deco${i}`, spec: dressingSpec(item), position: at(item.x, item.z), rotationY: rotY + item.rot, ctx, transparent }));
       }
     }
     return out;

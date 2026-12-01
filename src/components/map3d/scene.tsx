@@ -202,7 +202,7 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
         {wallMode !== "hidden" && <WallsInstanced derived={derived} p={palette} height={wallH} baseboard={renderStyle === "render"} />}
         {wallMode !== "hidden" && <Doors doors={derived.doors} p={palette} height={wallMode === "full" ? 2.1 : 0.65} />}
         <Fixtures3D fixtures={fixtures} p={palette} wallHeight={wallMode === "hidden" ? 2.4 : wallH} animate={renderStyle === "render"} detailed={renderStyle !== "drawing"} />
-        <Furniture decor={decor} objectTypes={scene.objectTypes} p={palette} />
+        <Furniture decor={decor} seats={seats} objectTypes={scene.objectTypes} p={palette} />
         <Workstations
           seats={seats}
           employees={employees}

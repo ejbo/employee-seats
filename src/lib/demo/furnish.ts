@@ -1,8 +1,10 @@
 /**
- * 常见房间的陈设：会议室、董事会议室、前台大堂、茶水间、休息区、储物间、卫生间、经理室、培训室、核心筒。
+ * 常见房间的陈设：会议室、董事会议室、前台大堂、茶水间、咖啡中岛、休息区、游戏角、储物间、卫生间、经理室、培训室、核心筒。
  * 只用物件库里的内置物件；坐标是楼体局部坐标（与 FloorPlan 一致）。
+ * 桌面物件（咖啡机、台灯、花瓶…）放在台面范围内，吊灯悬在桌子上方（叠放规则见 map/mount.ts）。
  */
 import type { RoomEl } from "../map/types";
+import { CATALOG_BY_KEY } from "../map/catalog";
 import { facingRotation, rect, type Facing, type FloorPlan, type PlanSeat } from "./plan";
 
 export interface Box {
@@ -28,7 +30,7 @@ function chair(f: FloorPlan, cx: number, cy: number, personFaces: Facing): void 
 }
 
 /** 矩形会议桌 + 四周的椅子。horizontal = 桌子长边沿 x。 */
-export function tableWithChairs(f: FloorPlan, cx: number, cy: number, opts: { tables: ("meeting-table-6" | "meeting-table-8")[]; horizontal: boolean; ends?: boolean }): Box {
+export function tableWithChairs(f: FloorPlan, cx: number, cy: number, opts: { tables: ("meeting-table-6" | "meeting-table-8")[]; horizontal: boolean; ends?: boolean; /** 桌子上方的条形吊灯 */ pendants?: boolean; /** 桌上摆几台笔记本 */ laptops?: number }): Box {
   const len = opts.tables.reduce((s, t) => s + (t === "meeting-table-8" ? 300 : 240), 0);
   const depth = 120;
   let cursor = -len / 2;
@@ -62,14 +64,32 @@ export function tableWithChairs(f: FloorPlan, cx: number, cy: number, opts: { ta
       chair(f, cx, cy + endOff, "n");
     }
   }
+  if (opts.pendants) {
+    const n = Math.max(1, Math.floor(len / 220));
+    for (let i = 0; i < n; i++) {
+      const along = -len / 2 + (len / n) * (i + 0.5);
+      f.item("pendant-linear", opts.horizontal ? cx + along : cx, opts.horizontal ? cy : cy + along, { face: opts.horizontal ? "s" : "e" });
+    }
+  }
+  // 笔记本：放在第 1、3… 个座位前，屏幕背对坐的人
+  for (let i = 0; i < Math.min(opts.laptops ?? 0, perSide); i++) {
+    const along = -len / 2 + step * (i * 2 + 0.5);
+    if (along > len / 2) break;
+    const side = i % 2 ? 1 : -1;
+    const inset = depth / 2 - 22;
+    if (opts.horizontal) f.item("laptop", cx + along, cy + side * inset, { face: side < 0 ? "n" : "s" });
+    else f.item("laptop", cx + side * inset, cy + along, { face: side < 0 ? "w" : "e" });
+  }
   const reach = depth / 2 + CHAIR + 6;
   const endReach = opts.ends !== false ? len / 2 + CHAIR + 6 : len / 2;
   return opts.horizontal ? { x: cx - endReach, y: cy - reach, w: endReach * 2, h: reach * 2 } : { x: cx - reach, y: cy - endReach, w: reach * 2, h: endReach * 2 };
 }
 
 /** 圆桌 + 4 把椅子 */
-export function roundTable(f: FloorPlan, cx: number, cy: number, chairs: Facing[] = ["n", "s", "e", "w"]): void {
+export function roundTable(f: FloorPlan, cx: number, cy: number, chairs: Facing[] = ["n", "s", "e", "w"], opts: { centerpiece?: "vase" | "fruit-bowl" | "laptop"; pendant?: boolean } = {}): void {
   f.item("round-table-4", cx, cy);
+  if (opts.centerpiece) f.item(opts.centerpiece, cx, cy, { face: "s" });
+  if (opts.pendant) f.item("pendant-light", cx, cy);
   const off = 60 + CHAIR / 2 + 6;
   for (const side of chairs) {
     if (side === "n") chair(f, cx, cy - off, "s");
@@ -101,7 +121,8 @@ export function onWall(f: FloorPlan, b: Box, wall: Facing, t: number, typeKey: s
     "desk-straight": [120, 60],
     "coffee-table": [100, 60],
   };
-  const [dw, dd] = sizes[typeKey] ?? [100, 50];
+  const cat = CATALOG_BY_KEY[typeKey];
+  const [dw, dd] = sizes[typeKey] ?? (cat ? [cat.w, cat.d] : [100, 50]);
   const w = def.w ?? dw;
   const d = def.h ?? dd;
   const gap = opts.gap ?? WALL_GAP;
@@ -120,34 +141,60 @@ export function onWall(f: FloorPlan, b: Box, wall: Facing, t: number, typeKey: s
 }
 
 /** 墙角绿植：corner = "nw" | "ne" | "sw" | "se" */
-export function cornerPlant(f: FloorPlan, b: Box, corner: "nw" | "ne" | "sw" | "se", inset = 40): void {
+const CORNER_PLANTS = ["plant", "plant-tree", "snake-plant", "plant-palm", "plant", "plant-tree"] as const;
+const cornerSeq = new WeakMap<FloorPlan, number>();
+
+/** 墙角绿植：corner = "nw" | "ne" | "sw" | "se"；同一层里几种盆栽轮流出现（kind 可指定） */
+export function cornerPlant(f: FloorPlan, b: Box, corner: "nw" | "ne" | "sw" | "se", inset = 40, kind?: (typeof CORNER_PLANTS)[number]): void {
   const x = corner.includes("w") ? b.x + inset : b.x + b.w - inset;
   const y = corner.includes("n") ? b.y + inset : b.y + b.h - inset;
+  const n = cornerSeq.get(f) ?? 0;
+  cornerSeq.set(f, n + 1);
   // 尺寸写死：示例数据不跟着物件库默认尺寸变（否则靠墙的绿植会压到墙）
-  f.item("plant", x, y, { w: 50, h: 50 });
+  f.item(kind ?? CORNER_PLANTS[n % CORNER_PLANTS.length], x, y, { w: 50, h: 50 });
+}
+
+/** 台面上的物件：沿某面墙的台面（深 counterDepth）上，离墙端 at 处（cm，物件中心）。 */
+export function onCounter(f: FloorPlan, b: Box, wall: Facing, at: number, typeKey: string, counterDepth = 60): void {
+  const def = CATALOG_BY_KEY[typeKey];
+  onWall(f, b, wall, 0, typeKey, { at, gap: WALL_GAP + (counterDepth - def.d) / 2 });
 }
 
 // ── 房间 + 陈设 ─────────────────────────────────────────────────────────────
 
 /** 会议室：按容量放桌椅，电视在短墙，白板在长墙（避开门所在的墙）。 */
-export function meetingRoom(f: FloorPlan, name: string, b: Box, door: { wall: Facing; at: number; w?: number }, capacity: 4 | 6 | 8 | 12 | 16, opts: { floorStyle?: "wood" | "carpet"; plants?: ("nw" | "ne" | "sw" | "se")[] } = {}): RoomEl {
+export function meetingRoom(f: FloorPlan, name: string, b: Box, door: { wall: Facing; at: number; w?: number }, capacity: 4 | 6 | 8 | 12 | 16, opts: { floorStyle?: "wood" | "carpet"; plants?: ("nw" | "ne" | "sw" | "se")[]; credenza?: boolean } = {}): RoomEl {
   const room = f.room(name, "meeting", rect(b.x, b.y, b.w, b.h), { floorStyle: opts.floorStyle });
   doorOn(f, room, b, door.wall, door.at, door.w ?? 90);
   const horizontal = b.w >= b.h;
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
-  if (capacity === 4) roundTable(f, cx, cy);
-  else if (capacity === 6) tableWithChairs(f, cx, cy, { tables: ["meeting-table-6"], horizontal, ends: true });
-  else if (capacity === 8) tableWithChairs(f, cx, cy, { tables: ["meeting-table-8"], horizontal, ends: true });
-  else if (capacity === 12) tableWithChairs(f, cx, cy, { tables: ["meeting-table-8", "meeting-table-8"], horizontal, ends: true });
-  else tableWithChairs(f, cx, cy, { tables: ["meeting-table-8", "meeting-table-8", "meeting-table-6"], horizontal, ends: true });
-  // 电视：在远离门的那面短墙
+  const laptops = capacity >= 8 ? 2 : capacity >= 6 ? 1 : 0;
+  let reach: Box;
+  if (capacity === 4) {
+    roundTable(f, cx, cy, ["n", "s", "e", "w"], { centerpiece: "laptop", pendant: true });
+    reach = { x: cx - 121, y: cy - 121, w: 242, h: 242 };
+  } else if (capacity === 6) reach = tableWithChairs(f, cx, cy, { tables: ["meeting-table-6"], horizontal, ends: true, pendants: true, laptops });
+  else if (capacity === 8) reach = tableWithChairs(f, cx, cy, { tables: ["meeting-table-8"], horizontal, ends: true, pendants: true, laptops });
+  else if (capacity === 12) reach = tableWithChairs(f, cx, cy, { tables: ["meeting-table-8", "meeting-table-8"], horizontal, ends: true, pendants: true, laptops });
+  else reach = tableWithChairs(f, cx, cy, { tables: ["meeting-table-8", "meeting-table-8", "meeting-table-6"], horizontal, ends: true, pendants: true, laptops });
+  // 电视：在远离门的那面短墙；放得下就用带视频会议条的会议电视（落地支架，深 55cm）
   const shortWalls: Facing[] = horizontal ? ["w", "e"] : ["n", "s"];
   const longWalls: Facing[] = horizontal ? ["n", "s"] : ["w", "e"];
   const tvWall = shortWalls.find((w) => w !== door.wall && w !== opposite(door.wall)) ?? shortWalls.find((w) => w !== door.wall)!;
-  onWall(f, b, tvWall === door.wall ? opposite(tvWall) : tvWall, 0.5, "tv-screen", { w: capacity >= 12 ? 200 : 160 });
+  const tvAt = tvWall === door.wall ? opposite(tvWall) : tvWall;
+  const free = tvAt === "w" ? reach.x - b.x : tvAt === "e" ? b.x + b.w - (reach.x + reach.w) : tvAt === "n" ? reach.y - b.y : b.y + b.h - (reach.y + reach.h);
+  if (free >= WALL_GAP + 55 + 8) onWall(f, b, tvAt, 0.5, "meeting-tv", { w: capacity >= 12 ? 200 : 170 });
+  else onWall(f, b, tvAt, 0.5, "tv-screen", { w: capacity >= 12 ? 200 : 160 });
   const wbWall = longWalls.find((w) => w !== door.wall);
   if (wbWall && capacity >= 6) onWall(f, b, wbWall, 0.5, "whiteboard");
+  const other = longWalls.find((w) => w !== wbWall);
+  if (opts.credenza && other && other !== door.wall) {
+    onWall(f, b, other, 0.5, "credenza");
+    const along = other === "n" || other === "s" ? b.w / 2 : b.h / 2;
+    onCounter(f, b, other, along - 50, "vase", 45);
+    onCounter(f, b, other, along + 52, "plant-trailing", 45);
+  }
   for (const c of opts.plants ?? []) cornerPlant(f, b, c);
   return room;
 }
@@ -167,7 +214,9 @@ export function phoneRoom(f: FloorPlan, name: string, b: Box, door: { wall: Faci
   const room = f.room(name, "meeting", rect(b.x, b.y, b.w, b.h), { floorStyle: "carpet" });
   doorOn(f, room, b, door.wall, door.at, 80);
   const far = opposite(door.wall);
-  onWall(f, b, far, 0.5, "armchair");
+  onWall(f, b, far, 0.5, "lounge-chair");
+  onWall(f, b, far, 0.92, "side-table");
+  onCounter(f, b, far, (far === "n" || far === "s" ? b.w : b.h) - WALL_GAP - 30, "desk-lamp", 45);
   return room;
 }
 
@@ -215,13 +264,19 @@ export function pantry(f: FloorPlan, name: string, b: Box, door: { wall: Facing;
   const counter = Math.min(240, len - 2 * WALL_GAP - 175);
   let at = WALL_GAP + 20;
   onWall(f, b, counterWall, 0, "kitchen-counter", { w: counter, h: 60, at: at + counter / 2 });
+  // 咖啡机 + 微波炉放在远离水槽的一端（茶水台的水槽在规格的 -x 端，北 / 东墙上它落在起点一侧）
+  if (counter >= 180) {
+    const sinkAtStart = counterWall === "n" || counterWall === "e";
+    onCounter(f, b, counterWall, sinkAtStart ? at + counter - 32 : at + 32, "microwave");
+    onCounter(f, b, counterWall, sinkAtStart ? at + counter - 85 : at + 85, "coffee-machine");
+  }
   at += counter + 12;
   onWall(f, b, counterWall, 0, "fridge", { at: at + 30 });
   at += 60 + 12;
   onWall(f, b, counterWall, 0, "water-dispenser", { at: at + 18 });
   at += 35 + 10;
   onWall(f, b, counterWall, 0, "trash-bin", { w: 30, h: 30, at: at + 15 });
-  for (const [x, y] of tables) roundTable(f, b.x + x, b.y + y);
+  tables.forEach(([x, y], i) => roundTable(f, b.x + x, b.y + y, ["n", "s", "e", "w"], { centerpiece: i % 2 ? "vase" : "fruit-bowl", pendant: true }));
   if (opts.sofaWall) onWall(f, b, opts.sofaWall, 0.5, "sofa-3");
   for (const c of opts.plants ?? []) cornerPlant(f, b, c);
   return room;
@@ -236,17 +291,23 @@ export function loungeSet(f: FloorPlan, cx: number, cy: number, face: Facing = "
     f.item("rug", cx, cy + (sy - cy) / 3, { w: 280, h: 200 });
     f.item("sofa-3", cx, sy, { face });
     f.item("coffee-table", cx, cy);
-    f.item("armchair", cx - 150, cy, { face: "e" });
-    f.item("armchair", cx + 150, cy, { face: "w" });
+    f.item("vase", cx + 22, cy, { face });
+    f.item("lounge-chair", cx - 150, cy, { face: "e" });
+    f.item("lounge-chair", cx + 150, cy, { face: "w" });
     f.item("floor-lamp", cx + 150, sy);
+    f.item("side-table", cx - 150, sy);
+    f.item("plant-trailing", cx - 150, sy);
   } else {
     const sx = back === "w" ? cx - 95 : cx + 95;
     f.item("rug", cx + (sx - cx) / 3, cy, { w: 200, h: 280 });
     f.item("sofa-3", sx, cy, { face });
     f.item("coffee-table", cx, cy, { rotation: 90 });
-    f.item("armchair", cx, cy - 150, { face: "s" });
-    f.item("armchair", cx, cy + 150, { face: "n" });
+    f.item("vase", cx, cy + 22, { face });
+    f.item("lounge-chair", cx, cy - 150, { face: "s" });
+    f.item("lounge-chair", cx, cy + 150, { face: "n" });
     f.item("floor-lamp", sx, cy + 150);
+    f.item("side-table", sx, cy - 150);
+    f.item("plant-trailing", sx, cy - 150);
   }
 }
 
@@ -289,6 +350,8 @@ export function trainingRoom(f: FloorPlan, name: string, b: Box, door: { wall: F
   doorOn(f, room, b, door.wall, door.at, 160);
   onWall(f, b, screenWall, 0.5, "projector-screen", { w: 240, h: 12 });
   onWall(f, b, screenWall, 0.12, "whiteboard");
+  // 后墙：吸音墙板
+  for (const t of [0.3, 0.5, 0.7]) onWall(f, b, opposite(screenWall), t, "acoustic-panel");
   const faces = screenWall;
   const horizontalRows = faces === "n" || faces === "s";
   const deskW = 120;
@@ -326,4 +389,53 @@ export function towerCore(f: FloorPlan, x: number, y: number): { hall: RoomEl; h
   restroom(f, "男卫生间", { x: x + 550, y: y + 450, w: 250, h: 400 }, { wall: "w", at: 300 });
   restroom(f, "女卫生间", { x: x + 550, y: y + 850, w: 250, h: 400 }, { wall: "w", at: 300 });
   return { hall, hallBox };
+}
+
+
+// ── 新的组合：咖啡中岛、游戏角、前台大堂 ─────────────────────────────────────
+
+/**
+ * 咖啡中岛：石材中岛（出挑一侧朝 stools）+ 一排高脚椅 + 上方两盏吊灯，台面上放咖啡机和果盘。
+ * stools = 高脚椅所在的一侧（人朝中岛坐）。返回占地（含椅子）。
+ */
+export function cafeIsland(f: FloorPlan, cx: number, cy: number, stools: Facing, opts: { w?: number; n?: number } = {}): Box {
+  const w = opts.w ?? 240;
+  const d = 100;
+  const n = opts.n ?? Math.floor(w / 60);
+  // 中岛的正面（出挑）朝 stools 一侧；下面的局部坐标：x 沿中岛、z 朝吧台椅
+  const rot = facingRotation(stools);
+  const at = (lx: number, lz: number): [number, number] => {
+    const a = (rot * Math.PI) / 180;
+    return [Math.round(cx + lx * Math.cos(a) - lz * Math.sin(a)), Math.round(cy + lx * Math.sin(a) + lz * Math.cos(a))];
+  };
+  f.item("kitchen-island", cx, cy, { face: stools, w, h: d });
+  for (let i = 0; i < n; i++) f.item("bar-stool", ...at(-w / 2 + (w / n) * (i + 0.5), d / 2 + 26), { face: opposite(stools) });
+  // 台面：水槽在规格的 -x 端，咖啡机在另一端的工作侧，果盘靠吧台椅一侧，花瓶在水槽旁
+  f.item("coffee-machine", ...at(w / 2 - 42, -24), { face: opposite(stools) });
+  f.item("fruit-bowl", ...at(w * 0.08, 20));
+  f.item("vase", ...at(-w / 2 + 22, -24));
+  for (const t of [-0.25, 0.25]) f.item("pendant-light", ...at(w * t, 0));
+  const reach = d / 2 + 26 + 23;
+  const horizontal = stools === "n" || stools === "s";
+  return horizontal ? { x: cx - w / 2, y: stools === "s" ? cy - d / 2 : cy - reach, w, h: d / 2 + reach } : { x: stools === "e" ? cx - d / 2 : cx - reach, y: cy - w / 2, w: d / 2 + reach, h: w };
+}
+
+/** 游戏角：乒乓球台 + 桌上足球 + 两个懒人沙发，按给定的中心摆（坐标都是物件中心）。 */
+export function gamesCorner(f: FloorPlan, table: { x: number; y: number; vertical?: boolean }, foosball: { x: number; y: number; vertical?: boolean }, beanBags: { x: number; y: number; face: Facing }[]): void {
+  f.item("ping-pong", table.x, table.y, table.vertical ? { rotation: 90 } : {});
+  f.item("foosball", foosball.x, foosball.y, foosball.vertical ? { rotation: 90 } : {});
+  for (const b of beanBags) f.item("bean-bag", b.x, b.y, { face: b.face });
+}
+
+/**
+ * 转角沙发组：(cx, cy) 是沙发占地中心；沙发靠背在北、东，开口朝西南（L 的缺角里铺圆地毯、放圆茶几）。
+ * 转角沙发按 L 形轮廓参与重叠检查（catalog 的 notch），所以缺角里可以放东西。
+ */
+export function sectionalLounge(f: FloorPlan, cx: number, cy: number, opts: { lamp?: boolean } = {}): void {
+  f.item("rug-round", cx - 50, cy + 40, { w: 240, h: 240 });
+  f.item("sofa-sectional", cx, cy);
+  f.item("coffee-table-round", cx - 55, cy + 45);
+  f.item("vase", cx - 55, cy + 45);
+  f.item("lounge-chair", cx - 190, cy + 45, { face: "e" });
+  if (opts.lamp !== false) f.item("floor-lamp-tripod", cx - 185, cy - 60);
 }

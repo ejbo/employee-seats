@@ -66,7 +66,8 @@ function buildSpec(spec: ObjectSpec, palette: Palette3D): { group: THREE.Group; 
   const materials: THREE.Material[] = [];
   for (const part of spec.parts) {
     const glassy = part.color === "$glass";
-    const mat = new THREE.MeshStandardMaterial({ color: resolveColor(part.color, palette), roughness: glassy ? 0.15 : 0.7, transparent: glassy, opacity: glassy ? 0.35 : 1 });
+    const color = resolveColor(part.color, palette);
+    const mat = part.color === "$light" ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color, roughness: glassy ? 0.15 : 0.7, transparent: glassy, opacity: glassy ? 0.35 : 1 });
     materials.push(mat);
     const mesh = new THREE.Mesh(unitGeometry(part.shape), mat);
     const [x, y, z] = part.pos ?? [0, 0, 0];

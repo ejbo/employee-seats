@@ -21,6 +21,7 @@ import { useObjectTypesStore } from "@/stores/object-types-store";
 import { useViewport } from "@/hooks/use-viewport";
 import { redo, undo, useEditorStore, type Tool } from "@/stores/editor-store";
 import { Button } from "@/components/ui/button";
+import { byDrawLayer } from "@/lib/map/mount";
 import { BlueprintDefs, DoorGlyph, LabelText, ObjectGlyph, SeatGlyph, ZoneShape, type Lod } from "@/components/map2d/glyphs";
 import { BlueprintPaper, RoomFloors, RoomLabels, styleVars, WallsAndDoors } from "@/components/map2d/blueprint-layers";
 import { StyleDefs } from "@/components/map2d/style-defs";
@@ -870,7 +871,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   );
   const seats = useMemo(() => Object.values(elements).filter((el): el is SeatEl => el.kind === "seat"), [elements]);
   const displayRooms = useMemo(() => order.map((id) => displayElements[id]).filter((el): el is RoomEl => el?.kind === "room"), [displayElements, order]);
-  const decorIds = useMemo(() => order.filter((id) => elements[id] && elements[id].kind !== "room" && elements[id].kind !== "door"), [elements, order]);
+  // 地毯在最下、桌面物件压在台面上、吊灯在最上（同一层里保持编辑器的前后顺序）
+  const decorIds = useMemo(() => byDrawLayer(order.map((id) => elements[id]).filter((el) => el && el.kind !== "room" && el.kind !== "door")).map((el) => el.id), [elements, order]);
   const selected = useMemo(() => new Set(selection), [selection]);
   const single = selection.length === 1 ? displayEl(selection[0]) : undefined;
   const singleRect = single ? rectOf(single) : null;

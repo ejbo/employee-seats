@@ -5,13 +5,13 @@ import { z } from "zod";
 import type { ObjectSpec, Part } from "@/lib/map/object-spec";
 import type { ObjectCategory } from "@/lib/map/catalog";
 
-export const OBJECT_CATEGORIES: ObjectCategory[] = ["desk", "seating", "table", "storage", "office", "kitchen", "decor", "partition"];
+export const OBJECT_CATEGORIES: ObjectCategory[] = ["desk", "seating", "table", "storage", "office", "kitchen", "plant", "lighting", "decor", "leisure", "partition"];
 
 const num = (min: number, max: number) => z.coerce.number().min(min).max(max);
 const vec3 = z.tuple([z.coerce.number(), z.coerce.number(), z.coerce.number()]);
 
 export const partSchema = z.object({
-  shape: z.enum(["box", "rbox", "cylinder", "sphere"]).catch("box"),
+  shape: z.enum(["box", "rbox", "cylinder", "cone", "sphere"]).catch("box"),
   size: z.tuple([num(0.5, 600), num(0.5, 400), num(0.5, 600)]),
   pos: vec3.optional(),
   rot: vec3.optional(),
@@ -39,7 +39,7 @@ export const OBJECT_SYSTEM_PROMPT = `你是办公家具建模助手。用户会�
 输出一个 JSON 对象（不要 markdown，不要解释）：
 {
   "name": "双人沙发",
-  "category": "seating",            // desk|seating|table|storage|office|kitchen|decor|partition
+  "category": "seating",            // desk|seating|table|storage|office|kitchen|plant|lighting|decor|leisure|partition
   "footprint": [160, 85],           // 占地 [宽 x, 深 z]
   "height": 85,
   "parts": [
@@ -51,9 +51,9 @@ export const OBJECT_SYSTEM_PROMPT = `你是办公家具建模助手。用户会�
 }
 
 规则：
-- shape 只能是 box | rbox（圆角盒，radius 单位 cm）| cylinder（size = [直径, 高, 直径]）| sphere（size = [直径, 直径, 直径]）。
+- shape 只能是 box | rbox（圆角盒，radius 单位 cm）| cylinder（size = [直径, 高, 直径]）| cone（锥台：size = [底面直径, 高, 底面直径]，顶面直径是底面的 0.6；灯罩、花盆，倒置用 rot [180, 0, 0]）| sphere（size = [直径, 直径, 直径]）。
 - parts 不超过 40 个；先大后小；用最少的部件表达轮廓（桌面、腿、靠背、坐垫、屏幕、底座…）。
-- color 用具体的 #rrggbb，或用语义色 token：$desk（桌面浅木色）$frame（深色框架）$chair（椅面）$accent（强调色）$screen（屏幕）$metal $leaf $pot $wood $fabric $glass。
+- color 用具体的 #rrggbb，或用语义色 token：$desk（桌面浅木色）$frame（深色框架）$chair（椅面）$accent（强调色）$screen（屏幕）$metal $leaf $pot $wood $fabric $cushion（软垫 / 抱枕的暖色）$stone（石材台面）$glass $light（灯泡 / 灯带，自发光）。
 - 尺寸按常见办公家具的真实尺寸估计（办公桌高 74cm，椅座高 45cm，会议桌高 75cm，柜子深 45cm…）。
 - rot 是欧拉角，单位度（如 [0, 90, 0] 表示绕竖直轴转 90°）；不旋转就省略。
 - 正面朝 +z（照片正面所对的方向）。`;
@@ -111,7 +111,9 @@ export function projectTopDown(spec: ObjectSpec): TopDownShape[] {
     const swap = Math.abs(Math.sin(rotY)) > Math.abs(Math.cos(rotY));
     const w = swap ? p.size[2] : p.size[0];
     const h = swap ? p.size[0] : p.size[2];
-    return { kind: p.shape === "cylinder" || p.shape === "sphere" ? "circle" : "rect", x: fw / 2 + px - w / 2, y: fd / 2 + pz - h / 2, w, h, color: p.color, top: py + p.size[1] / 2 };
+    // 取两位小数：规格里有三角函数算出的位置，服务端与浏览器末位可能不同（SVG 水合不一致）
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return { kind: p.shape === "cylinder" || p.shape === "cone" || p.shape === "sphere" ? "circle" : "rect", x: r(fw / 2 + px - w / 2), y: r(fd / 2 + pz - h / 2), w: r(w), h: r(h), color: p.color, top: r(py + p.size[1] / 2) };
   });
   return out.sort((a, b) => a.top - b.top);
 }

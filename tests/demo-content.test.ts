@@ -46,11 +46,24 @@ describe("demo content", () => {
     const lShaped = all.flatMap((f) => f.decor.elements.filter((e) => e.kind === "room" && e.points.length > 4));
     expect(lShaped.length).toBeGreaterThanOrEqual(3);
     const items = new Set(all.flatMap((f) => f.decor.elements.flatMap((e) => (e.kind === "furniture" ? [e.typeKey] : []))));
-    expect(items.size).toBeGreaterThanOrEqual(18);
+    expect(items.size).toBeGreaterThanOrEqual(55);
+    // 让办公室有生活气息的那些：大堂、咖啡区、休息角、会议室、游戏角、专注舱、绿植
+    for (const key of ["logo-wall", "reception-counter", "sofa-sectional", "kitchen-island", "bar-stool", "coffee-machine", "booth-seat", "pendant-light", "pendant-linear", "meeting-tv", "whiteboard", "ping-pong", "foosball", "bean-bag", "focus-pod", "plant-tree", "plant-palm", "snake-plant", "planter-box", "green-wall", "rug-round", "lounge-chair", "floor-lamp-tripod"])
+      expect(items, key).toContain(key);
     const styles = new Set(all.flatMap((f) => f.seats.map((s) => s.style)));
     expect([...styles].sort()).toEqual(["bench", "desk-basic", "desk-l", "desk-l-left"]);
     const floorStyles = new Set(all.flatMap((f) => f.decor.elements.flatMap((e) => (e.kind === "room" && e.floorStyle ? [e.floorStyle] : []))));
     expect(floorStyles.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("dresses every floor: plants everywhere, lamps over tables, things on the tables", () => {
+    for (const { floor } of floors) {
+      const furniture = floor.decor.elements.filter((e) => e.kind === "furniture");
+      const count = (pred: (key: string) => boolean) => furniture.filter((e) => e.kind === "furniture" && pred(e.typeKey)).length;
+      expect(count((k) => CATALOG_BY_KEY[k]?.category === "plant"), floor.key).toBeGreaterThanOrEqual(6);
+      expect(count((k) => CATALOG_BY_KEY[k]?.mount === "table"), floor.key).toBeGreaterThanOrEqual(5);
+      expect(count((k) => CATALOG_BY_KEY[k]?.category === "lighting"), floor.key).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("builds a deterministic roster with ~80% occupancy and a few reserved / disabled / unseated people", () => {
@@ -102,5 +115,15 @@ describe("demo content", () => {
     const issues = validateFloor(broken);
     expect(issues.some((i) => i.includes("座位编号重复"))).toBe(true);
     expect(issues.some((i) => i.includes("重叠"))).toBe(true);
+    // 桌面物件离开台面、两盏吊灯撞在一起都要报
+    const lifted = structuredClone(first.floor);
+    const lamp = lifted.decor.elements.find((e) => e.kind === "furniture" && CATALOG_BY_KEY[e.typeKey].mount === "table");
+    const pendants = lifted.decor.elements.filter((e) => e.kind === "furniture" && e.typeKey === "pendant-light");
+    expect(lamp && pendants.length >= 2).toBe(true);
+    if (lamp?.kind === "furniture") lamp.y -= 2000;
+    if (pendants[1].kind === "furniture" && pendants[0].kind === "furniture") Object.assign(pendants[1], { x: pendants[0].x + 5, y: pendants[0].y + 5 });
+    const more = validateFloor(lifted);
+    expect(more.some((i) => i.includes("没有放在台面上") || i.includes("不在任何房间里") || i.includes("超出楼层"))).toBe(true);
+    expect(more.some((i) => i.includes("pendant-light") && i.includes("重叠"))).toBe(true);
   });
 });
