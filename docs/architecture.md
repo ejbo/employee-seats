@@ -128,6 +128,12 @@ unrotated top-left corner and `rotation` (degrees) turns it around its centre.
   side (`doors.ts::resolveDoor`). Deleting the host deletes its doors.
 - **Furniture** (`FurnitureEl`) references the built-in catalog by `typeKey` (`catalog.ts`); custom objects
   use `typeKey: "custom"` plus a `typeId` pointing at an active `ObjectType`, checked on save.
+- **Mounting** (`mount.ts`): each catalog item says how it is placed — on the floor (default), `flat` (rugs),
+  `table` (lamps, coffee machines: must sit entirely on an item with a `surface` height or on a desk, and the
+  3D view lifts them to that height), `wall` (art: lower furniture may stand under its `elevation`) or
+  `ceiling` (pendant lights: anything may stand underneath). L-shaped items declare a `notch` so their empty
+  corner stays usable. The 3D editor's placement check, the sample-floor validator and the 2D draw order
+  (rugs → floor → tabletop → wall → ceiling) all use these rules.
 
 ## 2D viewer and editor
 
@@ -157,12 +163,20 @@ for free, text stays crisp at any zoom, and the DOM doubles as the SVG / PNG exp
 The 3D view is loaded lazily and renders the same floor scene as the 2D view.
 
 - **Workstations and catalog objects** are described by a small DSL (`lib/map/object-spec.ts`): an
-  `ObjectSpec` is a footprint plus a list of parts (`box`, rounded box, `cylinder`, `sphere`) in cm with
-  y up and the origin at the centre of the footprint on the floor. Colors are hex values or theme tokens
-  (`$desk`, `$chair`, `$screen`, …) resolved at render time, so objects follow the theme and department
-  colors. Built-in specs are in `object-specs.ts`.
-- **Rendering** (`map3d/procedural-object.tsx`) batches every part on a floor into four instanced unit
-  geometries, one per shape, so a full floor costs a handful of draw calls.
+  `ObjectSpec` is a footprint plus a list of parts (`box`, rounded box, `cylinder`, `cone` (a frustum for
+  lamp shades and pots), `sphere`) in cm with y up and the origin at the centre of the footprint on the floor.
+  Colors are hex values or theme tokens (`$desk`, `$chair`, `$screen`, `$stone`, `$cushion`, `$light`, …)
+  resolved at render time, so objects follow the theme and department colors. Built-in specs are in
+  `object-specs.ts` (workstation parts, stairs, elevators) and `prop-specs.ts` (the rest of the library),
+  written with the helpers in `spec-kit.ts`.
+- **Rendering** (`map3d/procedural-object.tsx`) flattens every part on a floor into one `InstancedMesh` per
+  shape and material class (solid, glass, and unlit `$light` parts for lamps and light strips), writing the
+  instance matrices and colours directly, so a full floor costs a handful of draw calls and no per-part React
+  components. Rebuilding all instances of the largest sample floor (≈6,500 parts) takes a few milliseconds.
+- **Workstation dressing** (`lib/map/workstation-dressing.ts`) decides, deterministically from the seat id,
+  what sits on each desk — plants, lamps, mugs, photo frames, books, dual monitors — and how far the chair is
+  pulled out, so rows of desks do not look cloned. Free desks stay tidy, disabled ones bare; the 3D view and
+  the 2D 「渲染」 style draw the same result.
 - **Furniture** (`map3d/furniture.tsx`) renders every catalog and custom object from its spec through the
   same instanced batches (glass parts in a separate transparent batch); there are no external model files.
   The library thumbnails (`map3d/object-thumbnail.tsx`) and the 2D 「渲染」 style (`map2d/render-glyphs.tsx`,
@@ -181,8 +195,10 @@ The 3D view is loaded lazily and renders the same floor scene as the 2D view.
   default font is downloaded at runtime.
 - Lighting is a hemisphere light, one shadow-casting directional light fitted to the floor, a GPU-generated
   environment and baked contact shadows. Rooms get procedural floor textures by room type.
-- Instanced batches compute their matrices for two frames after mounting; while the floor grows in, they
-  update every frame and remount afterwards (`map3d/grow-in.tsx::useInstanceFrames`).
+- drei instanced batches (walls, doors, fixtures, seat hit boxes) compute their matrices for two frames
+  after mounting; while the floor grows in, they update every frame and remount afterwards
+  (`map3d/grow-in.tsx::useInstanceFrames`). The procedural furniture batches write local instance matrices
+  directly, so the grow-in scale applies to them without extra work.
 
 ## Roster import and export
 
@@ -265,6 +281,7 @@ See [office-import-and-assistant.md](office-import-and-assistant.md) (Chinese) f
 `pnpm test` runs vitest over the pure modules: import parsing and diffing, employee keys, permissions,
 layout diffing, decor migration, rectilinear geometry, wall derivation, rooms, snapping, batch operations
 and renumbering, room fill, LLM JSON extraction, floor-plan normalization, workstation recognition and
-tiling, the object DSL, stairs / elevator fixtures, 3D building, the assistant's previews and execution
+tiling, the object DSL and the built-in library (every item's spec, size, 2D glyph and mounting rules,
+workstation dressing), stairs / elevator fixtures, 3D building, the assistant's previews and execution
 (permissions, expiry, tampering, replays) and the MCP transport through the real SDK. Tests need no
 database.

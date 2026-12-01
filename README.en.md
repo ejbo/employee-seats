@@ -28,12 +28,15 @@ The user interface is in Chinese.
   them. Smart snapping with guides, dimensions and rulers; align, distribute, rotate, mirror, renumber, fill
   a room with desks, copy and paste across floors; undo and redo, autosave, and conflict protection when
   several people edit.
-- **Object library**: desks, meeting tables, sofas, cabinets, plants, whiteboards, phone booths… with 3D
-  thumbnails; drag them in or stamp them. "Custom object" builds new objects from geometric parts with a live
-  3D preview; saved objects are available on every floor and stay editable.
+- **Object library**: 80+ procedural objects — standing desks, sectional sofas, lounge chairs, café booths, a
+  kitchen island, coffee machines, meeting TVs, glass partitions, focus pods, plants of all sizes, pendant
+  lights, a logo wall, a table-tennis table… with 3D thumbnails; drag them in or stamp them. Tabletop items
+  (lamps, coffee machines) sit on the table below them, and rugs and pendant lights can overlap furniture.
+  "Custom object" builds new objects from geometric parts with a live 3D preview; saved objects are available
+  on every floor and stay editable.
 - **Seat assignment**: drag unseated employees onto seats; move, swap and release; leavers free their seat.
 - **3D view and 3D editing**: procedural workstations (chair colour by department, screens lit when
-  occupied), parametric furniture, stairs and elevators, floor materials by room type, instanced rendering
+  occupied, and every desk dressed a little differently with plants, lamps, mugs or dual monitors), parametric furniture, stairs and elevators, floor materials by room type, instanced rendering
   for whole floors; low, full-height or hidden walls; pan, orbit, Q/E to turn. Edit mode works in 3D too —
   drag out rooms and zones, place library items — sharing autosave and undo with the 2D editor.
 - **Display styles**: plain blueprint, 「图纸」 (the uploaded drawing underneath, with seats on top) and
@@ -53,8 +56,9 @@ The user interface is in Chinese.
   [office-import-and-assistant.md](docs/office-import-and-assistant.md) (Chinese).
 - **Photo to 3D object** (needs AI): turn a photo of a piece of furniture into a parametric 3D model, refine
   it with feedback, then adjust it part by part in the object builder.
-- **Demo offices and a short guide**: load four sample offices (7 floors, 100+ rooms, 300+ people) in one
-  click; first-time users get a few pointers on the floor page, which they can replay from the user menu.
+- **Demo offices and a short guide**: load four sample offices (7 floors, 100+ rooms, almost 900 pieces of
+  furniture, 300+ people: a lobby with a logo wall, a café with a kitchen island, game rooms, a reading corner,
+  focus pods) in one click; first-time users get a few pointers on the floor page, which they can replay from the user menu.
 - **Roles and audit**: super admin → admin → office manager → seat editor → employee; every change is
   logged.
 - **Works offline**: fonts ship with the app, 3D furniture is procedural and nothing is loaded from a CDN.
