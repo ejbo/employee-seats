@@ -15,11 +15,18 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: __dirname,
   // 上传目录是运行时配置（UPLOAD_DIR），文件读写会让追踪器保守地带上整个工程；
   // 源码、文档、本地密钥与上传文件运行时都用不到，排除在产物之外。
+  // 注意：这些规则按「路径中包含」匹配（不只是项目根），写 "./src/**" 会连依赖包里的 build/src/ 一起排除
+  // （exceljs 依赖的 fast-csv 就是这样丢的，导出 Excel 会加载失败），所以源码按具体子目录列。
   outputFileTracingExcludes: {
     "/*": [
       "./.env*",
       "./storage/**",
-      "./src/**",
+      "./src/app/**",
+      "./src/components/**",
+      "./src/hooks/**",
+      "./src/lib/**",
+      "./src/stores/**",
+      "./src/proxy.ts",
       "./docs/**",
       "./tests/**",
       "./scripts/**",
