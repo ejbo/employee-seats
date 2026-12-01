@@ -94,6 +94,12 @@ const fields = z.object({
   ANTHROPIC_API_KEY: optStr(),
   OPENAI_API_KEY: optStr(),
 
+  // ── MCP（/api/mcp；见 docs/office-import-and-assistant.md）─────────────────────────────
+  // 独立 Bearer 凭据：JSON 数组 [{ tokenHash: SHA-256 十六进制, userId }]，绑定现有用户；
+  // 不设置 = MCP 关闭（404）。浏览器类客户端带 Origin 时须与 AUTH_URL 同源或列在下面。
+  MCP_CREDENTIALS: optStr(),
+  MCP_ALLOWED_ORIGINS: list(),
+
   // ── 文件与导入 ──────────────────────────────────────────────────────────
   UPLOAD_DIR: z.string().default("./storage"),
   MAX_UPLOAD_MB: num(20, 1),

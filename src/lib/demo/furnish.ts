@@ -17,7 +17,7 @@ export const WALL_GAP = 14;
 const CHAIR = 55;
 
 /**
- * 办公椅：物件库约定 rotation 0 时正面朝 +y（与 3D 里的 glTF 椅子一致），人朝哪边椅子就朝哪边。
+ * 办公椅：物件库约定 rotation 0 时正面朝 +y（与 3D 椅子一致），人朝哪边椅子就朝哪边。
  */
 export function chairRotation(personFaces: Facing): number {
   return facingRotation(personFaces);
@@ -123,7 +123,8 @@ export function onWall(f: FloorPlan, b: Box, wall: Facing, t: number, typeKey: s
 export function cornerPlant(f: FloorPlan, b: Box, corner: "nw" | "ne" | "sw" | "se", inset = 40): void {
   const x = corner.includes("w") ? b.x + inset : b.x + b.w - inset;
   const y = corner.includes("n") ? b.y + inset : b.y + b.h - inset;
-  f.item("plant", x, y);
+  // 尺寸写死：示例数据不跟着物件库默认尺寸变（否则靠墙的绿植会压到墙）
+  f.item("plant", x, y, { w: 50, h: 50 });
 }
 
 // ── 房间 + 陈设 ─────────────────────────────────────────────────────────────

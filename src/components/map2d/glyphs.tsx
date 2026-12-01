@@ -5,10 +5,14 @@ import { seatState } from "@/lib/map/types";
 import { rectTransform, shortName } from "@/lib/map/geometry";
 import { NEUTRAL_ZONE_COLOR } from "@/lib/map/colors";
 import type { DoorGeom } from "@/lib/map/doors";
-import { catalogDef, type ObjectDef } from "@/lib/map/catalog";
+import { catalogDef, specFor, type ObjectDef } from "@/lib/map/catalog";
 import { L_PROP, L_SEAT, lDeskOutline } from "@/lib/map/object-specs";
 import type { ObjectSpec } from "@/lib/map/object-spec";
 import { projectTopDown } from "@/lib/ai/object-spec-schema";
+import type { RenderStyle } from "@/lib/map/render-style";
+import { fixtureForObject, isFixtureType } from "@/lib/map/fixtures";
+import { FixtureBody } from "./fixtures-2d";
+import { RenderedSeatBody, SpecTopDown } from "./render-glyphs";
 
 /** 细节层级：0 只画色块；1 姓名；2 姓名 + 编号/工号 */
 export type Lod = 0 | 1 | 2;
@@ -97,7 +101,8 @@ export function WallPath({ wall, selected }: { wall: WallEl; selected?: boolean 
 }
 
 /** 门：门套 + 门扇 + 四分之一圆弧。geom 由 resolveDoor 得到。 */
-export function DoorGlyph({ geom, selected, k = 1 }: { geom: DoorGeom; selected?: boolean; k?: number }) {
+export function DoorGlyph({ geom, selected, k = 1, style = "standard" }: { geom: DoorGeom; selected?: boolean; k?: number; style?: RenderStyle }) {
+  const render = style === "render";
   const w = geom.w;
   const s = geom.swingSign; // +1 = 边右侧（屏幕坐标里向下 = +y）
   const hingeAtEnd = geom.hinge === "end";
@@ -110,15 +115,16 @@ export function DoorGlyph({ geom, selected, k = 1 }: { geom: DoorGeom; selected?
   const sweep = (s > 0) !== hingeAtEnd ? 1 : 0;
   return (
     <g data-decor-id={geom.id} transform={`translate(${geom.a[0]} ${geom.a[1]}) rotate(${geom.rotation})`}>
-      {/* 开口：用地板色盖住墙 */}
-      <line x1={0} y1={0} x2={w} y2={0} stroke="var(--bp-paper)" strokeWidth={t + 6} />
+      {/* 开口：用地板色盖住墙（渲染风格是门槛石） */}
+      <line x1={0} y1={0} x2={w} y2={0} stroke={render ? "var(--rd-threshold)" : "var(--bp-paper)"} strokeWidth={render ? t + 2 : t + 6} />
       {/* 门套 */}
-      <rect x={-3} y={-t / 2} width={6} height={t} fill="var(--bp-wall)" />
-      <rect x={w - 3} y={-t / 2} width={6} height={t} fill="var(--bp-wall)" />
+      <rect x={-3} y={-t / 2} width={6} height={t} fill={render ? "var(--rd-wall)" : "var(--bp-wall)"} />
+      <rect x={w - 3} y={-t / 2} width={6} height={t} fill={render ? "var(--rd-wall)" : "var(--bp-wall)"} />
       {/* 门扇 */}
-      <line x1={hx} y1={0} x2={leafEndX} y2={leafEndY} stroke="var(--bp-wall)" strokeWidth={4} strokeLinecap="round" />
+      {render && <line x1={hx + 3} y1={5} x2={leafEndX + 3} y2={leafEndY + 5} stroke="#000" strokeOpacity={0.16} strokeWidth={5} strokeLinecap="round" />}
+      <line x1={hx} y1={0} x2={leafEndX} y2={leafEndY} stroke={render ? "var(--rd-wood-obj)" : "var(--bp-wall)"} strokeWidth={render ? 5 : 4} strokeLinecap="round" />
       {/* 弧 */}
-      <path d={`M ${arcEndX} 0 A ${w} ${w} 0 0 ${sweep} ${leafEndX} ${leafEndY}`} fill="none" stroke="var(--bp-line)" strokeWidth={1.2 / k} strokeDasharray={`${5 / k} ${4 / k}`} opacity={0.8} />
+      <path d={`M ${arcEndX} 0 A ${w} ${w} 0 0 ${sweep} ${leafEndX} ${leafEndY}`} fill="none" stroke={render ? "var(--rd-wall-edge)" : "var(--bp-line)"} strokeWidth={1.2 / k} strokeDasharray={`${5 / k} ${4 / k}`} opacity={render ? 0.45 : 0.8} />
       {selected && <rect x={-8} y={s > 0 ? -8 : -w - 8} width={w + 16} height={w + 16} fill="none" stroke="var(--info)" strokeWidth={2 / k} strokeDasharray={`${8 / k} ${6 / k}`} />}
       <rect x={-6} y={-t} width={w + 12} height={t * 2} fill="transparent" />
     </g>
@@ -134,9 +140,32 @@ function outlinePath(pts: [number, number][]): string {
 /**
  * 物件符号：只画形状，不画文字（名称在提示 / 属性面板 / 物件库里）。
  * flip = 左右镜像（与 3D 的 scale x -1 一致）。lod 仅为兼容旧调用保留。
+ * 楼梯 / 电梯走构件画法（fixtures-2d，含动画）；「渲染」风格画 3D 规格的俯视投影。
  */
-export function ObjectGlyph({ item, def, k = 1, selected, custom }: { item: FurnitureEl; def?: ObjectDef; lod?: Lod; k?: number; selected?: boolean; /** 自定义物件：用规格的俯视投影画 */ custom?: { name: string; spec: ObjectSpec } | null }) {
+export function ObjectGlyph({ item, def, k = 1, selected, custom, style = "standard" }: { item: FurnitureEl; def?: ObjectDef; lod?: Lod; k?: number; selected?: boolean; /** 自定义物件：用规格的俯视投影画 */ custom?: { name: string; spec: ObjectSpec } | null; style?: RenderStyle }) {
   const d = def ?? catalogDef(item.typeKey);
+  if (isFixtureType(item.typeKey)) {
+    const fixture = fixtureForObject(item);
+    return (
+      <g data-decor-id={item.id} transform={rectTransform(item.x, item.y, item.w, item.h, item.rotation)}>
+        <rect x={0} y={0} width={item.w} height={item.h} fill="transparent" />
+        {fixture && (
+          <g transform={`translate(${item.w / 2} ${item.h / 2})`} style={{ pointerEvents: "none" }}>
+            <FixtureBody fixture={fixture} style={style} k={k} />
+          </g>
+        )}
+        {selected && <rect x={0} y={0} width={item.w} height={item.h} fill="none" stroke="var(--info)" strokeWidth={3 / k} />}
+      </g>
+    );
+  }
+  if (style === "render") {
+    const spec = custom?.spec ?? specFor(d);
+    return (
+      <g data-decor-id={item.id} transform={rectTransform(item.x, item.y, item.w, item.h, item.rotation)}>
+        <SpecTopDown spec={spec} w={item.w} h={item.h} rotation={item.rotation} flip={item.flip} stroke={selected ? "var(--info)" : undefined} strokeWidth={3 / k} />
+      </g>
+    );
+  }
   const stroke = selected ? "var(--info)" : "var(--bp-line)";
   const sw = selected ? 3 / k : 1.25 / k;
   const { w, h } = item;
@@ -159,6 +188,8 @@ export function ObjectGlyph({ item, def, k = 1, selected, custom }: { item: Furn
       );
     }
     switch (d.glyph) {
+      case "toilet":
+        return <><rect x={w * 0.05} y={0} width={w * 0.9} height={h * 0.28} rx={3} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} /><ellipse cx={w / 2} cy={h * 0.62} rx={w * 0.46} ry={h * 0.35} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} /><ellipse cx={w / 2} cy={h * 0.62} rx={w * 0.3} ry={h * 0.23} fill="var(--bp-object-2)" stroke={stroke} strokeWidth={sw} /></>;
       case "table-round":
         return <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} />;
       case "plant":
@@ -192,7 +223,7 @@ export function ObjectGlyph({ item, def, k = 1, selected, custom }: { item: Furn
           </>
         );
       case "desk-l":
-        // 与 3D（deskCorner.glb / deskSpec + L_PROP）同一轮廓：主桌面在上沿，侧翼在右
+        // 与 3D（deskSpec + L_PROP）同一轮廓：主桌面在上沿，侧翼在右
         return (
           <>
             <path d={outlinePath(lDeskOutline(w, h, true, L_PROP))} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
@@ -233,7 +264,8 @@ export function ObjectGlyph({ item, def, k = 1, selected, custom }: { item: Furn
         return (
           <>
             <rect x={0} y={0} width={w} height={h} fill="var(--bp-object)" stroke={stroke} strokeWidth={sw} />
-            <rect x={w * 0.12} y={h * 0.2} width={Math.min(w * 0.3, 60)} height={h * 0.6} rx={6} fill="var(--bp-object-2)" stroke={stroke} strokeWidth={sw} />
+            {/* 茶水台的水槽在左侧，洗手台居中（与 3D 规格一致） */}
+            <rect x={d.key === "kitchen-counter" ? w * 0.12 : (w - Math.min(w * 0.4, 60)) / 2} y={h * 0.2} width={d.key === "kitchen-counter" ? Math.min(w * 0.3, 60) : Math.min(w * 0.4, 60)} height={h * 0.6} rx={6} fill="var(--bp-object-2)" stroke={stroke} strokeWidth={sw} />
           </>
         );
       case "rug":
@@ -276,9 +308,11 @@ export interface SeatGlyphProps {
   dimmed: boolean;
   dropTarget?: boolean;
   interactive?: boolean;
+  style?: RenderStyle;
 }
 
-export function SeatGlyph({ seat, employee, department, lod, hovered, selected, dimmed, dropTarget, interactive = true }: SeatGlyphProps) {
+export function SeatGlyph({ seat, employee, department, lod, hovered, selected, dimmed, dropTarget, interactive = true, style = "standard" }: SeatGlyphProps) {
+  const render = style === "render";
   const state = seatState(seat);
   const { w, h } = seat;
   const deptColor = department?.color ?? NEUTRAL_ZONE_COLOR;
@@ -305,6 +339,9 @@ export function SeatGlyph({ seat, employee, department, lod, hovered, selected, 
       className={interactive ? "cursor-pointer" : undefined}
       style={{ filter: hovered && !selected ? "drop-shadow(0 2px 3px rgba(0,0,0,.18))" : undefined }}
     >
+      {render ? (
+        <RenderedSeatBody seat={seat} deptColor={department?.color ?? null} occupied={state === "occupied"} reserved={state === "reserved"} disabled={state === "disabled"} stroke={selected || dropTarget || hovered ? stroke : "var(--rd-desk-edge)"} strokeWidth={selected || dropTarget || hovered ? strokeWidth : 1} lod={lod} />
+      ) : <>
       {lPath ? (
         <path d={lPath} fill="var(--seat-fill)" stroke={stroke} strokeWidth={strokeWidth} strokeLinejoin="round" />
       ) : (
@@ -320,8 +357,13 @@ export function SeatGlyph({ seat, employee, department, lod, hovered, selected, 
           <line x1={w - 6} y1={6} x2={6} y2={bandH - 6} stroke="var(--seat-sub)" strokeWidth={1.5} />
         </>
       )}
+      </>}
       {lod >= 1 && (
-        <g transform={flipText ? `rotate(180 ${w / 2} ${textY})` : undefined} style={{ pointerEvents: "none" }}>
+        <g
+          transform={flipText ? `rotate(180 ${w / 2} ${textY})` : undefined}
+          style={{ pointerEvents: "none" }}
+          {...(render ? { stroke: "var(--rd-desk)", strokeWidth: 3, paintOrder: "stroke" } : {})}
+        >
           {state === "occupied" && employee ? (
             <>
               <text x={w / 2 + 3} y={lod >= 2 ? textY - subSize * 0.55 : textY} textAnchor="middle" dominantBaseline="central" fontSize={fontSize} fontWeight={600} fill="var(--seat-text)">

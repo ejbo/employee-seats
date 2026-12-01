@@ -55,6 +55,7 @@ export const OBJECT_SYSTEM_PROMPT = `你是办公家具建模助手。用户会�
 - parts 不超过 40 个；先大后小；用最少的部件表达轮廓（桌面、腿、靠背、坐垫、屏幕、底座…）。
 - color 用具体的 #rrggbb，或用语义色 token：$desk（桌面浅木色）$frame（深色框架）$chair（椅面）$accent（强调色）$screen（屏幕）$metal $leaf $pot $wood $fabric $glass。
 - 尺寸按常见办公家具的真实尺寸估计（办公桌高 74cm，椅座高 45cm，会议桌高 75cm，柜子深 45cm…）。
+- rot 是欧拉角，单位度（如 [0, 90, 0] 表示绕竖直轴转 90°）；不旋转就省略。
 - 正面朝 +z（照片正面所对的方向）。`;
 
 /** 把模型输出规范成 ObjectSpec：部件裁进脚印范围内（略放宽），地面以下的部件抬到地面。 */
@@ -70,7 +71,7 @@ export function toObjectSpec(g: GeneratedObject, id: string): ObjectSpec {
       pos,
       color: p.color as Part["color"],
     };
-    if (p.rot) part.rot = [p.rot[0], p.rot[1], p.rot[2]];
+    if (p.rot && p.rot.some((v) => v !== 0)) part.rot = [(p.rot[0] * Math.PI) / 180, (p.rot[1] * Math.PI) / 180, (p.rot[2] * Math.PI) / 180];
     if (p.radius !== undefined) part.radius = p.radius;
     if (p.segments !== undefined) part.segments = Math.round(p.segments);
     if (p.name) part.name = p.name;

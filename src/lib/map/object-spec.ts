@@ -11,7 +11,7 @@ export interface Part {
   size: [number, number, number];
   /** 相对原点的中心位置 */
   pos?: [number, number, number];
-  /** 欧拉角（度） */
+  /** 欧拉角（弧度；AI 输出的是度，toObjectSpec 里换算） */
   rot?: [number, number, number];
   color: string | ColorToken;
   /** rbox 圆角 / cylinder 上下半径比 */

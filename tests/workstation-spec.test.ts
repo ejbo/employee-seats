@@ -10,7 +10,7 @@ function footprintOf(p: Part): { x0: number; x1: number; z0: number; z1: number 
   return { x0: x - p.size[0] / 2, x1: x + p.size[0] / 2, z0: z - p.size[2] / 2, z1: z + p.size[2] / 2 };
 }
 
-describe("chairs face +z (front toward 2D down), like chairDesk.glb and the 2D glyph", () => {
+describe("chairs face +z (front toward 2D down), like the 2D glyph", () => {
   it.each([
     ["chair", CHAIR],
     ["meeting-chair", PROP_SPECS["meeting-chair"]],
@@ -67,7 +67,7 @@ describe("L-shaped desks stay inside the seat footprint", () => {
     expect(lay.monitor[1]).toBeLessThan(0);
   });
 
-  it("the catalog L desk uses the deskCorner.glb proportions and its own footprint", () => {
+  it("the catalog L desk uses the L_PROP proportions and its own footprint", () => {
     const def = CATALOG_BY_KEY["desk-l"];
     expect(PROP_SPECS["desk-l"].footprint).toEqual([def.w, def.d]);
     const wing = PROP_SPECS["desk-l"].parts.find((p) => p.name === "wing")!;

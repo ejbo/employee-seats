@@ -135,3 +135,19 @@ describe("computeImportDiff", () => {
     expect(a.hash).not.toBe(c.hash);
   });
 });
+
+describe("import preview integrity", () => {
+  it("rejects duplicate row numbers before they can overwrite one another during apply", () => {
+    const d = run([row({ employeeNo: "1001", title: "工程师" }, 2), row({ employeeNo: "1002", title: "经理" }, 2)]);
+    expect(d.errors.some((e) => e.code === "duplicate_row_number")).toBe(true);
+  });
+  it("invalidates the hash when a field changes even if the action stays update", () => {
+    const rows = [row({ employeeNo: "1001", title: "新职位" })];
+    const before = snapshot(), after = snapshot();
+    before.employees[0].title = "职位 A"; after.employees[0].title = "职位 B";
+    const a = computeImportDiff({ rows, mode: "merge", snapshot: before, actorIsAdmin: true });
+    const b = computeImportDiff({ rows, mode: "merge", snapshot: after, actorIsAdmin: true });
+    expect(a.changes[0].fields).toEqual(b.changes[0].fields); expect(a.hash).not.toBe(b.hash);
+    expect(a.hash).toBe(computeImportDiff({ rows, mode: "merge", snapshot: { ...before, employees: [...before.employees].reverse() }, actorIsAdmin: true }).hash);
+  });
+});

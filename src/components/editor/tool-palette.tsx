@@ -7,6 +7,7 @@ import {
   DoorOpen,
   Square,
   Grid3x3,
+  Hand,
   Image as ImageIcon,
   LayoutGrid,
   MousePointer2,
@@ -23,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 const TOOLS: { key: Tool; label: string; hint: string; icon: typeof MousePointer2 }[] = [
   { key: "select", label: "选择", hint: "V", icon: MousePointer2 },
+  { key: "pan", label: "平移视图", hint: "H", icon: Hand },
   { key: "seat", label: "工位", hint: "S", icon: Armchair },
   { key: "room", label: "房间", hint: "R", icon: Square },
   { key: "zone", label: "部门区域", hint: "Z", icon: SquareDashed },
@@ -34,6 +36,7 @@ const TOOLS: { key: Tool; label: string; hint: string; icon: typeof MousePointer
 ];
 
 export function ToolPalette({
+  view = "2d",
   libraryOpen,
   onToggleLibrary,
   showGrid,
@@ -41,6 +44,7 @@ export function ToolPalette({
   onArray,
   onHelp,
 }: {
+  view?: "2d" | "3d";
   libraryOpen: boolean;
   onToggleLibrary: () => void;
   showGrid: boolean;
@@ -56,7 +60,7 @@ export function ToolPalette({
   return (
     <TooltipProvider delayDuration={300}>
       <div data-ui data-tour="editor-tools" className="absolute left-3 top-3 z-10 flex flex-col gap-1 rounded-xl border border-border bg-surface/95 p-1 shadow-pop backdrop-blur">
-        {TOOLS.map(({ key, label, hint, icon: Icon }) => (
+        {TOOLS.filter((item) => view !== "3d" || item.key !== "image").map(({ key, label, hint, icon: Icon }) => (
           <Tooltip key={key}>
             <TooltipTrigger asChild>
               <button

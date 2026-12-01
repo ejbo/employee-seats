@@ -33,7 +33,7 @@ describe("resolveLLMConfig", () => {
     const cfg = resolveLLMConfig({ LLM_PROVIDER: "openai-compatible", OPENAI_API_KEY: "sk-x" });
     expect(cfg.baseUrl).toBe("https://api.openai.com/v1");
     expect(cfg.apiKey).toBe("sk-x");
-    expect(cfg.model).toBe("gpt-4.1");
+    expect(cfg.model).toBe("gpt-5.6-sol");
     expect(isConfigured(cfg)).toBe(true);
     // 显式 LLM_API_KEY / LLM_BASE_URL 优先（自建网关）
     const gw = resolveLLMConfig({ LLM_PROVIDER: "openai", LLM_BASE_URL: "https://gw/v1", LLM_MODEL: "m", LLM_API_KEY: "k", OPENAI_API_KEY: "sk-x" });

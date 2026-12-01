@@ -4,8 +4,9 @@
  */
 import * as THREE from "three";
 import type { FloorStyle, RoomType } from "@/lib/map/types";
+import { isElevatorCar } from "@/lib/map/fixtures";
 
-export type TextureKind = "carpet" | "wood" | "tile" | "concrete" | "plain";
+export type TextureKind = "carpet" | "wood" | "tile" | "concrete" | "marble" | "plain";
 
 const SIZE = 512;
 /** 一张贴图覆盖的世界尺寸（米） */
@@ -23,8 +24,10 @@ function prng(seed: number): () => number {
   };
 }
 
-export function floorTextureKind(room: { type: RoomType; floorStyle: FloorStyle | null }): TextureKind {
+export function floorTextureKind(room: { type: RoomType; floorStyle: FloorStyle | null; points: [number, number][] }): TextureKind {
   if (room.floorStyle) return room.floorStyle === "plain" ? "plain" : room.floorStyle;
+  // 电梯厅：石材；单部电梯（井道）：混凝土
+  if (room.type === "elevator") return isElevatorCar(room) ? "concrete" : "marble";
   switch (room.type) {
     case "office":
     case "other":
@@ -36,7 +39,6 @@ export function floorTextureKind(room: { type: RoomType; floorStyle: FloorStyle 
     case "restroom":
       return "tile";
     case "storage":
-    case "elevator":
     case "stairs":
       return "concrete";
     case "corridor":
@@ -62,6 +64,8 @@ function colorsFor(kind: TextureKind, isDark: boolean): Colors {
         return { base: "#2b2f33", dark: "#262a2e", light: "#31363b", line: "#1c1f22" };
       case "concrete":
         return { base: "#2a2a2c", dark: "#262628", light: "#2f2f31", line: "#222224" };
+      case "marble":
+        return { base: "#2e2e31", dark: "#262628", light: "#38383c", line: "#45433f" };
       default:
         return { base: "#202024", dark: "#202024", light: "#202024", line: "#202024" };
     }
@@ -75,6 +79,8 @@ function colorsFor(kind: TextureKind, isDark: boolean): Colors {
       return { base: "#eceff1", dark: "#e3e7ea", light: "#f4f6f7", line: "#cfd5d9" };
     case "concrete":
       return { base: "#dcdcde", dark: "#d4d4d6", light: "#e4e4e6", line: "#c9c9cc" };
+    case "marble":
+      return { base: "#f1efea", dark: "#e6e2da", light: "#f8f7f4", line: "#c9c2b6" };
     default:
       return { base: "#f4f4f6", dark: "#f4f4f6", light: "#f4f4f6", line: "#f4f4f6" };
   }
@@ -149,6 +155,31 @@ function paint(kind: TextureKind, isDark: boolean): HTMLCanvasElement {
         for (let x = 0; x < SIZE; x += tile) {
           g.fillStyle = shadeColor(col.base, 0.97 + rnd() * 0.06);
           g.fillRect(x + gap / 2, y + gap / 2, tile - gap, tile - gap);
+        }
+      break;
+    }
+    case "marble": {
+      // 100cm 大板 2×2，每块几道随机纹理 + 细缝
+      const tile = 100 * px;
+      for (let ty = 0; ty < 2; ty++)
+        for (let tx = 0; tx < 2; tx++) {
+          const x0 = tx * tile;
+          const y0 = ty * tile;
+          g.fillStyle = shadeColor(col.base, 0.98 + rnd() * 0.04);
+          g.fillRect(x0, y0, tile, tile);
+          for (let v = 0; v < 3; v++) {
+            g.beginPath();
+            g.moveTo(x0, y0 + rnd() * tile);
+            g.bezierCurveTo(x0 + tile * 0.3, y0 + rnd() * tile, x0 + tile * 0.7, y0 + rnd() * tile, x0 + tile, y0 + rnd() * tile);
+            g.strokeStyle = col.line;
+            g.globalAlpha = 0.35 + rnd() * 0.3;
+            g.lineWidth = 0.8 + rnd() * 1.6;
+            g.stroke();
+          }
+          g.globalAlpha = 1;
+          g.strokeStyle = col.dark;
+          g.lineWidth = 1;
+          g.strokeRect(x0 + 0.5, y0 + 0.5, tile - 1, tile - 1);
         }
       break;
     }

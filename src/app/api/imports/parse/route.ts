@@ -55,6 +55,14 @@ export async function POST(req: Request) {
     if (parsed.headers.length === 0) throw new ApiError(400, "no_rows", { matched: [], unknownHeaders: [] });
     if (parsed.rows.length > fileLimits.maxImportRows) throw new ApiError(413, "too_many_rows", { max: fileLimits.maxImportRows });
 
+    // 从刚导入户型的楼层打开：「楼层」留空的行按这一层匹配座位编号（返回给前端的 rows 已补好，应用时哈希一致）
+    const floorId = String(form.get("floorId") ?? "");
+    if (floorId) {
+      const floor = await prisma.floor.findUnique({ where: { id: floorId }, select: { name: true, officeId: true } });
+      if (!floor || floor.officeId !== officeId) throw new ApiError(400, "invalid_input", { message: "目标楼层不属于所选办公室" });
+      parsed.rows = parsed.rows.map((row) => ({ ...row, floor: row.floor || floor.name }));
+    }
+
     const problems = mappingProblems(parsed.columns);
     const base = { officeId, mode, rows: parsed.rows, matched: parsed.matched, unknownHeaders: parsed.unknownHeaders, headers: parsed.headers, columns: parsed.columns, sample: parsed.sample, problems };
     if (parsed.rows.length === 0 || hasBlockingProblems(problems)) return NextResponse.json({ ...base, diff: null });

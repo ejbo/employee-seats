@@ -93,8 +93,10 @@ curl -sI http://127.0.0.1:3200/auth/login                  # 子路径：/seats/
 
 - 服务器只能经代理访问外网时，在 systemd 单元里设置 `HTTPS_PROXY` 与 `NO_PROXY`；应用对 OIDC 和 LLM 请求逐主机决定是否走代理
   （`NO_PROXY` 里的主机、本机与私有网段直连）。
-- AI 识别户型图 / 照片生成物件需要支持图片输入的模型：OpenAI、Anthropic，或任何 OpenAI 兼容端点（vLLM、Ollama…），见 `.env.example`。
-  不配置时这两个功能退化为手动。
+- AI 识别户型图 / 照片生成物件 / AI 助手需要支持图片输入的模型：OpenAI、Anthropic，或任何 OpenAI 兼容端点（vLLM、Ollama…），见 `.env.example`。
+  不配置时户型图与物件退化为手动，「AI 助手」不出现。
+- MCP（`POST /api/mcp`）默认关闭；设置 `MCP_CREDENTIALS` 后开放，配置步骤见 [户型图快速导入、AI 助手与 MCP](office-import-and-assistant.md#mcp)。
+  反向代理不要缓存或改写这个路径，请求体可能较大（上传图纸 / 名单的 base64），代理的请求体上限按 `MAX_UPLOAD_MB` 留余量。
 
 ## 7. 常见故障
 
@@ -126,7 +128,7 @@ git pull && pnpm install --frozen-lockfile && pnpm db:deploy && pnpm build && su
 | 查看、搜索、导出 | 用户 / 角色 / 办公室授权管理（看不到账号列表、授权列表） |
 | 在示例办公室里分配座位、编辑布局、导入名单、加楼层 | 删除或改名示例办公室、示例楼层，改动示例部门 |
 | 新建办公室（完全可管理，含删除）、楼层、员工、部门 | 动其他账号建的办公室（只读）与自定义物件 |
-| 手动搭建自定义物件 | AI 识别（户型图 / 照片生成物件）、加载 / 移除示例数据、改密码 |
+| 手动搭建自定义物件、手动描摹户型图 | AI 识别（户型图 / 照片生成物件）、AI 助手、MCP、加载 / 移除示例数据、改密码 |
 
 变更记录里访客只看得到访客账号自己的操作。
 

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, CloudOff, LayoutGrid, Loader2, Sofa, Square, Wand2 } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
@@ -22,17 +23,26 @@ import { useEditorUiStore } from "@/stores/editor-ui-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { ROOM_TYPE_LABELS, type RoomEl, type SeatEl } from "@/lib/map/types";
 import { polygonArea } from "@/lib/map/rectilinear";
+import type { RenderStyle } from "@/lib/map/render-style";
+
+const Editor3D = dynamic(() => import("./editor-3d").then((m) => m.Editor3D), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-muted-foreground">载入 3D 建造工具…</div> });
 
 export function FloorEditor({
   payload,
+  view = "2d",
+  style = "standard",
   onSaved,
   svgRef,
 }: {
   payload: FloorPagePayload;
+  view?: "2d" | "3d";
+  style?: RenderStyle;
   onSaved: (p: FloorPagePayload) => void;
   svgRef?: React.RefObject<SVGSVGElement | null>;
 }) {
   const floorId = payload.scene.floor.id;
+  const selectionCount = useEditorStore((s) => s.selection.length);
+  const tool = useEditorStore((s) => s.tool);
   const hydratedFloorId = useEditorStore((s) => s.floorId);
   const [placement, setPlacement] = useState<Placement>({ kind: "object", typeKey: "desk-straight" });
   const libraryOpen = useEditorUiStore((s) => s.libraryOpen);
@@ -48,6 +58,10 @@ export function FloorEditor({
   const wizardOpen = useEditorUiStore((s) => s.floorplanWizardOpen);
   const setWizardOpen = useEditorUiStore((s) => s.setFloorplanWizardOpen);
   const ready = hydratedFloorId === floorId;
+
+  useEffect(() => {
+    if (view === "3d" && tool === "image") useEditorStore.getState().setTool("select");
+  }, [view, tool]);
 
   // 进入编辑器：把当前场景灌进 store（切换楼层时重新灌）；自定义物件登记表也同步
   useEffect(() => {
@@ -86,7 +100,21 @@ export function FloorEditor({
 
   return (
     <div className="relative h-full w-full">
-      <EditorCanvas
+      {view === "3d" ? <Editor3D
+        scene={payload.scene}
+        renderStyle={style}
+        libraryOpen={libraryOpen}
+        placement={placement}
+        onPlacementChange={setPlacement}
+        showGrid={showGrid}
+        onToggleGrid={() => setShowGrid((g) => !g)}
+        onToggleLibrary={toggleLibrary}
+        onToggleHelp={() => setHelpOpen((o) => !o)}
+        onSaveNow={saveNow}
+        onFillRoom={setFillRoomId}
+        previewSeats={previewSeats}
+      /> : <EditorCanvas
+        renderStyle={style}
         employees={payload.scene.employees}
         departments={payload.scene.departments}
         furnitureType={placement.kind === "object" ? placement.typeKey : "desk-straight"}
@@ -101,8 +129,8 @@ export function FloorEditor({
         onFillRoom={setFillRoomId}
         previewSeats={previewSeats}
         svgRef={svgRef}
-      />
-      <ToolPalette libraryOpen={libraryOpen} onToggleLibrary={toggleLibrary} showGrid={showGrid} onToggleGrid={() => setShowGrid((g) => !g)} onArray={() => setArrayOpen(true)} onHelp={() => setHelpOpen(true)} />
+      />}
+      <ToolPalette view={view} libraryOpen={libraryOpen} onToggleLibrary={toggleLibrary} showGrid={showGrid} onToggleGrid={() => setShowGrid((g) => !g)} onArray={() => setArrayOpen(true)} onHelp={() => setHelpOpen(true)} />
       {libraryOpen && (
         <LibraryPanel
           placement={placement}
@@ -113,13 +141,13 @@ export function FloorEditor({
           onClose={() => setLibraryOpen(false)}
         />
       )}
-      <PropertiesPanel departments={payload.scene.departments} floorId={floorId} />
+      {(view === "2d" || (tool === "select" && selectionCount > 0)) && <PropertiesPanel departments={payload.scene.departments} floorId={floorId} />}
       <SaveStatusPill onSaveNow={saveNow} />
       <EditorEmptyState onFillRoom={setFillRoomId} onArray={() => setArrayOpen(true)} />
       <SeatArrayDialog open={arrayOpen} onOpenChange={setArrayOpen} />
       <RenumberDialog open={renumberIds !== null} onOpenChange={(o) => !o && setRenumberIds(null)} seatIds={renumberIds ?? []} />
-      <ShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
-      <FloorplanWizard open={wizardOpen} onOpenChange={setWizardOpen} floorId={floorId} />
+      <ShortcutsHelp view={view} open={helpOpen} onOpenChange={setHelpOpen} />
+      {wizardOpen && <FloorplanWizard open={wizardOpen} onOpenChange={setWizardOpen} floorId={floorId} officeId={payload.scene.floor.officeId} onSave={saveNow} onRefresh={reload} initialFile={useEditorUiStore.getState().importFile} initialHints={useEditorUiStore.getState().importHints} />}
       <FillRoomDialog open={fillRoomId !== null} onOpenChange={(o) => !o && setFillRoomId(null)} roomId={fillRoomId} onPreview={setPreviewSeats} />
 
       <Dialog open={conflict !== null}>

@@ -10,12 +10,21 @@ import { beginDragCandidate, useDragStore } from "@/stores/drag-store";
 import { Button } from "@/components/ui/button";
 import { SeatTooltip } from "@/components/floor/seat-tooltip";
 import { BlueprintDefs, LabelText, ObjectGlyph, SeatGlyph, ZoneShape, type Lod } from "./glyphs";
-import { BlueprintPaper, RoomFloors, RoomLabels, WallsAndDoors } from "./blueprint-layers";
+import { BlueprintPaper, RoomFloors, RoomLabels, styleVars, WallsAndDoors } from "./blueprint-layers";
+import { StyleDefs } from "./style-defs";
+import { RoomFixtures } from "./fixtures-2d";
+import { DrawingControls } from "./drawing-controls";
 import { deriveWalls } from "@/lib/map/walls";
+import { collectFixtures } from "@/lib/map/fixtures";
 import type { MapElement, RoomEl } from "@/lib/map/types";
+import type { RenderStyle } from "@/lib/map/render-style";
+import { useRenderPrefs } from "@/stores/render-prefs-store";
+import { useTheme } from "@/components/theme/theme-provider";
 
 export interface FloorMap2DProps {
   scene: FloorScene;
+  /** 显示风格：标准 / 图纸 / 渲染 */
+  style?: RenderStyle;
   /** 分配模式：已落座的人可以拖走，拖拽悬停的座位高亮 */
   assignMode?: boolean;
   /** 点击座位（查看/分配模式）。 */
@@ -29,7 +38,11 @@ export interface FloorMap2DProps {
 
 const DRAG_THRESHOLD = 4;
 
-export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroundClick, svgRef, children }: FloorMap2DProps) {
+export function FloorMap2D({ scene, style = "standard", assignMode = false, onSeatClick, onBackgroundClick, svgRef, children }: FloorMap2DProps) {
+  const { theme } = useTheme();
+  const drawingOpacity = useRenderPrefs((s) => s.drawingOpacity);
+  const enhance = useRenderPrefs((s) => s.enhance);
+  const vectorOverlay = useRenderPrefs((s) => s.vectorOverlay);
   const vp = useViewport();
   const { transform, containerRef, fitToBounds, animateTo, zoomBy, beginPan, size } = vp;
   const hoveredSeatId = useViewStore((s) => s.hoveredSeatId);
@@ -53,6 +66,10 @@ export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroun
   // 房间标签要避开的东西：物件、工位、区域
   const labelElements = useMemo<MapElement[]>(() => [...decor.elements, ...seats, ...zones], [decor.elements, seats, zones]);
   const background = floor.backgroundKey && decor.background ? { key: floor.backgroundKey, ...decor.background } : null;
+  const fixtures = useMemo(() => collectFixtures(decor.elements), [decor.elements]);
+  const fixtureIds = useMemo(() => new Set(fixtures.filter((f) => f.source === "room").map((f) => f.id)), [fixtures]);
+  // 「图纸」风格且有原图纸：房间 / 墙 / 楼梯电梯都以原图为准，只叠加工位等数据
+  const overDrawing = style === "drawing" && Boolean(background) && !vectorOverlay;
 
   // 首次（或切换楼层）时把整层放进视口
   useEffect(() => {
@@ -183,12 +200,15 @@ export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroun
       <svg ref={svgRef} className="block h-full w-full" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <BlueprintDefs k={transform.k} />
+          <StyleDefs style={style} isDark={theme === "dark"} />
         </defs>
-        <g data-map-root transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
-          <BlueprintPaper width={floor.width} height={floor.height} gridSize={floor.gridSize} k={transform.k} showGrid background={background} idPrefix="view" />
+        <g data-map-root transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`} style={styleVars(style)}>
+          <g key={style} className="map-style-in">
+          <BlueprintPaper width={floor.width} height={floor.height} gridSize={floor.gridSize} k={transform.k} showGrid={style === "standard"} background={background} idPrefix="view" style={style} drawing={{ opacity: drawingOpacity, enhance }} />
 
-          {/* 房间地面 */}
-          <RoomFloors rooms={rooms} k={transform.k} />
+          {/* 房间地面 + 楼梯 / 电梯 */}
+          {!overDrawing && <RoomFloors rooms={rooms} k={transform.k} style={style} fixtureIds={fixtureIds} />}
+          {!overDrawing && <RoomFixtures fixtures={fixtures} style={style} k={transform.k} />}
 
           {/* 部门区域 */}
           {zones.map((z) => (
@@ -196,13 +216,13 @@ export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroun
           ))}
 
           {/* 墙、门 */}
-          <WallsAndDoors derived={derived} k={transform.k} />
+          {!overDrawing && <WallsAndDoors derived={derived} k={transform.k} style={style} />}
 
           {/* 物件、文字 */}
           {decor.elements.map((el) => {
             switch (el.kind) {
               case "furniture":
-                return <ObjectGlyph key={el.id} item={el} lod={lod} k={transform.k} custom={el.typeId ? (scene.objectTypes?.[el.typeId] ?? null) : null} />;
+                return <ObjectGlyph key={el.id} item={el} lod={lod} k={transform.k} style={style} custom={el.typeId ? (scene.objectTypes?.[el.typeId] ?? null) : null} />;
               case "label":
                 return <LabelText key={el.id} label={el} />;
               default:
@@ -226,11 +246,13 @@ export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroun
                 selected={selectedSeatId === s.id}
                 dimmed={dimmed || dragging?.fromSeatId === s.id}
                 dropTarget={dragOverSeatId === s.id && dragging?.fromSeatId !== s.id}
+                style={style}
               />
             );
           })}
 
-          <RoomLabels rooms={rooms} k={transform.k} elements={labelElements} doors={derived.doors} />
+          {!overDrawing && <RoomLabels rooms={rooms} k={transform.k} elements={labelElements} doors={derived.doors} style={style} />}
+          </g>
 
           {/* 定位脉冲 */}
           {pulseSeat && (
@@ -274,6 +296,7 @@ export function FloorMap2D({ scene, assignMode = false, onSeatClick, onBackgroun
           <Maximize2 className="h-4 w-4" />
         </Button>
       </div>
+      {style === "drawing" && <DrawingControls hasDrawing={Boolean(background)} />}
       <div data-ui className="pointer-events-none absolute bottom-3 left-14 rounded-md bg-surface/80 px-2 py-1 font-mono text-[10px] text-muted-foreground backdrop-blur">
         {Math.round(transform.k * 100)}% · {Math.round(floor.width / 100)}×{Math.round(floor.height / 100)} m
       </div>

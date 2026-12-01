@@ -137,6 +137,7 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
   const newDepartments = new Set<string>();
 
   const seenKeys = new Map<string, number>();
+  const seenRowNos = new Set<number>();
   const seatClaims = new Map<string, number>();
   /** 表内明确给了新座位的员工（用来判断被挤出的人是否只是换了位置） */
   const keysWithSeatInSheet = new Set<string>();
@@ -147,6 +148,8 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
   const warn = (rowNo: number, code: string, message: string, extra: Partial<ImportIssue> = {}) => warnings.push({ rowNo, code, message, ...extra });
 
   for (const row of rows) {
+    if (seenRowNos.has(row.rowNo)) { err(row.rowNo, "duplicate_row_number", `行号 ${row.rowNo} 重复，请重新生成预览`); continue; }
+    seenRowNos.add(row.rowNo);
     const employeeNo = row.employeeNo.replace(/\s+/g, "");
     const key = accountMatchKey(employeeNo);
     const name = row.name.trim();
@@ -317,6 +320,12 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
   const hash = stableHash(
     JSON.stringify({
       mode,
+      rows,
+      state: {
+        seats: [...snapshot.seats].sort((a, b) => a.id.localeCompare(b.id)),
+        employees: [...snapshot.employees].sort((a, b) => a.id.localeCompare(b.id)),
+        departmentNames: [...snapshot.departmentNames].sort(),
+      },
       officeId: snapshot.officeId,
       changes: changes.map((c) => [c.rowNo, c.employeeKey, c.employee, c.fields, c.seat, c.seatId, c.from?.seatId ?? null, c.displaced?.employeeId ?? null]),
       unassigns: unassigns.map((u) => [u.seatId, u.employeeId, u.reason]).sort(),

@@ -1,0 +1,16 @@
+import { gateApi } from "@/lib/auth/guards";
+import { ApiError, apiError, parseBody } from "@/lib/api";
+import { answerAssistant, chatInputSchema } from "@/lib/assistant/chat";
+export const maxDuration = 300;
+export async function POST(req: Request) {
+  try {
+    // 演示访客不能用助手（也没有模型 key）；其余人按工具各自的办公室权限再查
+    const gate = await gateApi({ guest: "deny" });
+    if (!gate.ok) return gate.response;
+    const input = await parseBody(req, chatInputSchema);
+    return Response.json(await answerAssistant(gate.actor, input, req.signal));
+  } catch (e) {
+    if (e instanceof ApiError) return apiError(e);
+    return apiError(new ApiError(502, "ai_failed", { message: e instanceof Error ? e.message : "助手暂时无法响应" }));
+  }
+}

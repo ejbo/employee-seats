@@ -10,7 +10,7 @@ import { withBasePath } from "@/lib/base-path";
 import type { OfficeCapabilities } from "@/lib/permissions";
 import type { FloorPageData } from "@/lib/floors/scene";
 import { seatState } from "@/lib/map/types";
-import { useFloorUrlState, type FloorView } from "@/hooks/use-floor-url-state";
+import { useFloorUrlState } from "@/hooks/use-floor-url-state";
 import { useDragSession } from "@/hooks/use-drag-session";
 import { useViewStore } from "@/stores/view-store";
 import { useEditorUiStore } from "@/stores/editor-ui-store";
@@ -43,7 +43,7 @@ type PendingConfirm =
 
 export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
   const floorId = initial.scene.floor.id;
-  const { view, mode, seat: seatParam, update } = useFloorUrlState();
+  const { view, mode, style, seat: seatParam, update } = useFloorUrlState();
   const { data, mutate } = useSWR<FloorPagePayload>(`/api/floors/${floorId}`, fetcher, {
     fallbackData: initial,
     revalidateOnFocus: true,
@@ -73,7 +73,8 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
       if (intent === "library") ui.setLibraryOpen(true);
       if (intent === "seat-array") ui.setSeatArrayOpen(true);
       if (intent === "room") ui.setPendingTool("room" satisfies Tool);
-      if (!editMode) update({ mode: "edit", view: "2d", seat: null });
+      // 2D / 3D 都能编辑：保持当前视图
+      if (!editMode) update({ mode: "edit", seat: null });
     },
     [editMode, update],
   );
@@ -87,16 +88,6 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
     ui.setPendingTool(null);
   }, []);
 
-  const onViewChange = useCallback(
-    (v: FloorView) => {
-      // 编辑只在 2D：编辑时切 3D = 回到查看并显示 3D
-      if (editMode && v === "3d") {
-        leaveEditor();
-        update({ view: "3d", mode: "view" });
-      } else update({ view: v });
-    },
-    [editMode, leaveEditor, update],
-  );
   /** 「移动/交换到…」：等待点击目标座位 */
   const [moveFromRaw, setMoveFrom] = useState<string | null>(null);
   // 只在分配模式下生效（切换模式时由 onModeChange 清掉）
@@ -283,27 +274,29 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
         floorName={scene.floor.name}
         view={view}
         mode={mode}
+        style={style}
         caps={viewer}
         libraryOpen={libraryOpen}
-        onViewChange={onViewChange}
+        onViewChange={(v) => update({ view: v })}
+        onStyleChange={(s) => update({ style: s })}
         onModeChange={(m) => {
           setMoveFrom(null);
           if (editMode && m !== "edit") leaveEditor();
-          update({ mode: m, ...(m === "edit" ? { view: "2d" as const } : {}) });
+          update({ mode: m });
         }}
         onImportRoster={() => setRosterOpen(true)}
         onImportFloorplan={() => startEditing("floorplan")}
         onToggleLibrary={() => useEditorUiStore.getState().toggleLibrary()}
-        exportMenu={<ExportMenu scene={scene} officeName={office.name} svgRef={svgRef} view={editMode ? "2d" : view} onSwitchTo2D={() => update({ view: "2d" })} />}
+        exportMenu={<ExportMenu scene={scene} officeName={office.name} svgRef={svgRef} view={view} onSwitchTo2D={() => update({ view: "2d" })} />}
       />
       <StatsStrip scene={scene} />
       <div className="relative min-h-0 flex-1">
         {editMode ? (
-          <FloorEditor payload={payload} svgRef={svgRef} onSaved={(p) => void mutate(p, { revalidate: false })} />
+          <FloorEditor view={view} style={style} payload={payload} svgRef={svgRef} onSaved={(p) => void mutate(p, { revalidate: false })} />
         ) : view === "3d" ? (
-          <FloorMap3D scene={scene} onSeatClick={onSeatClick} />
+          <FloorMap3D scene={scene} style={style} onSeatClick={onSeatClick} />
         ) : (
-          <FloorMap2D scene={scene} assignMode={assignMode} svgRef={svgRef} onSeatClick={onSeatClick} onBackgroundClick={onBackgroundClick} />
+          <FloorMap2D scene={scene} style={style} assignMode={assignMode} svgRef={svgRef} onSeatClick={onSeatClick} onBackgroundClick={onBackgroundClick} />
         )}
 
         {emptyCard}

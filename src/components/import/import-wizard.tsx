@@ -52,12 +52,15 @@ const IGNORE = "__ignore";
 
 export function ImportWizard({
   defaultOfficeId,
+  defaultFloorId,
   trigger,
   onDone,
   open: openProp,
   onOpenChange,
 }: {
   defaultOfficeId?: string;
+  /** 从楼层页打开：表里「楼层」留空的行按这一层匹配座位编号 */
+  defaultFloorId?: string;
   /** 自定义触发按钮；受控打开（open/onOpenChange）且不传 trigger 时不渲染触发器 */
   trigger?: React.ReactNode;
   onDone?: () => void;
@@ -117,6 +120,7 @@ export function ImportWizard({
       const fd = new FormData();
       fd.append("officeId", effectiveOfficeId);
       fd.append("mode", mode);
+      if (defaultFloorId && effectiveOfficeId === defaultOfficeId) fd.append("floorId", defaultFloorId);
       if (source === "file" && file) fd.append("file", file);
       else fd.append("text", text);
       fd.append("headerRow", (opts.headerRow ?? headerRow) ? "1" : "0");

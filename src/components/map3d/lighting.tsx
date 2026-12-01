@@ -11,7 +11,7 @@ import type { Palette3D } from "@/lib/map3d/palette";
 
 const M = 0.01;
 
-export function Lighting({ p, floorW, floorH, bakeKey, quality = "normal" }: { p: Palette3D; floorW: number; floorH: number; bakeKey: string; quality?: "normal" | "high" }) {
+export function Lighting({ p, floorW, floorH, bakeKey, quality = "normal", editing = false }: { p: Palette3D; floorW: number; floorH: number; bakeKey: string; quality?: "normal" | "high"; editing?: boolean }) {
   const W = floorW * M;
   const H = floorH * M;
   const half = Math.max(W, H) * 0.75;
@@ -38,7 +38,7 @@ export function Lighting({ p, floorW, floorH, bakeKey, quality = "normal" }: { p
         <Lightformer intensity={p.isDark ? 0.3 : 0.6} rotation-y={Math.PI / 2} position={[-8, 2, 0]} scale={[8, 3, 1]} color={p.isDark ? "#6b7a99" : "#e8edf5"} />
         <Lightformer intensity={p.isDark ? 0.25 : 0.5} rotation-y={-Math.PI / 2} position={[8, 2, 0]} scale={[8, 3, 1]} color={p.isDark ? "#8a7a6b" : "#f5efe6"} />
       </Environment>
-      <ContactShadows key={bakeKey} position={[W / 2, 0.002, H / 2]} scale={[W + 2, H + 2]} blur={2.2} opacity={p.isDark ? 0.5 : 0.32} far={2.5} resolution={1024} frames={1} color={p.isDark ? "#000000" : "#2a2a35"} />
+      {!editing && <ContactShadows key={bakeKey} position={[W / 2, 0.002, H / 2]} scale={[W + 2, H + 2]} blur={2.2} opacity={p.isDark ? 0.5 : 0.32} far={2.5} resolution={1024} frames={1} color={p.isDark ? "#000000" : "#2a2a35"} />}
       {quality === "high" && <SoftShadows size={10} samples={12} focus={0.6} />}
     </>
   );

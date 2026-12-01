@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Box, ChevronDown, ChevronRight, Download, Eye, FileSpreadsheet, Grid2x2, Layers, Pencil, Sofa, Upload, UserRoundCheck, Wand2 } from "lucide-react";
+import { Box, ChevronDown, ChevronRight, Download, Eye, FileImage, FileSpreadsheet, Grid2x2, Layers, Map as MapIcon, Pencil, Sofa, Sparkles, Upload, UserRoundCheck, Wand2 } from "lucide-react";
 import type { OfficeCapabilities } from "@/lib/permissions";
 import type { FloorMode, FloorView } from "@/hooks/use-floor-url-state";
 import { withBasePath } from "@/lib/base-path";
 import { cn } from "@/lib/cn";
+import { RENDER_STYLES, type RenderStyle } from "@/lib/map/render-style";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 /**
- * 楼层顶栏：左 = 位置（办公室 › 楼层）+ 模式（查看 / 分配 / 编辑）；右 = 2D/3D、物件库（编辑时）、导入、导出。
+ * 楼层顶栏：左 = 位置（办公室 › 楼层）+ 模式（查看 / 分配 / 编辑）；右 = 显示风格、2D/3D、物件库（编辑时）、导入、导出。
  * 每个入口都带 data-tour，供引导浮层定位。
  */
 export function FloorHeader({
@@ -22,10 +23,12 @@ export function FloorHeader({
   floorName,
   view,
   mode,
+  style,
   caps,
   libraryOpen,
   onViewChange,
   onModeChange,
+  onStyleChange,
   onImportRoster,
   onImportFloorplan,
   onToggleLibrary,
@@ -37,10 +40,12 @@ export function FloorHeader({
   floorName: string;
   view: FloorView;
   mode: FloorMode;
+  style: RenderStyle;
   caps: OfficeCapabilities;
   libraryOpen: boolean;
   onViewChange: (v: FloorView) => void;
   onModeChange: (m: FloorMode) => void;
+  onStyleChange: (s: RenderStyle) => void;
   onImportRoster: () => void;
   onImportFloorplan: () => void;
   onToggleLibrary: () => void;
@@ -60,7 +65,15 @@ export function FloorHeader({
           {office.name}
         </Link>
         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-subtle" />
-        <Select value={floorId} onValueChange={(id) => router.push(`/offices/${office.id}/floors/${id}${view === "3d" ? "?view=3d" : ""}`)}>
+        <Select
+          value={floorId}
+          onValueChange={(id) => {
+            const qs = new URLSearchParams();
+            if (view === "3d") qs.set("view", "3d");
+            if (style !== "standard") qs.set("style", style);
+            router.push(`/offices/${office.id}/floors/${id}${qs.size ? `?${qs}` : ""}`);
+          }}
+        >
           <SelectTrigger className="h-8 w-auto min-w-24 gap-1 border-transparent bg-transparent px-2 font-semibold shadow-none hover:bg-muted" data-tour="floor-switch">
             <Layers className="h-3.5 w-3.5 text-subtle" />
             <SelectValue placeholder={floorName} />
@@ -82,12 +95,20 @@ export function FloorHeader({
       <div className="flex-1" />
 
       <Segmented
-        value={editing ? "2d" : view}
-        // 编辑只在 2D 进行：编辑时点 3D = 回到查看并切到 3D（由 onViewChange 一并处理）
+        value={style}
+        onChange={onStyleChange}
+        options={RENDER_STYLES.map((s) => ({ key: s.key, label: s.label, title: s.hint, icon: STYLE_ICONS[s.key] }))}
+        compact
+        tour="render-style"
+        ariaLabel="显示风格"
+      />
+      <Segmented
+        // 编辑模式也能切 2D / 3D：两边共用同一份布局、自动保存与撤销记录
+        value={view}
         onChange={onViewChange}
         options={[
           { key: "2d", label: "2D", icon: Grid2x2 },
-          { key: "3d", label: "3D", icon: Box, title: editing ? "退出编辑并查看 3D" : undefined },
+          { key: "3d", label: "3D", icon: Box },
         ]}
         tour="view-toggle"
         ariaLabel="视图"
@@ -133,11 +154,14 @@ export function FloorHeader({
   );
 }
 
+const STYLE_ICONS: Record<RenderStyle, typeof Eye> = { standard: MapIcon, drawing: FileImage, render: Sparkles };
+
 function Segmented<T extends string>({
   value,
   onChange,
   options,
   size = "md",
+  compact = false,
   tour,
   ariaLabel,
 }: {
@@ -145,6 +169,8 @@ function Segmented<T extends string>({
   onChange: (v: T) => void;
   options: { key: T; label: string; icon?: typeof Eye; title?: string }[];
   size?: "md" | "lg";
+  /** 窄屏只显示图标（文字留给读屏器和宽屏） */
+  compact?: boolean;
   tour?: string;
   ariaLabel?: string;
 }) {
@@ -166,7 +192,7 @@ function Segmented<T extends string>({
           )}
         >
           {Icon && <Icon className={size === "lg" ? "h-4 w-4" : "h-3.5 w-3.5"} />}
-          {label}
+          {compact && Icon ? <span className="sr-only xl:not-sr-only">{label}</span> : label}
         </button>
       ))}
     </div>

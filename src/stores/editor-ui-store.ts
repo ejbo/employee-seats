@@ -7,6 +7,9 @@ import type { Tool } from "./editor-store";
  */
 interface EditorUiState {
   floorplanWizardOpen: boolean;
+  importFile: File | null;
+  importHints: string;
+  startImport: (file: File, hints?: string) => void;
   setFloorplanWizardOpen: (open: boolean) => void;
   libraryOpen: boolean;
   setLibraryOpen: (open: boolean) => void;
@@ -20,7 +23,11 @@ interface EditorUiState {
 
 export const useEditorUiStore = create<EditorUiState>((set) => ({
   floorplanWizardOpen: false,
-  setFloorplanWizardOpen: (open) => set({ floorplanWizardOpen: open }),
+  /** 助手带进来的户型图 / 导入包：打开向导时直接载入 */
+  importFile: null,
+  importHints: "",
+  startImport: (file, hints) => set({ importFile: file, importHints: hints?.slice(0, 500) ?? "", floorplanWizardOpen: true }),
+  setFloorplanWizardOpen: (open) => set({ floorplanWizardOpen: open, ...(!open ? { importFile: null, importHints: "" } : {}) }),
   libraryOpen: false,
   setLibraryOpen: (open) => set({ libraryOpen: open }),
   toggleLibrary: () => set((s) => ({ libraryOpen: !s.libraryOpen })),

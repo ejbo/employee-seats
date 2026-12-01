@@ -11,7 +11,6 @@ import { fetcher } from "@/lib/api-client";
 import type { ObjectTypeSummary, SeatStyle } from "@/lib/map/types";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { CATALOG, CATEGORY_LABELS, SEAT_PRESETS, specFor, type ObjectCategory, type ObjectDef } from "@/lib/map/catalog";
-import { glbFor } from "@/lib/map/glb-props";
 import { workstationSpec } from "@/lib/map/object-specs";
 import { useAiStatus } from "@/hooks/use-ai-status";
 import { Input } from "@/components/ui/input";
@@ -26,7 +25,7 @@ import { cn } from "@/lib/cn";
 export type Placement = LibraryPayload;
 type CustomRow = ObjectTypeSummary & { key: string; canEdit?: boolean };
 
-const CATS: (ObjectCategory | "seat" | "custom")[] = ["seat", "custom", "desk", "seating", "table", "storage", "office", "kitchen", "decor", "partition"];
+const CATS: (ObjectCategory | "seat" | "custom")[] = ["seat", "custom", "desk", "seating", "table", "storage", "office", "kitchen", "decor", "partition", "building"];
 const CAT_LABELS: Record<ObjectCategory | "seat" | "custom", string> = { seat: "工位", custom: "自定义", ...CATEGORY_LABELS };
 
 // 缩略图来源按 key 缓存，保证引用稳定
@@ -35,8 +34,7 @@ function catalogSource(def: ObjectDef): ThumbSource {
   const k = `cat:${def.key}`;
   let s = sourceCache.get(k);
   if (!s) {
-    const glb = glbFor(def.key);
-    s = glb ? { kind: "glb", url: glb, fallback: specFor(def) } : { kind: "spec", spec: specFor(def) };
+    s = { kind: "spec", spec: specFor(def) };
     sourceCache.set(k, s);
   }
   return s;

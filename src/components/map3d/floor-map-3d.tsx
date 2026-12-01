@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import type { FloorScene } from "@/lib/map/types";
+import type { RenderStyle } from "@/lib/map/render-style";
 
 const Scene3D = dynamic(() => import("./scene").then((m) => m.Scene3D), {
   ssr: false,
@@ -14,6 +15,6 @@ const Scene3D = dynamic(() => import("./scene").then((m) => m.Scene3D), {
   ),
 });
 
-export function FloorMap3D({ scene, onSeatClick }: { scene: FloorScene; onSeatClick?: (seatId: string) => void }) {
-  return <Scene3D scene={scene} onSeatClick={onSeatClick} />;
+export function FloorMap3D({ scene, style = "standard", onSeatClick }: { scene: FloorScene; style?: RenderStyle; onSeatClick?: (seatId: string) => void }) {
+  return <Scene3D scene={scene} renderStyle={style} onSeatClick={onSeatClick} />;
 }

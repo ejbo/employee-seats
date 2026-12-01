@@ -113,5 +113,5 @@ export function useAutosave({ floorId, enabled, onSaved }: { floorId: string; en
     if (ok) toast.success("已覆盖为本地版本");
   }, [floorId, save]);
 
-  return { saveNow: () => void save(), conflict, reload, force };
+  return { saveNow: () => save(), conflict, reload, force };
 }

@@ -23,9 +23,13 @@
 - 座位编号在楼层内唯一（`@@unique([floorId, code])`）；一人一座（`Seat.employeeId @unique`）；移动 = 事务内先释放再分配。
 - 地图坐标：整数厘米，y 向下，矩形绕中心旋转；`Seat`/`Zone` 落表，房间 / 墙 / 门 / 文字 / 物件在 `Floor.decor` JSON（`schemaVersion: 2`，`src/lib/map/schema.ts` 校验；读到 v1 由 `migrate.ts` 迁移，绝不能让旧楼层变空）。
 - 房间 `RoomEl` 是直角多边形（顺时针、每边水平或垂直，`rectilinear.ts`）；墙不存储而是派生（`walls.ts::deriveWalls`，相邻房间共享边只画一次，门减去开口）；门 `DoorEl` 锚定在房间边 / 墙段上（`doors.ts::resolveDoor`），删除宿主时 store 级联删门；房间之间内部不能相交、共享边可以（`rooms.ts::overlappingRooms`）。
-- 物件 `FurnitureEl.typeKey` 取自 `catalog.ts`（`custom` + `typeId` 指向 `ObjectType` 表，保存时校验存在且启用）；3D 规格是 `object-spec.ts` 的 DSL（cm、y 向上、原点脚印中心地面），内置规格在 `object-specs.ts`，渲染器 `map3d/procedural-object.tsx`（整层按 4 种单位几何体实例化）；glTF 道具映射 `glb-props.ts`，只用 meshopt（Draco 解码器会拉 CDN）。
+- 物件 `FurnitureEl.typeKey` 取自 `catalog.ts`（`custom` + `typeId` 指向 `ObjectType` 表，保存时校验存在且启用）；3D 规格是 `object-spec.ts` 的 DSL（cm、y 向上、原点脚印中心地面、正面朝 +z，`rot` 存弧度），内置规格在 `object-specs.ts`（没有外部模型文件），家具 `map3d/furniture.tsx` / 工位 `workstations.tsx` 都走 `procedural-object.tsx` 的实例化批次；物件库缩略图 `object-thumbnail.tsx`、2D「渲染」风格 `render-glyphs.tsx` 用同一份规格。L 形桌轮廓 `lDeskOutline`（`L_SEAT` / `L_PROP`）与工位摆法 `seatLayout`（椅子 / 显示器 / 名牌 / 命中盒）2D、3D 共用，椅子规格正面朝 +z、摆到工位时转 180°。物件编辑器是 `components/objects/object-studio.tsx`；删除 `DELETE /api/objects/[id]`（创建者或管理员；楼层上有实例 → 409 `object_in_use`，`?force=1` 只有管理员可用）。
+- 显示风格 `?style=standard|drawing|render`（`lib/map/render-style.ts`，2D / 3D / 编辑器共用，顶栏切换）：图纸 = 原图纸去色 + 色阶（SVG 滤镜 `dw-clean` / 3D `drawing-underlay`）+ 白模 `clayPalette`；渲染 = `map2d/style-defs.tsx` 的矢量材质 pattern（`--rd-*` 变量）+ 规格俯视投影。楼梯 / 电梯是「构件」`lib/map/fixtures.ts`（stairs 房间、轿厢尺寸的 elevator 房间、物件 `elevator` / `stairs-*`），2D `fixtures-2d.tsx`、3D `fixtures-3d.tsx` 共用同一份规划。3D 入场动画 `grow-in.tsx`：里面的 drei `<Instances>` 用 `useInstanceFrames()` 取 frames / key（长高期间每帧更新，静止后两帧），否则父级缩放会被烤进实例。
+- 3D：`map3d/scene.tsx`（正交相机 `camera-rig.tsx`：左键平移、右键旋转、Q/E、0 复位；墙矮 / 全高 / 隐藏）；编辑模式 2D / 3D 都能编辑（`editor/editor-3d.tsx` 与 2D 画布共用 editor store、自动保存与撤销），进入编辑保持当前视图。房间名 2D / 3D 都按 `room-labels.ts` 摆放（避开物件 / 工位 / 区域 / 门扇）。
 - 编辑器几何操作统一走 `transform.ts`（门的平移 = 沿宿主边滑动 offset）；吸附 `snap.ts`（拖动前收集候选，⌥ 关、⇧ 锁轴）；批量 `batch.ts` / `renumber.ts` / `room-fill.ts`；跨楼层剪贴板 `stores/clipboard-store.ts`。
 - LLM：`src/lib/llm`（env 决定 provider：Anthropic / 任意 OpenAI 兼容端点；出口按标准 `HTTPS_PROXY` / `NO_PROXY` 逐主机决定，`src/lib/net/proxy.ts`；回复一律 `extractJsonObject`，不用 response_format）；户型图 / 物件识别在 `src/lib/ai`，路由 `api/ai/**`，未配置返回 503 `ai_not_configured`，模型侧失败 502 `ai_failed` 带 message。
+- 户型图快速导入：一个向导 `editor/floorplan-import/floorplan-wizard.tsx`（入口：顶栏「导入 → 导入户型图」、编辑器楼层面板、空状态；助手发来的图纸经 `editor-ui-store.startImport` 打开同一个向导）。步骤：上传（图片或 `office-floorplan` v1 导入包，`ai/floorplan-package.ts`）→ 房间 → 工位（`workstation-review.tsx`，`ai/workstations.ts` 展开 / 合并分块结果）→ 比例与生成（`scaleHintMeters`：无单位数字不当比例）→ 员工落座（`ImportWizard defaultFloorId`，`imports/parse` 给「楼层」空的行补当前楼层）。生成 = 一次 `useEditorStore.setState`（一步撤销）+ 立即保存。
+- AI 助手与 MCP（`src/lib/assistant/`）：`service.ts` 是唯一一套工具（`toolSchemas` / `runAssistantTool` / `executeProposal`），助手（`api/assistant/*`，`chat.ts` 让模型每轮选一个工具，模型不能执行）与 MCP（`api/mcp`，`mcp.ts`，官方 SDK 无状态 JSON 传输）共用。写操作只出预览：`token.ts` 用 `AUTH_SECRET` 签名、绑定用户 + 参数 + 数据哈希、15 分钟；执行时 `requireOffice` 在事务内重查账号与授权、重算快照（变了 409 `preview_stale`）、可串行化事务、审计（`actorLabel`）+ 以 nonce 为 id 的回执防重放。助手路由 `gateApi({ guest: "deny" })`；MCP 未设 `MCP_CREDENTIALS` 时 404、访客账号 403；顶栏「AI 助手」只在配置了模型且非访客时渲染（app 布局里算 `assistant`）。
 - 编辑器：`src/stores/editor-store.ts`（zustand + zundo，拖拽用瞬时 overrides，松手一次性 `patchMany` → 一步撤销）；保存走 `PUT /api/floors/[id]/layout { baseVersion, ops }`，`Floor.version` 乐观锁，409 `version_conflict` → 重新加载 / 强制覆盖。
 - 分配模式的拖拽是自写的（`src/stores/drag-store.ts` + `use-drag-session.ts`），不是 dnd-kit：SVG 元素上 `data-seat-id`，`elementFromPoint` 找目标。
 - 导入：`src/lib/import/{parse,diff,apply}.ts`，预览返回 `rows + diff.hash`，应用时事务内重算，hash 不等 → 409 `preview_stale`；错误整体阻断，警告放行。
@@ -35,6 +39,7 @@
 
 ## 测试与验证
 
-- vitest：`tests/`（导入解析 / 差异、工号键、权限、演示模式门禁 / 限速、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、物件规格）。
+- vitest：`tests/`（导入解析 / 差异、工号键、权限、演示模式门禁 / 限速、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、工位识别 / 分块合并、物件规格、楼梯电梯构件、3D 建造、助手预览 / 执行 / 权限、MCP 传输（真实 SDK））。
+- 本地验证 MCP：`.env.local` 设一条测试 `MCP_CREDENTIALS`，用 SDK 的 `Client` + `StreamableHTTPClientTransport` 连 `/api/mcp`（initialize → `tools/list` → `list_offices`）。
 - 浏览器验证用 Claude in Chrome：**WebGL（3D 视图）在后台标签页不会绘制，截图会超时 —— 不是代码问题**；验证 3D 需要标签页在前台。后台标签页久了会被 Chrome 节流（rAF/RO 不触发、定时器一分钟一次），出现「页面无响应」先开新标签页再判断。
 - 内置 React Compiler lint 规则：effect 里不要同步 setState（用派生值或 `useSyncExternalStore`），渲染期间不要读 `ref.current`。

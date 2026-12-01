@@ -11,7 +11,7 @@ export type LLMProviderId = "anthropic" | "openai-compatible";
 export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5";
 export const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 export const OPENAI_BASE_URL = "https://api.openai.com/v1";
-export const DEFAULT_OPENAI_MODEL = "gpt-4.1";
+export const DEFAULT_OPENAI_MODEL = "gpt-5.6-sol";
 
 export interface LLMConfig {
   provider: LLMProviderId;

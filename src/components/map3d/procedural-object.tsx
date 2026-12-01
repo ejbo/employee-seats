@@ -12,6 +12,7 @@ import { Instance, Instances } from "@react-three/drei";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { ObjectSpec, Part, PartShape } from "@/lib/map/object-spec";
 import type { Palette3D } from "@/lib/map3d/palette";
+import { useInstanceFrames } from "./grow-in";
 
 const M = 0.01;
 
@@ -33,9 +34,20 @@ export function mixColor(a: string, b: string, t: number): string {
   return `#${_c1.lerp(_c2, t).getHexString()}`;
 }
 
+const _gray = new THREE.Color();
+/** 白模：任意颜色按亮度压成浅灰，再往桌面白靠 */
+function clayOf(color: string, p: Palette3D): string {
+  _gray.set(color);
+  const l = 0.299 * _gray.r + 0.587 * _gray.g + 0.114 * _gray.b;
+  _gray.setRGB(l, l, l);
+  return mixColor(`#${_gray.getHexString()}`, p.desk, 0.7);
+}
+
 export function resolveColor(color: string, p: Palette3D, ctx: ColorCtx = {}): string {
+  // 白模：不用部门色 / 自定义色；悬停高亮仍然保留一点
+  if (p.clay) ctx = { ...ctx, accent: null, deskOverride: ctx.deskOverride ? mixColor(p.desk, p.info, 0.35) : null };
   let out: string;
-  if (!color.startsWith("$")) out = color;
+  if (!color.startsWith("$")) out = p.clay ? clayOf(color, p) : color;
   else {
     switch (color) {
       case "$desk":
@@ -151,10 +163,11 @@ export interface InstanceItem {
 const SHAPES: PartShape[] = ["box", "rbox", "cylinder", "sphere"];
 
 function ShapeBatch({ shape, entries, p, transparent }: { shape: PartShape; entries: InstanceItem[]; p: Palette3D; transparent: boolean }) {
+  const { frames, phase } = useInstanceFrames();
   const count = entries.reduce((n, it) => n + it.spec.parts.filter((pt) => pt.shape === shape).length, 0);
   if (count === 0) return null;
   return (
-    <Instances limit={Math.max(count, 1)} castShadow={!transparent} receiveShadow frustumCulled={false}>
+    <Instances key={`${count}:${phase}`} limit={Math.max(count, 1)} frames={frames} castShadow={!transparent} receiveShadow frustumCulled={false}>
       <primitive object={UNIT[shape]} attach="geometry" />
       <meshStandardMaterial color="#ffffff" roughness={0.7} transparent={transparent} opacity={transparent ? 0.4 : 1} depthWrite={!transparent} />
       {entries.map((it) => (

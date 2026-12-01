@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { ApiError } from "@/lib/api";
@@ -34,13 +35,23 @@ function demoLimit(limit: number): ApiError {
  * 管理员把它停用就等于关掉了免登录进入。
  */
 export async function ensureGuestUser(): Promise<string> {
-  const row = await prisma.user.upsert({
-    where: { provider_subject: { provider: GUEST_PROVIDER, subject: GUEST_SUBJECT } },
-    update: {},
-    create: { provider: GUEST_PROVIDER, subject: GUEST_SUBJECT, name: GUEST_NAME, role: "ADMIN" },
-    select: { id: true },
-  });
-  return row.id;
+  const where = { provider_subject: { provider: GUEST_PROVIDER, subject: GUEST_SUBJECT } };
+  try {
+    const row = await prisma.user.upsert({
+      where,
+      update: {},
+      create: { provider: GUEST_PROVIDER, subject: GUEST_SUBJECT, name: GUEST_NAME, role: "ADMIN" },
+      select: { id: true },
+    });
+    return row.id;
+  } catch (e) {
+    // 首次访问时两个并发请求同时建访客账号：输的那个直接读已建好的行
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const row = await prisma.user.findUnique({ where, select: { id: true } });
+      if (row) return row.id;
+    }
+    throw e;
+  }
 }
 
 // 限速器挂在 globalThis 上：每个路由的服务端包可能各有一份模块实例，限额必须是整个进程共用的。

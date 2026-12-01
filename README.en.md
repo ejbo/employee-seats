@@ -32,22 +32,33 @@ The user interface is in Chinese.
   thumbnails; drag them in or stamp them. "Custom object" builds new objects from geometric parts with a live
   3D preview; saved objects are available on every floor and stay editable.
 - **Seat assignment**: drag unseated employees onto seats; move, swap and release; leavers free their seat.
-- **3D view**: procedural workstations (chair colour by department, screens lit when occupied), floor
-  materials by room type, low-poly furniture models, instanced rendering for whole floors, keyboard camera.
+- **3D view and 3D editing**: procedural workstations (chair colour by department, screens lit when
+  occupied), parametric furniture, stairs and elevators, floor materials by room type, instanced rendering
+  for whole floors; low, full-height or hidden walls; pan, orbit, Q/E to turn. Edit mode works in 3D too —
+  drag out rooms and zones, place library items — sharing autosave and undo with the 2D editor.
+- **Display styles**: plain blueprint, 「图纸」 (the uploaded drawing underneath, with seats on top) and
+  「渲染」 (materials, top-down furniture, animated elevators), in 2D, 3D and the editor.
 - **Roster import**: Excel, CSV or pasted tables. Headers are recognised automatically and can be mapped by
   hand when they aren't. Preview every change (new, updated, seated, moved, released, left) before applying;
   rows with problems say how to fix them; merge or full replace.
 - **Floor-plan import**: trace rooms over an uploaded floor plan, calibrate the scale and get editable rooms,
-  walls and doors — or just use the image as a background. With AI configured, a vision model can make a
-  first pass for you to correct.
+  walls and doors — or just use the image as a background. With AI configured, a vision model reads rooms,
+  desk areas and every desk's code and facing (optionally in overlapping high-resolution tiles); after review
+  everything is generated in one step and a roster can seat people by seat code. The review can be saved as a
+  package and continued on another machine.
+- **AI assistant and MCP** (needs AI): the top-bar 「AI 助手」 answers questions about people and free seats,
+  changes employee details, moves a department or a list of people to another floor and exports seat tables.
+  Every change is shown as a preview first and only applied, with an audit trail, once confirmed. The same
+  tools are available to external agents over MCP (`/api/mcp`, bearer tokens). See
+  [office-import-and-assistant.md](docs/office-import-and-assistant.md) (Chinese).
 - **Photo to 3D object** (needs AI): turn a photo of a piece of furniture into a parametric 3D model, refine
   it with feedback, then adjust it part by part in the object builder.
 - **Demo offices and a short guide**: load four sample offices (7 floors, 100+ rooms, 300+ people) in one
   click; first-time users get a few pointers on the floor page, which they can replay from the user menu.
 - **Roles and audit**: super admin → admin → office manager → seat editor → employee; every change is
   logged.
-- **Works offline**: fonts and 3D models ship with the app and nothing is loaded from a CDN. Only the
-  optional AI features and the Jboo integration talk to external services.
+- **Works offline**: fonts ship with the app, 3D furniture is procedural and nothing is loaded from a CDN.
+  Only the optional AI features and the Jboo integration talk to external services.
 
 ## Quick start
 
@@ -115,9 +126,13 @@ to turn it on.
 
 | Provider | Example |
 |---|---|
-| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…` `LLM_MODEL=gpt-4.1` |
+| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…` (`LLM_MODEL` defaults to `gpt-5.6-sol`) |
 | Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
 | Any OpenAI-compatible server (vLLM, Ollama, LiteLLM, model gateways) | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<a vision model>` |
+
+**MCP (optional)**: set `MCP_CREDENTIALS` (SHA-256 hashes of bearer tokens mapped to existing user ids) to
+open `POST /api/mcp`; without it the endpoint is off. Clients that send a browser `Origin` also need
+`MCP_ALLOWED_ORIGINS`. Setup: [office-import-and-assistant.md](docs/office-import-and-assistant.md#mcp).
 
 ## Running inside Jboo
 
@@ -135,7 +150,8 @@ Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo
 
 `DEMO_MODE=true` turns an instance into a public demo with no sign-in: visitors land as a shared guest who can
 browse, assign seats, edit layouts, import rosters and create offices and custom objects, while account and
-permission management, AI and deleting the sample offices are refused on the server. Guest requests are
+permission management, AI (including the assistant and floor-plan recognition), MCP and deleting the sample
+offices are refused on the server. Guest requests are
 rate-limited per IP, uploads, imports and the number of things guests create are capped, and
 `pnpm demo:reset` (run it nightly) removes what guests created and restores the sample offices. The owner
 signs in with a local account at `/auth/login?owner`. `FRAME_ANCESTORS` lets other sites embed the app in an
@@ -154,7 +170,8 @@ seat code clears that seat. Exports use the same headers, so export → edit →
 ## Documentation
 
 - [Deployment guide](docs/deploy.md): reverse proxy, subpath, HTTPS, upgrades
-- [Architecture](docs/architecture.md): data model, map conventions, editor, 3D and AI design
+- [Architecture](docs/architecture.md): data model, map conventions, editor, 3D, AI, assistant and MCP design
+- [Floor-plan quick import, AI assistant and MCP](docs/office-import-and-assistant.md) (Chinese)
 - [Jboo integration](docs/jboo.md) (Chinese)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
@@ -165,5 +182,5 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · Prisma 7 + PostgreSQL
 
 ## License
 
-[MIT](LICENSE). Third-party components and assets (Kenney furniture models under CC0, the Geist font under
-OFL, three.js under MIT and others) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Third-party components and assets (the Geist font under OFL, three.js and the MCP
+TypeScript SDK under MIT, and others) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

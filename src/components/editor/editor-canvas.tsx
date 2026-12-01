@@ -22,7 +22,14 @@ import { useViewport } from "@/hooks/use-viewport";
 import { redo, undo, useEditorStore, type Tool } from "@/stores/editor-store";
 import { Button } from "@/components/ui/button";
 import { BlueprintDefs, DoorGlyph, LabelText, ObjectGlyph, SeatGlyph, ZoneShape, type Lod } from "@/components/map2d/glyphs";
-import { BlueprintPaper, RoomFloors, RoomLabels, WallsAndDoors } from "@/components/map2d/blueprint-layers";
+import { BlueprintPaper, RoomFloors, RoomLabels, styleVars, WallsAndDoors } from "@/components/map2d/blueprint-layers";
+import { StyleDefs } from "@/components/map2d/style-defs";
+import { RoomFixtures } from "@/components/map2d/fixtures-2d";
+import { DrawingControls } from "@/components/map2d/drawing-controls";
+import { collectFixtures } from "@/lib/map/fixtures";
+import type { RenderStyle } from "@/lib/map/render-style";
+import { useRenderPrefs } from "@/stores/render-prefs-store";
+import { useTheme } from "@/components/theme/theme-provider";
 import { Rulers, RULER_SIZE } from "./rulers";
 import { DimensionOverlay } from "./dimension-overlay";
 import { SnapGuides } from "./guides";
@@ -57,7 +64,7 @@ interface Overlay {
 const EMPTY_OVERLAY: Overlay = { overrides: {}, marquee: null, draw: null, cursor: null, door: null, guides: [] };
 /** 工具栏在左、属性面板在右：适应窗口时避开它们 */
 const EDITOR_INSET = { left: 64, right: 340, top: 40 + RULER_SIZE, bottom: 0 };
-const TOOL_KEYS: Record<string, Tool> = { v: "select", s: "seat", r: "room", a: "room-add", z: "zone", w: "wall", d: "door", t: "label", b: "image" };
+const TOOL_KEYS: Record<string, Tool> = { v: "select", h: "pan", s: "seat", r: "room", a: "room-add", z: "zone", w: "wall", d: "door", t: "label", b: "image" };
 const MIN_ROOM = 100;
 
 function normRect(a: Pt, b: Pt): Bounds {
@@ -104,9 +111,14 @@ export interface EditorCanvasProps {
   /** 填充工位对话框的半透明预览 */
   previewSeats?: SeatEl[] | null;
   svgRef?: React.RefObject<SVGSVGElement | null>;
+  /** 显示风格（与查看模式一致；编辑时墙 / 房间始终画出来） */
+  renderStyle?: RenderStyle;
 }
 
-export function EditorCanvas({ employees, departments, furnitureType, furnitureTypeId = null, seatStyle, showGrid, onToggleGrid, onToggleLibrary, onToggleHelp, onSaveNow, onRenumber, onFillRoom, previewSeats, svgRef }: EditorCanvasProps) {
+export function EditorCanvas({ employees, departments, furnitureType, furnitureTypeId = null, seatStyle, showGrid, onToggleGrid, onToggleLibrary, onToggleHelp, onSaveNow, onRenumber, onFillRoom, previewSeats, svgRef, renderStyle = "standard" }: EditorCanvasProps) {
+  const { theme } = useTheme();
+  const drawingOpacity = useRenderPrefs((s) => s.drawingOpacity);
+  const enhance = useRenderPrefs((s) => s.enhance);
   const vp = useViewport();
   const { transform, containerRef, fitToBounds, zoomBy, beginPan, screenToWorld, size } = vp;
   const elements = useEditorStore((s) => s.elements);
@@ -122,6 +134,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   const [wallDraft, setWallDraft] = useState<[number, number][]>([]);
   const gestureRef = useRef<Gesture | null>(null);
   const spaceRef = useRef(false);
+  const [panning, setPanning] = useState(false);
   const fittedRef = useRef(false);
   const floorId = useEditorStore((s) => s.floorId);
 
@@ -149,6 +162,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   const displayEl = useCallback((id: string): MapElement | undefined => displayElements[id], [displayElements]);
   const displayList = useMemo(() => Object.values(displayElements), [displayElements]);
   const derived = useMemo(() => deriveWalls(displayList), [displayList]);
+  const fixtures = useMemo(() => collectFixtures(displayList), [displayList]);
+  const fixtureIds = useMemo(() => new Set(fixtures.filter((f) => f.source === "room").map((f) => f.id)), [fixtures]);
   const doorGeoms = useMemo(() => new Map(derived.doors.map((g) => [g.id, g] as const)), [derived.doors]);
   const ctx = useMemo<TransformCtx>(() => ({ byId: displayEl, doorGeoms }), [displayEl, doorGeoms]);
   const edges = useMemo(() => (tool === "door" ? hostEdges(Object.values(elements)) : []), [elements, tool]);
@@ -317,9 +332,10 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       const world = screenToWorld(e.clientX, e.clientY);
       const container = e.currentTarget as HTMLElement;
 
-      if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
+      if (e.button === 1 || (e.button === 0 && (spaceRef.current || tool === "pan"))) {
         container.setPointerCapture(e.pointerId);
         gestureRef.current = { type: "pan", pan: beginPan(e.clientX, e.clientY) };
+        setPanning(true);
         return;
       }
       if (e.button !== 0) return;
@@ -567,6 +583,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       switch (g.type) {
         case "pan":
           g.pan.end();
+          setPanning(false);
           return;
         case "marquee": {
           const rect = normRect(g.start, world);
@@ -858,7 +875,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   const single = selection.length === 1 ? displayEl(selection[0]) : undefined;
   const singleRect = single ? rectOf(single) : null;
   const singlePoints = single ? pointsOf(single) : null;
-  const cursorClass = tool === "select" ? "cursor-default" : tool === "image" ? "cursor-default" : "cursor-crosshair";
+  // 元素自带 cursor-move，平移时要盖过子元素
+  const cursorClass = panning ? "cursor-grabbing [&_*]:cursor-grabbing!" : tool === "pan" ? "cursor-grab [&_*]:cursor-grab!" : tool === "select" || tool === "image" ? "cursor-default" : "cursor-crosshair";
   const invalidRoomIds = useMemo(() => {
     const ids = new Set<string>();
     const overridden = Object.values(overlay.overrides).filter((e): e is RoomEl => e.kind === "room");
@@ -908,8 +926,9 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       <svg ref={svgRef} className="block h-full w-full" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <BlueprintDefs k={k} />
+          <StyleDefs style={renderStyle} isDark={theme === "dark"} />
         </defs>
-        <g data-map-root transform={`translate(${transform.x} ${transform.y}) scale(${k})`}>
+        <g data-map-root transform={`translate(${transform.x} ${transform.y}) scale(${k})`} style={styleVars(renderStyle)}>
           <BlueprintPaper
             width={meta.width}
             height={meta.height}
@@ -918,12 +937,17 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
             showGrid={showGrid}
             background={meta.backgroundKey && meta.background ? { key: meta.backgroundKey, ...meta.background } : null}
             idPrefix="editor"
+            style={renderStyle}
+            drawing={{ opacity: drawingOpacity, enhance }}
           />
 
           {/* 房间地面（最底层） */}
           <RoomFloors
             rooms={displayRooms}
             k={k}
+            style={renderStyle}
+            overDrawing={renderStyle === "drawing" && Boolean(meta.backgroundKey && meta.background)}
+            fixtureIds={fixtureIds}
             selectedIds={selected}
             invalidIds={invalidRoomIds}
             wrap={(room, node) => (
@@ -932,6 +956,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
               </g>
             )}
           />
+
+          <RoomFixtures fixtures={fixtures} style={renderStyle} k={k} />
 
           {zones.map((z) => {
             const el = (displayEl(z.id) as ZoneEl) ?? z;
@@ -946,6 +972,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
           <WallsAndDoors
             derived={derived}
             k={k}
+            style={renderStyle}
             selectedIds={selected}
             wrapDoor={(id, node) => (
               <g key={id} data-id={id} className="cursor-move">
@@ -972,7 +999,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
               case "furniture":
                 return (
                   <g key={id} data-id={id} className="cursor-move">
-                    <ObjectGlyph item={el} selected={sel} lod={lod} k={k} custom={el.typeId ? (objectTypes[el.typeId] ?? null) : null} />
+                    <ObjectGlyph item={el} selected={sel} lod={lod} k={k} style={renderStyle} custom={el.typeId ? (objectTypes[el.typeId] ?? null) : null} />
                   </g>
                 );
               case "label":
@@ -992,7 +1019,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
             const dept = emp?.departmentId ? (departments[emp.departmentId] ?? null) : null;
             return (
               <g key={s.id} data-id={s.id} className="cursor-move">
-                <SeatGlyph seat={el} employee={emp} department={dept} lod={lod} hovered={false} selected={selected.has(s.id)} dimmed={false} />
+                <SeatGlyph seat={el} employee={emp} department={dept} lod={lod} hovered={false} selected={selected.has(s.id)} dimmed={false} style={renderStyle} />
               </g>
             );
           })}
@@ -1003,7 +1030,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
             </g>
           ))}
 
-          <RoomLabels rooms={displayRooms} k={k} elements={displayList} doors={derived.doors} />
+          <RoomLabels rooms={displayRooms} k={k} elements={displayList} doors={derived.doors} style={renderStyle} />
 
           {/* 墙体草稿 */}
           {wallDraft.length > 0 && (
@@ -1174,6 +1201,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
         />
       )}
 
+      {renderStyle === "drawing" && <DrawingControls hasDrawing={Boolean(meta.backgroundKey && meta.background)} allowVectorToggle={false} className="top-14" />}
       <div data-ui className="absolute bottom-3 left-3 flex flex-col gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur">
         <Button variant="ghost" size="icon-sm" aria-label="放大" onClick={() => zoomBy(1.4)}>
           <Plus className="h-4 w-4" />
@@ -1187,6 +1215,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       </div>
       <div data-ui className="pointer-events-none absolute bottom-3 left-14 rounded-md bg-surface/80 px-2 py-1 font-mono text-[10px] text-muted-foreground backdrop-blur">
         {Math.round(k * 100)}% · {Math.round(meta.width / 100)}×{Math.round(meta.height / 100)} m
+        {tool === "pan" && <span className="ml-2 text-info">按住左键拖动平移画布 · 滚轮缩放 · V 回到选择</span>}
         {tool === "wall" && <span className="ml-2 text-info">墙体：逐点点击，回车 / 双击结束，Esc 取消</span>}
         {tool === "room" && <span className="ml-2 text-info">拖出房间范围（至少 1 × 1 m）· 房间之间可以贴边但不能重叠</span>}
         {tool === "room-add" && <span className="ml-2 text-info">在「{selectedRoom?.name || "房间"}」上再拖一个矩形并入（可做 L 形 / 凹形）</span>}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Loader2, Pencil, Plus, Sparkles } from "lucide-react";
+import { Loader2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, ApiClientError, fetcher } from "@/lib/api-client";
 import { errorMessage } from "@/lib/labels";
 import { CATEGORY_LABELS, type ObjectCategory } from "@/lib/map/catalog";
@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { ObjectThumbnail, specKey } from "@/components/map3d/object-thumbnail";
 import { ObjectStudio, type StudioTarget } from "@/components/objects/object-studio";
 import { TopDownPreview } from "@/components/objects/top-down-preview";
+import { DeleteObjectDialog } from "@/components/objects/delete-object-dialog";
 
 interface Row {
   id: string;
@@ -32,6 +33,7 @@ interface Row {
 export function ObjectManager() {
   const { data, mutate, isLoading } = useSWR<{ objects: Row[] }>("/api/objects?all=1", fetcher);
   const [studio, setStudio] = useState<StudioTarget | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
   const { ai } = useAiStatus();
 
   async function patch(id: string, body: Record<string, unknown>) {
@@ -86,6 +88,9 @@ export function ObjectManager() {
                     <Switch checked={r.isActive} onCheckedChange={(v) => void patch(r.id, { isActive: v })} />
                     {r.isActive ? "启用" : "已停用"}
                   </label>
+                  <Button variant="ghost" size="icon-sm" className="ml-auto h-7 w-7 text-danger hover:text-danger" title="删除物件" aria-label="删除物件" onClick={() => setDeleting(r)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
                 )}
               </div>
@@ -94,6 +99,7 @@ export function ObjectManager() {
         </div>
       )}
       <ObjectStudio target={studio} onOpenChange={(o) => !o && setStudio(null)} onSaved={() => void mutate()} />
+      <DeleteObjectDialog object={deleting} open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} onDeleted={() => void mutate()} />
     </div>
   );
 }

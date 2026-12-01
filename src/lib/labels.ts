@@ -36,6 +36,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   invalid_json: "请求格式错误",
   conflict: "数据冲突，请刷新后重试",
   version_conflict: "楼层已被他人修改，请重新加载后再保存",
+  object_in_use: "该物件已放置在楼层上，先移除实例或选择强制删除",
   seat_occupied: "该座位已有人",
   employee_seated: "该员工已有座位",
   seat_code_taken: "座位编号已存在",

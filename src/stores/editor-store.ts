@@ -3,7 +3,7 @@ import { temporal } from "zundo";
 import type { LayoutSnapshot } from "@/lib/map/diff";
 import type { FloorScene, MapElement } from "@/lib/map/types";
 
-export type Tool = "select" | "seat" | "room" | "room-add" | "zone" | "wall" | "door" | "label" | "furniture" | "image";
+export type Tool = "select" | "pan" | "seat" | "room" | "room-add" | "zone" | "wall" | "door" | "label" | "furniture" | "image";
 export type SaveStatus = "saved" | "dirty" | "saving" | "conflict" | "error";
 
 export interface EditorState extends LayoutSnapshot {
@@ -81,8 +81,8 @@ export const useEditorStore = create<EditorState>()(
         set({ ...snap, baseVersion: scene.floor.version, lastSaved: snap, selection: [], saveStatus: "saved" });
         useEditorStore.temporal.getState().clear();
       },
-      // 「添加形状」需要保留选中的房间；其他绘制工具切换时清空选区
-      setTool: (tool) => set({ tool, selection: tool === "select" || tool === "room-add" ? get().selection : [] }),
+      // 「添加形状」需要保留选中的房间，平移只动视图；其他绘制工具切换时清空选区
+      setTool: (tool) => set({ tool, selection: tool === "select" || tool === "pan" || tool === "room-add" ? get().selection : [] }),
       select: (ids, additive = false) =>
         set((s) => {
           if (!additive) return { selection: ids };

@@ -31,6 +31,7 @@ const ACTION_GROUPS: { value: string; label: string }[] = [
   { value: "user.", label: "账号" },
   { value: "office.", label: "办公室" },
   { value: "floor.", label: "楼层" },
+  { value: "assistant.", label: "AI 助手" },
 ];
 
 const ACTION_LABEL: Record<string, string> = {
@@ -62,6 +63,9 @@ const ACTION_LABEL: Record<string, string> = {
   "department.create": "新建部门",
   "department.update": "修改部门",
   "department.delete": "删除部门",
+  "assistant.execute": "AI 助手执行",
+  "floorplan.recognize": "识别户型图",
+  "object.delete": "删除物件",
 };
 
 const PAGE_SIZE = 50;

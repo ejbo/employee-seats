@@ -231,3 +231,199 @@ body {
   --bp-room-other: #1b1b20;
   --guide: #f472b6;
 }
+
+/* ── 显示风格：图纸（原图还原）/ 渲染（写实） ── */
+:root {
+  --dw-paper: #fbfbf9;
+  --dw-ink: #1f2228;
+  --dw-ink-2: #6b6f78;
+  --rd-paper: #e7e5e1;
+  --rd-paper-2: #dedbd6;
+  --rd-shadow: rgba(24, 26, 34, 0.2);
+  --rd-ao: rgba(24, 26, 34, 0.09);
+  --rd-wall: #3d4048;
+  --rd-wall-edge: #5b5f69;
+  --rd-threshold: #c9c4bb;
+  --rd-wood: #d9c09d;
+  --rd-wood-2: #ccb08a;
+  --rd-wood-line: #b39470;
+  --rd-tile: #eef0f1;
+  --rd-tile-line: #d2d7db;
+  --rd-carpet: #d7dbe2;
+  --rd-carpet-2: #ccd1d9;
+  --rd-concrete: #dcdad6;
+  --rd-concrete-2: #cfccc6;
+  --rd-marble: #f2f1ed;
+  --rd-marble-vein: #cec8bf;
+  --rd-corridor: #e9e7e2;
+  --rd-paint: #f1f0ed;
+  --rd-stone: #d8d5cf;
+  --rd-stone-nose: #a9a49b;
+  --rd-rail: #8a6f52;
+  --rd-desk: #f7f3ec;
+  --rd-desk-edge: #cfc5b5;
+  --rd-frame: #3b3e45;
+  --rd-metal: #a4a8b0;
+  --rd-fabric: #8a9db1;
+  --rd-wood-obj: #c6a57a;
+  --rd-chair: #6f8f8a;
+  --rd-leaf: #67a36d;
+  --rd-pot: #b08968;
+  --rd-glass: #bfd8ec;
+  --rd-screen: #262931;
+  --rd-steel: #c6cbd1;
+  --rd-steel-2: #9aa1aa;
+  --rd-steel-3: #eef0f3;
+  --rd-shaft: #2c2f36;
+  --rd-car-light: #fff3cf;
+  --rd-lantern: #34d399;
+  --rd-label-bg: rgba(255, 255, 255, 0.82);
+  --rd-label: #2a2c33;
+  --rd-shadow-o: 0.16;
+  --rd-sheen: rgba(255, 255, 255, 0.2);
+  --rd-blot: rgba(0, 0, 0, 0.025);
+}
+.dark {
+  --dw-paper: #111215;
+  --dw-ink: #cdd0d7;
+  --dw-ink-2: #80848d;
+  --rd-paper: #16171b;
+  --rd-paper-2: #1b1c21;
+  --rd-shadow: rgba(0, 0, 0, 0.45);
+  --rd-ao: rgba(0, 0, 0, 0.28);
+  --rd-wall: #9ba1ac;
+  --rd-wall-edge: #c4c9d2;
+  --rd-threshold: #3a3a40;
+  --rd-wood: #4a3a2b;
+  --rd-wood-2: #42331f;
+  --rd-wood-line: #2e2418;
+  --rd-tile: #2a2e33;
+  --rd-tile-line: #1d2024;
+  --rd-carpet: #24262d;
+  --rd-carpet-2: #202228;
+  --rd-concrete: #26272a;
+  --rd-concrete-2: #2c2d31;
+  --rd-marble: #2d2d30;
+  --rd-marble-vein: #3f3d3a;
+  --rd-corridor: #1f2024;
+  --rd-paint: #222327;
+  --rd-stone: #34343a;
+  --rd-stone-nose: #4c4c54;
+  --rd-rail: #a58660;
+  --rd-desk: #2f2f36;
+  --rd-desk-edge: #45454e;
+  --rd-frame: #15161a;
+  --rd-metal: #5c5f68;
+  --rd-fabric: #52667a;
+  --rd-wood-obj: #5a4632;
+  --rd-chair: #4f6b67;
+  --rd-leaf: #3f6b46;
+  --rd-pot: #5a4535;
+  --rd-glass: #5f7f9c;
+  --rd-screen: #0d0e11;
+  --rd-steel: #5b616b;
+  --rd-steel-2: #464b54;
+  --rd-steel-3: #757c87;
+  --rd-shaft: #0b0c0f;
+  --rd-car-light: #f5dc9a;
+  --rd-lantern: #34d399;
+  --rd-label-bg: rgba(20, 21, 25, 0.78);
+  --rd-label: #e6e7ea;
+  --rd-shadow-o: 0.45;
+  --rd-sheen: rgba(255, 255, 255, 0.025);
+  --rd-blot: rgba(0, 0, 0, 0.06);
+}
+
+/* 切换风格时淡入 */
+@keyframes map-style-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.map-style-in {
+  animation: map-style-in 0.35s ease-out;
+}
+
+/* 电梯：门扇平移（--slide 为局部单位），轿厢灯光、到站灯与门同步；周期 10s */
+@keyframes fx-door {
+  0%,
+  50% {
+    transform: translateX(0);
+  }
+  58%,
+  84% {
+    transform: translateX(var(--slide));
+  }
+  92%,
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes fx-car-light {
+  0%,
+  51% {
+    opacity: 0;
+  }
+  59%,
+  83% {
+    opacity: 1;
+  }
+  91%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fx-lantern {
+  0%,
+  44% {
+    opacity: 0.15;
+  }
+  48%,
+  88% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    opacity: 0.15;
+  }
+}
+.fx-door {
+  animation: fx-door 10s ease-in-out infinite;
+}
+.fx-car-light {
+  animation: fx-car-light 10s ease-in-out infinite;
+}
+.fx-lantern {
+  animation: fx-lantern 10s linear infinite;
+}
+/* 楼梯：沿行进方向依次点亮的箭头 */
+@keyframes fx-chevron {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  45% {
+    opacity: 0.15;
+  }
+}
+.fx-chevron {
+  animation: fx-chevron 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-style-in,
+  .fx-door,
+  .fx-car-light,
+  .fx-lantern,
+  .fx-chevron {
+    animation: none !important;
+  }
+  .fx-chevron {
+    opacity: 0.6;
+  }
+}

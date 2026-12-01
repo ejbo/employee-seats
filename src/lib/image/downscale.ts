@@ -105,3 +105,24 @@ export function snapToEdge(edge: EdgeMap, x: number, y: number, radiusPx = 6, wi
   const threshold = 40 * (windowPx * 2 + 1);
   return [bestXScore > threshold ? (bestX / edge.width) * 1000 : x, bestYScore > threshold ? (bestY / edge.height) * 1000 : y];
 }
+
+/** Four overlapping high-resolution crops; coordinates map back to the full image. */
+export async function workstationCrops(file: File) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const crops = [];
+    for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+      const box = { x: col * 450, y: row * 450, w: 550, h: 550 };
+      const sw = bitmap.width * 0.55, sh = bitmap.height * 0.55;
+      const scale = Math.min(1, 1800 / Math.max(sw, sh));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, bitmap.width * box.x / 1000, bitmap.height * box.y / 1000, sw, sh, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/jpeg", 0.95);
+      crops.push({ box, image: { mime: "image/jpeg" as const, base64: url.slice(url.indexOf(",") + 1) } });
+    }
+    return crops;
+  } finally { bitmap.close(); }
+}

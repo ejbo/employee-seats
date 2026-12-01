@@ -44,3 +44,14 @@ describe("floorplan normalize", () => {
     expect(g.height).toBe(2100);
   });
 });
+
+describe("explicit dimension units", () => {
+  it("converts feet and inches and leaves ambiguous bare dimensions unresolved", async () => {
+    const { scaleHintMeters } = await import("../src/lib/ai/floorplan");
+    const hint = { from: [0, 0] as [number, number], to: [100, 0] as [number, number] };
+    expect(scaleHintMeters({ ...hint, text: "35'-0\"" })).toBeCloseTo(10.668);
+    expect(scaleHintMeters({ ...hint, text: "8′6″" })).toBeCloseTo(2.5908);
+    expect(scaleHintMeters({ ...hint, text: "6000 mm" })).toBe(6);
+    expect(scaleHintMeters({ ...hint, text: "6000" })).toBeNull();
+  });
+});

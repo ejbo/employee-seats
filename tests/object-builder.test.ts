@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { cleanSpec, cloneSpec, fitToParts, newPart, OBJECT_TEMPLATES, partBounds, scaleSpec, specBounds, specProblems, SPEC_LIMITS } from "@/lib/map/object-builder";
 import { boxSpec, type ObjectSpec } from "@/lib/map/object-spec";
 import { storedSpecSchema } from "@/lib/objects/schema";
-import { CATALOG, CATALOG_BY_KEY, specFor } from "@/lib/map/catalog";
+import { CATALOG, specFor } from "@/lib/map/catalog";
 import { CHAIR, deskSpec, MONITOR, PROP_SPECS, workstationSpec } from "@/lib/map/object-specs";
-import { GLB_PROPS } from "@/lib/map/glb-props";
 
 const table: ObjectSpec = {
   id: "t",
@@ -95,9 +94,6 @@ describe("built-in catalog", () => {
       expect(spec.parts.length, def.key).toBeGreaterThan(0);
       expect(storedSpecSchema.safeParse(cleanSpec(spec, "custom")).success, def.key).toBe(true);
     }
-  });
-  it("glTF props only reference catalog keys", () => {
-    for (const key of Object.keys(GLB_PROPS)) expect(CATALOG_BY_KEY[key], key).toBeDefined();
   });
   it("workstation preview combines desk, monitor and chair", () => {
     const ws = workstationSpec("desk-basic", 120, 60);

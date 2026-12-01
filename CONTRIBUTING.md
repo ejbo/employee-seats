@@ -69,7 +69,7 @@ Before opening a pull request, run `pnpm typecheck && pnpm lint && pnpm test`.
 - **React Compiler lint rules**: do not call `setState` synchronously inside an effect (derive the value or
   use `useSyncExternalStore`), and do not read `ref.current` during render.
 - **No network at runtime.** No CDN scripts or web fonts, no drei `<Text>` default font (use canvas
-  textures), glTF compressed with meshopt only (Draco's decoder comes from a CDN).
+  textures); 3D furniture is procedural (`object-specs.ts`), so there are no model files to fetch.
 - **LLM replies** are parsed with `extractJsonObject`; do not rely on `response_format`. Unconfigured AI
   returns `503 ai_not_configured`, model failures `502 ai_failed`.
 - **Privacy.** Never commit real names, employee numbers, emails, floor plans or photos of real offices.

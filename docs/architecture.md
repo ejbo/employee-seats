@@ -28,16 +28,18 @@ src/app/api/**/route.ts JSON API (one route handler per resource)
 src/app/auth/           sign-in and error pages
 src/components/map2d/   SVG viewer and shared blueprint layers
 src/components/editor/  layout editor (canvas, tools, panels, dialogs, floor-plan import wizard)
-src/components/map3d/   3D scene (lighting, rooms and walls, instanced workstations, glTF props)
+src/components/map3d/   3D scene and 3D editor (camera rig, lighting, rooms and walls, instanced furniture and
+                        workstations, stairs / elevators, grow-in animation)
+src/components/assistant/  the built-in AI assistant panel
 src/components/assign/  seat assignment mode
 src/lib/auth/           Auth.js config, provisioning, guards
 src/lib/map/            map types, zod schema, decor migration, geometry (rooms, walls, doors, snapping,
                         batch ops, renumbering, room fill), object catalog and 3D object DSL
 src/lib/import/         roster import: parse → diff → apply
-src/lib/llm/, src/lib/ai/  model providers and JSON extraction; floor-plan and photo-to-object prompts
+src/lib/llm/, src/lib/ai/  model providers and JSON extraction; floor-plan, workstation and photo-to-object prompts
+src/lib/assistant/      assistant + MCP: shared tools, previews, signed proposals, execution
 src/stores/             zustand stores (editor, view, drag, clipboard, library)
 prisma/                 schema and migrations
-public/models/          bundled glTF furniture (Kenney, CC0)
 tests/                  vitest unit tests for the pure modules
 ```
 
@@ -161,13 +163,26 @@ The 3D view is loaded lazily and renders the same floor scene as the 2D view.
   colors. Built-in specs are in `object-specs.ts`.
 - **Rendering** (`map3d/procedural-object.tsx`) batches every part on a floor into four instanced unit
   geometries, one per shape, so a full floor costs a handful of draw calls.
-- **Props** use bundled Kenney glTF models (`lib/map/glb-props.ts`), compressed with meshopt. Draco is
-  avoided on purpose because its decoder is fetched from a CDN. Objects without a model fall back to their
-  procedural spec.
+- **Furniture** (`map3d/furniture.tsx`) renders every catalog and custom object from its spec through the
+  same instanced batches (glass parts in a separate transparent batch); there are no external model files.
+  The library thumbnails (`map3d/object-thumbnail.tsx`) and the 2D 「渲染」 style (`map2d/render-glyphs.tsx`,
+  a top-down projection of the spec) use the same specs, so 2D, 3D and the library agree.
+- **Stairs and elevators** are fixtures (`lib/map/fixtures.ts`): a `stairs` room, a car-sized `elevator`
+  room or the `elevator` / `stairs-*` catalog objects become one plan that both `map2d/fixtures-2d.tsx`
+  and `map3d/fixtures-3d.tsx` draw (with door / car animation in the 「渲染」 style).
+- **Display styles** (`?style=standard|drawing|render`, `lib/map/render-style.ts`) apply to the 2D view,
+  the 3D view and the editor: 「图纸」 shows the uploaded drawing (cleaned up by an SVG filter) under a
+  white-model palette, 「渲染」 uses material patterns and spec projections.
+- **Camera** (`map3d/camera-rig.tsx`): orthographic, left-drag pans, right-drag orbits, wheel zooms towards
+  the pointer, arrows pan, Q/E turn, 0 resets. Walls can be low, full height or hidden.
+- **3D editing** (`editor/editor-3d.tsx`) shares the editor store, autosave and undo with the 2D canvas:
+  drag out rooms and zones, place library items, move and resize with grid snapping.
 - **Labels** are drawn into canvas textures with system fonts; drei's `<Text>` is not used because its
   default font is downloaded at runtime.
 - Lighting is a hemisphere light, one shadow-casting directional light fitted to the floor, a GPU-generated
   environment and baked contact shadows. Rooms get procedural floor textures by room type.
+- Instanced batches compute their matrices for two frames after mounting; while the floor grows in, they
+  update every frame and remount afterwards (`map3d/grow-in.tsx::useInstanceFrames`).
 
 ## Roster import and export
 
@@ -192,11 +207,16 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
   variables, with text and image message parts. Replies are parsed with `extractJsonObject` (strips
   reasoning blocks, finds the first parseable object) rather than provider-specific `response_format`,
   which self-hosted servers support unevenly. Calls go through a concurrency limiter with timeouts.
-- **Floor-plan import** (`src/lib/ai/floorplan*.ts`, editor wizard): the image is downscaled in the
-  browser, the model returns rooms, walls, doors and dimension hints in 0–1000 image coordinates, and the
-  result is squared up into rectilinear rooms. The user reviews it on top of the image (vertices snap to
-  detected image edges), calibrates the scale with a known distance, then the result becomes ordinary
-  editable rooms, walls and doors.
+- **Floor-plan import** (`src/lib/ai/floorplan*.ts`, `workstations.ts`, editor wizard; entry: floor header
+  「导入 → 导入户型图」, the editor's floor panel and empty states): the image is downscaled in the browser,
+  the model returns rooms, walls, doors, dimension hints, seat areas and individual desks (code, size,
+  facing) in 0–1000 image coordinates. An optional tiled pass reads four overlapping high-resolution crops
+  and merges duplicate detections. Open-plan areas become zones, not walled rooms. The user reviews rooms
+  (vertices snap to detected image edges) and desks (drag, fix codes, fill regular blocks by rows and
+  columns), calibrates the scale (metric or imperial dimension text; unit-less numbers are never guessed),
+  and the result is written to the editor as one undo step and saved. The wizard then offers a roster
+  import that matches people by seat code. The review state can be saved as an `office-floorplan` v1 JSON
+  package (image + recognition + scale, no employee data or database ids) and reopened elsewhere.
 - **Object builder** (`src/components/objects/object-studio.tsx`, `src/lib/map/object-builder.ts`): custom
   objects are assembled from parts (box, rounded box, cylinder, sphere) with live 3D and top-down previews,
   starting from a template, a blank object or a photo. With AI configured, a photo is turned into an
@@ -204,13 +224,39 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
   builder for part-by-part edits; regenerating with feedback is supported. Saved objects become
   `ObjectType` rows that appear in the editor's library and can be edited later.
 
+## Assistant and MCP (optional)
+
+`src/lib/assistant/` holds one set of business tools used by both the built-in assistant and the MCP
+endpoint: `list_offices`, `find_employees`, `list_seats`, `preview_roster`, `preview_move`, `export_seats`,
+`recognize_floorplan`, `preview_layout` (MCP adds `preview_roster_file` and `execute_proposal`).
+
+- **Previews, not writes.** Tools that change data only return a proposal: the concrete changes plus a
+  token signed with `AUTH_SECRET` that binds the user, the exact parameters and a hash of the current data
+  for 15 minutes. `execute` re-verifies the token, re-checks the account and office grants, recomputes the
+  state inside a serializable transaction (`409 preview_stale` if anything changed), applies the change and
+  writes audit rows with a receipt keyed by the token nonce, so a replay does nothing.
+- **Permissions** are today's: reads follow what any signed-in user can see; changes need office `MANAGER`
+  (a move needs it on both the source and the target office); inactive accounts and revoked grants are
+  refused at preview and at execution. Moves never displace other people.
+- **Assistant** (`/api/assistant/*`, top-bar 「AI 助手」): the model picks one tool per turn and sees only the
+  tool definitions, the user's office list and query results; it cannot execute proposals. Uploaded
+  CSV / XLSX rosters are kept server-side and passed to the tools whole. Floor-plan images and import
+  packages open the import wizard on the chosen floor.
+- **MCP** (`POST /api/mcp`): stateless Streamable HTTP with JSON responses via the official TypeScript SDK.
+  Off (404) unless `MCP_CREDENTIALS` maps SHA-256 hashes of bearer tokens to existing user ids; browser
+  origins must match `AUTH_URL` or `MCP_ALLOWED_ORIGINS`.
+- **Demo mode**: the guest account is refused by every assistant route, by MCP and by the recognition
+  APIs (`403 demo_forbidden`), and the UI hides the entry points.
+
+See [office-import-and-assistant.md](office-import-and-assistant.md) (Chinese) for usage and MCP setup.
+
 ## Deployment notes
 
 - **Subpath hosting** needs four pieces to agree, all already wired: `NEXT_BASE_PATH` at build time,
   `AUTH_URL` ending in `<base path>/api/auth`, the Auth.js handler wrapper that restores the base path
   (`src/lib/auth/handlers.ts`), and the client fetch patch for `/api/...` calls (`src/lib/api-client.ts`).
-- **Offline friendly**: fonts come from the `geist` package, 3D models and the meshopt decoder ship with
-  the app, and nothing is fetched from a CDN at runtime. Only the optional AI features call out.
+- **Offline friendly**: fonts come from the `geist` package, 3D furniture is procedural, and nothing is
+  fetched from a CDN at runtime. Only the optional AI features call out.
 - **Container image**: `output: "standalone"` in `next.config.ts`; the Docker image runs
   `prisma migrate deploy` on start, then `node server.js`.
 
@@ -218,5 +264,7 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
 
 `pnpm test` runs vitest over the pure modules: import parsing and diffing, employee keys, permissions,
 layout diffing, decor migration, rectilinear geometry, wall derivation, rooms, snapping, batch operations
-and renumbering, room fill, LLM JSON extraction, floor-plan normalization and the object DSL. Tests need no
+and renumbering, room fill, LLM JSON extraction, floor-plan normalization, workstation recognition and
+tiling, the object DSL, stairs / elevator fixtures, 3D building, the assistant's previews and execution
+(permissions, expiry, tampering, replays) and the MCP transport through the real SDK. Tests need no
 database.

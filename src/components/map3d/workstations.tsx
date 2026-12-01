@@ -13,6 +13,7 @@ import { shortName } from "@/lib/map/geometry";
 import { labelTexture } from "@/lib/map3d/label-texture";
 import type { Palette3D } from "@/lib/map3d/palette";
 import { mixColor, ProceduralInstances, type InstanceItem } from "./procedural-object";
+import { useInstanceFrames } from "./grow-in";
 
 const M = 0.01;
 const DESK_H = 0.74;
@@ -34,6 +35,7 @@ function local(seat: SeatEl, dx: number, dz: number): [number, number, number] {
 }
 
 export interface WorkstationsProps {
+  interactive?: boolean;
   seats: SeatEl[];
   employees: Record<string, EmployeeSummary>;
   departments: Record<string, DepartmentSummary>;
@@ -46,7 +48,8 @@ export interface WorkstationsProps {
   onClick: (id: string) => void;
 }
 
-export function Workstations({ seats, employees, departments, p, hoveredSeatId, selectedSeatId, highlightDeptId, onOver, onOut, onClick }: WorkstationsProps) {
+export function Workstations({ interactive = true, seats, employees, departments, p, hoveredSeatId, selectedSeatId, highlightDeptId, onOver, onOut, onClick }: WorkstationsProps) {
+  const { frames, phase } = useInstanceFrames();
   const items = useMemo(() => {
     const out: InstanceItem[] = [];
     for (const seat of seats) {
@@ -86,7 +89,7 @@ export function Workstations({ seats, employees, departments, p, hoveredSeatId, 
     <group>
       <ProceduralInstances items={items} p={p} />
       {/* 命中盒：桌 + 椅的脚印，1.1m 高 */}
-      <Instances limit={Math.max(seats.length, 1)} frustumCulled={false}>
+      {interactive && <Instances key={`${seats.length}:${phase}`} limit={Math.max(seats.length, 1)} frames={frames} frustumCulled={false}>
         <boxGeometry args={[1, 1, 1]} />
         <MeshDiscardMaterial />
         {seats.map((seat) => {
@@ -105,12 +108,13 @@ export function Workstations({ seats, employees, departments, p, hoveredSeatId, 
               onPointerOut={() => onOut()}
               onClick={(e) => {
                 e.stopPropagation();
+                if (e.delta > 4) return;
                 onClick(seat.id);
               }}
             />
           );
         })}
-      </Instances>
+      </Instances>}
       {seats.map((seat) => (
         <NamePlate key={seat.id} seat={seat} employee={seat.employeeId ? (employees[seat.employeeId] ?? null) : null} department={seat.employeeId && employees[seat.employeeId]?.departmentId ? (departments[employees[seat.employeeId]!.departmentId!] ?? null) : null} p={p} dimmed={Boolean(highlightDeptId && (!seat.employeeId || employees[seat.employeeId]?.departmentId !== highlightDeptId))} lifted={hoveredSeatId === seat.id} />
       ))}
@@ -147,7 +151,8 @@ function NamePlate({ seat, employee, department, p, dimmed, lifted }: { seat: Se
   useEffect(() => () => label.dispose(), [label]);
   const { plate } = seatLayout(seat.style, seat.w, seat.h);
   const [x, , z] = local(seat, plate.x, plate.z);
-  const w = plate.w * M;
+  // 名牌比桌面窄一些，免得压住键盘 / 显示器
+  const w = Math.min(plate.w * M, 0.8);
   return (
     <mesh position={[x, DESK_H + 0.006 + (lifted ? 0.03 : 0), z]} rotation={[-Math.PI / 2, 0, (-seat.rotation * Math.PI) / 180]}>
       <planeGeometry args={[w, w / 2]} />

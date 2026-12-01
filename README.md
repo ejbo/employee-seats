@@ -21,13 +21,15 @@
 - **蓝图编辑器**：拖出矩形建房间、拉边拖角、拼成 L 形；墙由房间边界自动生成，相邻房间共用一面墙；门吸附在墙上可滑动、换开向；智能吸附与参考线、尺寸标注和标尺；对齐 / 分布 / 旋转 / 镜像、重新编号、按房间自动排工位、跨楼层复制粘贴；撤销重做、自动保存、多人编辑冲突保护。
 - **物件库**：工位、会议桌、沙发、柜子、绿植、白板、电话亭…带 3D 缩略图，拖进来或点击盖章；「自定义物件」用几何部件拼出新物件（实时 3D 预览），保存后全楼可用、可再编辑。
 - **座位分配**：把未落座的员工拖到座位上，移动、交换、释放；离职即释放座位。
-- **3D 视图**：程序化工位（椅背按部门着色、在座时屏幕点亮）、按房间类型贴地面材质、低多边形家具模型；整层实例化渲染，键盘可平移、旋转、复位。
+- **3D 视图与 3D 编辑**：程序化工位（椅背按部门着色、在座时屏幕点亮）与参数化家具、楼梯 / 电梯构件，按房间类型贴地面材质；整层实例化渲染；矮墙 / 全高 / 隐藏，左键平移、右键旋转、Q/E 转向。编辑模式同样可以切到 3D，拖出房间与区域、摆放物件，与 2D 共用自动保存和撤销。
+- **显示风格**：标准蓝图、「图纸」（以导入的原图纸为底，叠加工位）和「渲染」（材质、家具俯视、电梯动画），2D / 3D / 编辑器通用。
 - **花名册导入**：Excel / CSV / 直接粘贴；表头自动识别，认不出的列可以手动对应；先预览差异（新建、更新、落座、移动、释放、离职）再写入，有问题的行直接告诉你怎么改。
-- **户型图导入**：上传户型图后在图上描出房间、标定比例，生成可编辑的房间、墙和门；也可以只把它当底图。配置了 AI 时可先让视觉模型自动识别一遍再校对。
+- **户型图导入**：上传户型图后在图上描出房间、标定比例，生成可编辑的房间、墙和门；也可以只把它当底图。配置了 AI 时可先让视觉模型识别房间、工位区和每张桌面的编号与朝向（可分块精读），校对后一步生成，再用名单按座位编号批量落座；校对结果可存成导入包换电脑继续。
 - **照片生成 3D 物件**（需 AI）：上传家具照片生成参数化模型，可带反馈重新生成，生成后在物件编辑器里逐个部件调整。
+- **AI 助手与 MCP**（需 AI）：顶栏「AI 助手」用自然语言查人和空位、调整员工信息、按部门或名单批量换楼层、导出座位表；所有改动先给出可核对的预览，确认后才执行并记审计。同一套工具也通过 MCP（`/api/mcp`，Bearer token）提供给外部智能体。见 [AI 助手与 MCP](docs/office-import-and-assistant.md)。
 - **示例办公室与使用指引**：一键加载 4 个示例办公室（7 层楼、上百个房间、300 多名员工），新用户第一次进楼层页会看到几步简短的指引，用户菜单里可随时重看。
 - **权限与审计**：超级管理员 → 管理员 → 办公室管理员 → 座位编辑 → 员工；所有改动都有审计日志。
-- **离线可用**：字体、3D 模型随应用分发，运行时不访问任何 CDN；只有可选的 AI 与 Jboo 接入需要访问外部服务。
+- **离线可用**：字体随应用分发，3D 家具是程序化模型，运行时不访问任何 CDN；只有可选的 AI 与 Jboo 接入需要访问外部服务。
 
 ## 快速开始
 
@@ -92,9 +94,12 @@ pnpm dev                       # http://localhost:3000，首次打开创建超�
 
 | 提供方 | 示例 |
 |---|---|
-| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…` `LLM_MODEL=gpt-4.1` |
+| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…`（`LLM_MODEL` 默认 `gpt-5.6-sol`） |
 | Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
 | 任意 OpenAI 兼容服务（vLLM、Ollama、LiteLLM、企业网关） | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<支持图片输入的模型>` |
+
+**MCP（可选）**：设置 `MCP_CREDENTIALS`（token 的 SHA-256 哈希 → 现有用户 id）后开放 `POST /api/mcp`，未设置时该端点关闭；
+有浏览器 Origin 的客户端还需要 `MCP_ALLOWED_ORIGINS`。配置步骤见 [AI 助手与 MCP](docs/office-import-and-assistant.md#mcp)。
 
 ## 在 Jboo 里使用
 
@@ -110,7 +115,7 @@ JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.exampl
 ## 公开演示
 
 `DEMO_MODE=true` 把实例变成免登录的公开演示：访客打开就以共享的「访客」身份进入，可以查看、分配座位、编辑布局、
-导入名单、新建办公室和自定义物件；账号与授权管理、AI、删除示例办公室等操作在服务端拒绝。访客请求按 IP 限速，
+导入名单、新建办公室和自定义物件；账号与授权管理、AI（含 AI 助手与户型图识别）、MCP、删除示例办公室等操作在服务端拒绝。访客请求按 IP 限速，
 上传 / 导入 / 新建数量有更小的上限，`pnpm demo:reset`（建议每晚定时运行）删掉访客建的数据并恢复示例办公室。
 管理员从 `/auth/login?owner` 用本地账号登录。`FRAME_ANCESTORS` 允许其他站点用 iframe 嵌入。细节见
 [部署指南](docs/deploy.md#9-演示模式公开展示)。
@@ -126,6 +131,7 @@ JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.exampl
 
 - [部署指南](docs/deploy.md)：反向代理、子路径、HTTPS、升级
 - [架构说明](docs/architecture.md)：数据模型、地图约定、编辑器、3D 与 AI 设计
+- [户型图快速导入、AI 助手与 MCP](docs/office-import-and-assistant.md)
 - [接入 Jboo](docs/jboo.md)
 - [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
 
@@ -136,5 +142,5 @@ SVG 编辑器（zustand + zundo）· react-three-fiber / three.js · exceljs
 
 ## 许可
 
-[MIT](LICENSE)。第三方组件与素材（Kenney 家具模型 CC0、Geist 字体 OFL、three.js MIT 等）见
+[MIT](LICENSE)。第三方组件与素材（Geist 字体 OFL、three.js MIT、MCP TypeScript SDK MIT 等）见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

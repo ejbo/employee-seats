@@ -12,6 +12,7 @@ export const maxDuration = 300;
 const bodySchema = z.object({
   floorId: z.string().min(1),
   image: z.object({ mime: z.enum(["image/jpeg", "image/png", "image/webp"]), base64: z.string().min(100).max(12_000_000) }),
+  pass: z.enum(["layout", "workstations"]).optional(),
   hints: z.string().max(500).optional(),
 });
 
@@ -26,14 +27,14 @@ export async function POST(req: Request) {
     if (!gate.ok) return gate.response;
     if (!isLLMConfigured()) throw new ApiError(503, "ai_not_configured", { message: "服务端未配置 AI 模型（LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL）" });
     const started = Date.now();
-    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, signal: req.signal });
+    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal });
     await writeAudit(prisma, gate.actor, {
       action: "floorplan.recognize",
       targetType: "floor",
       targetId: floor.id,
       officeId: floor.officeId,
       floorId: floor.id,
-      summary: `识别楼层 ${floor.name} 的户型图：${result.rooms.length} 个房间、${result.walls.length} 段墙、${result.doors.length} 扇门（${Math.round((Date.now() - started) / 1000)}s）`,
+      summary: `识别楼层 ${floor.name} 的户型图：${result.rooms.length} 个房间、${result.walls.length} 段墙、${result.doors.length} 扇门、${result.workstations?.length ?? 0} 个工位（${Math.round((Date.now() - started) / 1000)}s）`,
     });
     return NextResponse.json({ result });
   } catch (e) {
