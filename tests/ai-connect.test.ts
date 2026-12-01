@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeProviderFailure, normalizeBaseUrl, pickModel, toModelList } from "@/lib/llm/connect";
+import { describeProviderFailure, normalizeBaseUrl, pickModel, scrubKey, toModelList } from "@/lib/llm/connect";
+import { GUEST_PRESETS, guestPresetFor, isPlausibleKey, isPlausibleModelId, officialAddresses } from "@/lib/llm/byok-shared";
 import { publicAppUrl } from "@/lib/public-url";
 
 describe("normalizeBaseUrl", () => {
@@ -67,5 +68,45 @@ describe("publicAppUrl", () => {
     expect(publicAppUrl("https://example.com/seats/api/auth")).toBe("https://example.com/seats");
     expect(publicAppUrl("https://example.com/seats/api/auth/")).toBe("https://example.com/seats");
     expect(publicAppUrl("http://localhost:3000", "/seats")).toBe("http://localhost:3000/seats");
+  });
+});
+
+describe("scrubKey", () => {
+  it("removes every occurrence of the key, plain or URL-encoded", () => {
+    const key = "sk-abc/def+ghi=123456";
+    expect(scrubKey(`bad key ${key}; again ${key}`, key)).toBe("bad key ••••; again ••••");
+    expect(scrubKey(`?key=${encodeURIComponent(key)}`, key)).toBe("?key=••••");
+    expect(scrubKey("nothing here", key)).toBe("nothing here");
+    expect(scrubKey("text", undefined)).toBe("text");
+  });
+});
+
+describe("guest presets (bring-your-own-key)", () => {
+  it("offer only providers with official https addresses: no custom, local or LAN endpoints", () => {
+    expect(GUEST_PRESETS.length).toBeGreaterThan(10);
+    for (const p of GUEST_PRESETS) {
+      expect(p.local || p.noKey || p.id === "custom").toBeFalsy();
+      for (const a of officialAddresses(p)) {
+        const host = new URL(a).hostname;
+        expect(a.startsWith("https://")).toBe(true);
+        expect(host).not.toMatch(/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/);
+      }
+    }
+    expect(GUEST_PRESETS.map((p) => p.id)).not.toEqual(expect.arrayContaining(["custom"]));
+    for (const id of ["ollama", "lmstudio", "vllm", "custom"]) expect(guestPresetFor(id, "sk-whatever-123")).toBeUndefined();
+  });
+  it("send a recognisable key to its own provider, but only when the requested provider is valid", () => {
+    expect(guestPresetFor("deepseek", "sk-ant-api03-xyz")?.id).toBe("anthropic");
+    expect(guestPresetFor("deepseek", "sk-plain-123456")?.id).toBe("deepseek");
+    expect(guestPresetFor("ollama", "sk-ant-api03-xyz")).toBeUndefined();
+  });
+  it("check key and model shapes", () => {
+    expect(isPlausibleKey("sk-1234")).toBe(false);
+    expect(isPlausibleKey("sk-12345")).toBe(true);
+    expect(isPlausibleKey("sk-1234 5678")).toBe(false);
+    expect(isPlausibleModelId("anthropic/claude-sonnet-5.5")).toBe(true);
+    expect(isPlausibleModelId("doubao-seed-2-1-lite-260915")).toBe(true);
+    expect(isPlausibleModelId("../admin")).toBe(false);
+    expect(isPlausibleModelId("a b")).toBe(false);
   });
 });

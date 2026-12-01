@@ -55,7 +55,7 @@ export async function ensureGuestUser(): Promise<string> {
 }
 
 // 限速器挂在 globalThis 上：每个路由的服务端包可能各有一份模块实例，限额必须是整个进程共用的。
-const globalForLimits = globalThis as unknown as { seatsDemoLimiters?: { read: RateLimiter; write: RateLimiter } };
+const globalForLimits = globalThis as unknown as { seatsDemoLimiters?: { read: RateLimiter; write: RateLimiter }; seatsGuestAiLimiter?: RateLimiter };
 
 function limiters() {
   if (!demoSettings) return null;
@@ -70,6 +70,16 @@ function limiters() {
 export function takeDemoToken(kind: "read" | "write", ip: string): RateDecision {
   const l = limiters();
   return l ? l[kind].take(ip) : { ok: true, retryAfterSec: 0 };
+}
+
+/**
+ * 访客自带 key 的 AI 调用（助手一问、户型图一次识别、物件一次生成、连接检查都算一次）：按 IP 每小时限次，
+ * 在每分钟的读写限速之外另算（这些请求会让服务器替访客访问外部服务）。演示模式未开启时总是放行。
+ */
+export function takeGuestAiToken(ip: string): RateDecision {
+  if (!demoSettings) return { ok: true, retryAfterSec: 0 };
+  globalForLimits.seatsGuestAiLimiter ??= new RateLimiter(demoSettings.aiCallsPerHour, Date.now, 10_000, 3_600_000);
+  return globalForLimits.seatsGuestAiLimiter.take(ip);
 }
 
 export function rateLimited(retryAfterSec: number): Response {

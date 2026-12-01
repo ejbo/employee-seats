@@ -22,7 +22,7 @@ import type { ObjectTypeSummary } from "@/lib/map/types";
 import { useAiStatus } from "@/hooks/use-ai-status";
 import { useTheme } from "@/components/theme/theme-provider";
 import { resolveColor } from "@/components/map3d/procedural-object";
-import { AiUnavailable } from "@/components/ai/ai-unavailable";
+import { AiSetupInline } from "@/components/ai-settings/ai-key-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -432,7 +432,7 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 }
 
 function PhotoPanel({ current, onGenerated, onManual }: { current: { name: string; category: string; spec: ObjectSpec }; onGenerated: (g: GeneratedObject) => void; onManual: () => void }) {
-  const { ai, configured } = useAiStatus();
+  const { ai, vision: configured, headers: aiHeaders } = useAiStatus();
   const [img, setImg] = useState<DownscaledImage | null>(null);
   const [prompt, setPrompt] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -460,6 +460,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
         : undefined;
       const res = await api<{ result: GeneratedObject }>("/api/ai/object/recognize", {
         method: "POST",
+        headers: aiHeaders(),
         json: { image: { mime: img.mime, base64: img.base64 }, prompt: prompt || undefined, ...(previous && feedback ? { previous, feedback } : {}) },
       });
       onGenerated(res.result);
@@ -520,7 +521,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
       ) : (
         ai && (
           <>
-            <AiUnavailable />
+            <AiSetupInline title="从照片生成" />
             <Button variant="outline" size="sm" onClick={onManual}>
               改为手动搭建
             </Button>

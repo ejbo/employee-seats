@@ -49,10 +49,11 @@ The user interface is in Chinese.
   desk areas and every desk's code and facing (optionally in overlapping high-resolution tiles); after review
   everything is generated in one step and a roster can seat people by seat code. The review can be saved as a
   package and continued on another machine.
-- **AI assistant and MCP** (needs AI): the top-bar 「AI 助手」 answers questions about people and free seats,
-  changes employee details, moves a department or a list of people to another floor and exports seat tables.
-  Every change is shown as a preview first and only applied, with an audit trail, once confirmed. The same
-  tools are available to external agents such as Claude or Cursor over MCP (`/api/mcp`, personal tokens). See
+- **AI assistant and MCP** (needs AI): the 「AI 助手」 in the bottom-right corner opens a floating window that
+  never blocks the page (drag, resize, minimise; position remembered per browser). It answers questions about
+  people and free seats, changes employee details, moves a department or a list of people to another floor and
+  exports seat tables. Every change is shown as a preview first and only applied, with an audit trail, once
+  confirmed. The same tools are available to external agents such as Claude or Cursor over MCP (`/api/mcp`). See
   [office-import-and-assistant.md](docs/office-import-and-assistant.md) (Chinese).
 - **Photo to 3D object** (needs AI): turn a photo of a piece of furniture into a parametric 3D model, refine
   it with feedback, then adjust it part by part in the object builder.
@@ -141,15 +142,22 @@ Without settings on that page the environment variables are used; the page wins 
 | Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
 | Any OpenAI-compatible server (vLLM, Ollama, LiteLLM, model gateways) | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<a vision model>` |
 
-With neither, floor plans and objects use the manual flows; the 「AI 助手」 button still shows and takes admins
-straight to the settings page.
+With neither, floor plans and objects use the manual flows. Every place that needs AI (the assistant window,
+floor-plan recognition, 「从照片生成」) shows admins a compact provider + key + model form right there (same
+detection and validation as the settings page, saved to the same setting); everyone else sees one line asking
+them to contact an admin. Admins also get 「AI 模型」 in the user menu.
 
-**MCP (optional)**: the user menu's 「MCP 接入」 page (`/settings/mcp`) shows the endpoint, creates personal access
-tokens (shown once, stored as a SHA-256 hash, revocable at any time) and gives ready-to-paste configuration for
-Claude Code, Claude Desktop, Cursor and generic Streamable HTTP clients, plus the tool list. A token acts as the
-person who created it, with that account's current permissions; admins can see and revoke every token. The
-endpoint is off (404) until a token exists. `MCP_CREDENTIALS` (SHA-256 hashes mapped to user ids) still works;
-clients that send a browser `Origin` also need `MCP_ALLOWED_ORIGINS`. See
+**MCP (optional)** is configured in code / environment, not in the UI. In the deployment directory run
+
+```bash
+pnpm mcp:token -- --user admin@example.com            # add --existing to merge an existing MCP_CREDENTIALS
+```
+
+It prints a new token (shown once), the `MCP_CREDENTIALS` value to set (SHA-256 hashes mapped to user ids, never
+the token itself) and ready-to-paste configuration for Claude Code (`claude mcp add --transport http …`), Claude
+Desktop and Cursor; restart after setting it. A token acts as the chosen user with that account's current
+permissions; revoke it by removing its entry. Without `MCP_CREDENTIALS` the endpoint is off (404); clients that
+send a browser `Origin` also need `MCP_ALLOWED_ORIGINS`. See
 [office-import-and-assistant.md](docs/office-import-and-assistant.md#mcp).
 
 ## Running inside Jboo
@@ -168,8 +176,11 @@ Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo
 
 `DEMO_MODE=true` turns an instance into a public demo with no sign-in: visitors land as a shared guest who can
 browse, assign seats, edit layouts, import rosters and create offices and custom objects, while account and
-permission management, AI (including the assistant and floor-plan recognition), MCP and deleting the sample
-offices are refused on the server (the 「AI 助手」, 「AI 模型」 and 「MCP 接入」 entry points stay visible, read-only). Guest requests are
+permission management, the server's AI settings, MCP and deleting the sample offices are refused on the server.
+Guests bring their own AI key: pasted in the assistant window, floor-plan recognition or 「从照片生成」, it stays in
+that browser only and travels with each AI request in a header; the server uses it for that request and never
+stores or logs it, only talks to the preset providers' official addresses, never lends the server's own model to
+guests, and limits guest AI calls per IP (`DEMO_AI_CALLS_PER_HOUR`, default 30 an hour). Guest requests are
 rate-limited per IP, uploads, imports and the number of things guests create are capped, and
 `pnpm demo:reset` (run it nightly) removes what guests created and restores the sample offices. The owner
 signs in with a local account at `/auth/login?owner`. `FRAME_ANCESTORS` lets other sites embed the app in an

@@ -36,14 +36,14 @@ export async function isLLMConfigured(slot: AiSlot = "chat"): Promise<boolean> {
 }
 
 /** 按配置建一个调用实例（不缓存：配置随时可能在管理页被改掉，实例本身很轻）。 */
-export function providerFor(cfg: Pick<LLMConfig, "provider" | "apiKey" | "baseUrl" | "model"> & { name?: string; keyUnreadable?: boolean }): LLMProvider {
+export function providerFor(cfg: Pick<LLMConfig, "provider" | "apiKey" | "baseUrl" | "model"> & { name?: string; keyUnreadable?: boolean }, fetchImpl: typeof fetch = llmFetch): LLMProvider {
   if (cfg.keyUnreadable) throw new LLMConfigError("保存的 API key 无法解密（AUTH_SECRET 变过？），请在「管理 → AI 模型」重新输入");
   if (!cfg.baseUrl || !cfg.model) throw new LLMConfigError(NOT_CONFIGURED);
   if (cfg.provider === "anthropic") {
     if (!cfg.apiKey) throw new LLMConfigError(NOT_CONFIGURED);
-    return new AnthropicProvider({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, name: cfg.name, fetchImpl: llmFetch });
+    return new AnthropicProvider({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, name: cfg.name, fetchImpl });
   }
-  return new OpenAiProvider({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, name: cfg.name, fetchImpl: llmFetch });
+  return new OpenAiProvider({ apiKey: cfg.apiKey, baseUrl: cfg.baseUrl, model: cfg.model, name: cfg.name, fetchImpl });
 }
 
 export async function getProvider(slot: AiSlot = "chat"): Promise<LLMProvider> {

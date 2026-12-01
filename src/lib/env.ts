@@ -96,8 +96,8 @@ const fields = z.object({
   OPENAI_API_KEY: optStr(),
 
   // ── MCP（/api/mcp；见 docs/office-import-and-assistant.md）─────────────────────────────
-  // 写死的 Bearer 凭据（「MCP 接入」页建的个人令牌之外）：JSON 数组 [{ tokenHash: SHA-256 十六进制, userId }]，
-  // 绑定现有用户；库里没有令牌也不设置这个 = MCP 关闭（404）。浏览器类客户端带 Origin 时须与 AUTH_URL 同源或列在下面。
+  // Bearer 凭据：JSON 数组 [{ tokenHash: SHA-256 十六进制, userId }]，绑定现有用户；`pnpm mcp:token` 生成。
+  // 不设置 = MCP 关闭（404）。浏览器类客户端带 Origin 时须与 AUTH_URL 同源或列在下面。
   MCP_CREDENTIALS: optStr(),
   MCP_ALLOWED_ORIGINS: list(),
 
@@ -118,6 +118,8 @@ const fields = z.object({
   DEMO_MAX_IMPORT_ROWS: num(500, 1),
   DEMO_MAX_OFFICES: num(20, 0),
   DEMO_MAX_OBJECTS: num(40, 0),
+  // 访客自带 key 调用 AI（助手 / 户型图识别 / 照片生成物件 / 连接检查）：每个 IP 每小时的次数
+  DEMO_AI_CALLS_PER_HOUR: num(30, 1),
 });
 
 const schema = fields.superRefine((e, ctx) => {

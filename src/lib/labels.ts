@@ -77,7 +77,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ai_not_configured: "AI 模型未配置",
   ai_failed: "模型调用失败",
   ai_key_unreadable: "保存的 API key 无法解密，请重新输入",
-  too_many_tokens: "令牌太多了，先撤销不用的",
+  byok_invalid: "API key 或模型无效",
 };
 
 export function errorMessage(code: string | undefined, fallback = "操作失败"): string {

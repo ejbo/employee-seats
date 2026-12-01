@@ -45,7 +45,7 @@ export function DetailsPanel({
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: 24, opacity: 0 }}
           transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-          className="absolute inset-y-3 right-3 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl border border-border bg-surface/95 shadow-pop backdrop-blur"
+          className="absolute bottom-[4.5rem] right-3 top-3 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl border border-border bg-surface/95 shadow-pop backdrop-blur"
           data-ui
         >
           <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-3">

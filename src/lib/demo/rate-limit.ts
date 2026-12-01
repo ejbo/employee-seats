@@ -1,7 +1,7 @@
 /**
  * 进程内的按键限速（令牌桶；纯逻辑，时钟可注入，单测覆盖）。演示模式下按客户端 IP 限制访客的 API 请求。
  *
- * 桶容量 = 每分钟配额（允许一分钟的突发），之后按配额匀速回填。只在本进程内生效：
+ * 桶容量 = 每个窗口（默认一分钟）的配额（允许一个窗口的突发），之后按配额匀速回填。只在本进程内生效：
  * 单实例部署足够；多实例时每个实例各算各的。
  */
 export interface RateDecision {
@@ -19,17 +19,19 @@ export class RateLimiter {
   private readonly buckets = new Map<string, Bucket>();
 
   constructor(
-    private readonly perMinute: number,
+    /** 每个窗口的配额（窗口默认一分钟） */
+    private readonly perWindow: number,
     private readonly now: () => number = Date.now,
     /** 最多记多少个键；超出时丢掉最久没用过的（被丢掉的键下次按满桶算）。 */
     private readonly maxKeys = 10_000,
+    private readonly windowMs = 60_000,
   ) {}
 
   take(key: string, cost = 1): RateDecision {
     const t = this.now();
-    const perMs = this.perMinute / 60_000;
+    const perMs = this.perWindow / this.windowMs;
     const prev = this.buckets.get(key);
-    const tokens = prev ? Math.min(this.perMinute, prev.tokens + Math.max(0, t - prev.at) * perMs) : this.perMinute;
+    const tokens = prev ? Math.min(this.perWindow, prev.tokens + Math.max(0, t - prev.at) * perMs) : this.perWindow;
     // Map 保持插入顺序：先删再插 = 移到「最近使用」一端，裁剪时从另一端删。
     this.buckets.delete(key);
     if (tokens < cost) {

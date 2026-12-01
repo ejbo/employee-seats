@@ -21,7 +21,7 @@ import type { RoomType } from "@/lib/map/types";
 import { ROOM_TYPE_LABELS } from "@/lib/map/types";
 import { useEditorStore } from "@/stores/editor-store";
 import { useAiStatus } from "@/hooks/use-ai-status";
-import { AiUnavailable } from "@/components/ai/ai-unavailable";
+import { AiSetupInline } from "@/components/ai-settings/ai-key-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -69,7 +69,7 @@ export function FloorplanWizard({
   initialFile?: File | null;
   initialHints?: string;
 }) {
-  const { ai, configured: aiReady } = useAiStatus(open);
+  const { ai, vision: aiReady, headers: aiHeaders } = useAiStatus(open);
   const [step, setStep] = useState<Step>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [img, setImg] = useState<DownscaledImage | null>(null);
@@ -140,7 +140,7 @@ export function FloorplanWizard({
     const abort = new AbortController(); controller.current = abort;
     setProgress("读取完整户型、房间和工位区…");
     try {
-      const res = await api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", json: { floorId, image: { mime: img.mime, base64: img.base64 }, hints: hints || undefined }, signal: abort.signal });
+      const res = await api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", headers: aiHeaders(), json: { floorId, image: { mime: img.mime, base64: img.base64 }, hints: hints || undefined }, signal: abort.signal });
       if (abort.signal.aborted) return;
       let next = normalizeRecognized(res.result);
       setResult(next);
@@ -150,7 +150,7 @@ export function FloorplanWizard({
           if (abort.signal.aborted) return;
           setProgress(`精读工位编号 ${start + 1}–${Math.min(start + 2, crops.length)}/${crops.length} · 已找到 ${next.workstations?.length ?? 0} 个工位`);
           const batch = crops.slice(start, start + 2);
-          const responses = await Promise.allSettled(batch.map((crop) => api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", signal: abort.signal, json: { floorId, image: crop.image, pass: "workstations", hints: hints || undefined } })));
+          const responses = await Promise.allSettled(batch.map((crop) => api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", headers: aiHeaders(), signal: abort.signal, json: { floorId, image: crop.image, pass: "workstations", hints: hints || undefined } })));
           if (abort.signal.aborted) return;
           responses.forEach((response, i) => {
             if (response.status === "fulfilled") {
@@ -169,7 +169,7 @@ export function FloorplanWizard({
     } finally {
       if (controller.current === abort) setBusy(false);
     }
-  }, [deepScan, file, floorId, hints, img]);
+  }, [aiHeaders, deepScan, file, floorId, hints, img]);
 
   const aspect = img ? img.height / img.width : 1;
   const cmPerUnit = useMemo(() => {
@@ -327,7 +327,7 @@ export function FloorplanWizard({
                   </label>
                 </div>
               ) : (
-                ai && <AiUnavailable />
+                ai && <AiSetupInline title="AI 识别房间与工位" />
               )}
               <Button variant="ghost" className="w-full justify-start" disabled={!img || busy} onClick={() => setStep("calibrate")} title="不描摹，按比例铺成底图，之后在编辑器里画">
                 <ImagePlus className="h-4 w-4" />

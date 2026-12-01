@@ -1,6 +1,6 @@
 import { LLMHttpError, type LLMCompleteOptions, type LLMCompletion, type LLMMessage, type LLMProvider } from "./types";
 import { acquireLlmSlot, completeDeadline } from "./limits";
-import { describeProviderFailure } from "./connect";
+import { describeProviderFailure, scrubKey } from "./connect";
 
 interface AnthropicMessagesResponse {
   content: Array<{ type: string; text?: string }>;
@@ -56,7 +56,7 @@ export class AnthropicProvider implements LLMProvider {
         signal: deadline.signal,
       });
       if (!res.ok) {
-        const text = await res.text().catch(() => "");
+        const text = scrubKey(await res.text().catch(() => ""), this.apiKey);
         console.error("[llm] anthropic error", res.status, text.slice(0, 500));
         throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text));
       }

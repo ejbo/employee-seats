@@ -33,7 +33,6 @@ const ACTION_GROUPS: { value: string; label: string }[] = [
   { value: "floor.", label: "楼层" },
   { value: "assistant.", label: "AI 助手" },
   { value: "ai.", label: "AI 模型" },
-  { value: "mcp.", label: "MCP 令牌" },
 ];
 
 const ACTION_LABEL: Record<string, string> = {
@@ -70,8 +69,6 @@ const ACTION_LABEL: Record<string, string> = {
   "object.delete": "删除物件",
   "ai.update": "AI 模型",
   "ai.remove": "移除 AI 模型",
-  "mcp.token.create": "新建 MCP 令牌",
-  "mcp.token.revoke": "撤销 MCP 令牌",
 };
 
 const PAGE_SIZE = 50;

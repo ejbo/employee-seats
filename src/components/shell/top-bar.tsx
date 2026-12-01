@@ -8,9 +8,8 @@ import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { GlobalSearch } from "./global-search";
 import { DemoBadge } from "@/components/demo/demo-badge";
-import { AssistantLauncher, type AssistantState } from "@/components/assistant/assistant-launcher";
 
-export function TopBar({ user, groups, demo, assistant }: { user: Actor; groups: OfficeGroup[]; demo: boolean; assistant: AssistantState }) {
+export function TopBar({ user, groups, demo }: { user: Actor; groups: OfficeGroup[]; demo: boolean }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 sm:gap-4 sm:px-4">
       <MobileNav groups={groups} admin={isAdmin(user.role)} />
@@ -25,7 +24,6 @@ export function TopBar({ user, groups, demo, assistant }: { user: Actor; groups:
         <GlobalSearch />
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <AssistantLauncher state={assistant} />
         <ThemeToggle />
         <UserMenu user={user} />
       </div>

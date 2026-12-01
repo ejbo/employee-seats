@@ -5,12 +5,12 @@ import { apiError, parseBody } from "@/lib/api";
 import { aiSettingsView, removeSetting, saveSchema, saveSetting } from "@/lib/llm/admin";
 
 /**
- * 「管理 → AI 模型」（ADMIN）。GET 演示访客也能读（只读页面要显示服务商与模型），但不含地址与 key 末位；
- * 写操作访客一律 403。
+ * 「管理 → AI 模型」（ADMIN）。演示访客一律 403：服务器的模型对访客不可见也不可用，
+ * 访客在同一页面看到的是自带 key 的表单（key 只存在访客浏览器里，见 llm/byok.ts）。
  */
 export async function GET() {
   try {
-    const gate = await gateApi({ role: "ADMIN", read: true });
+    const gate = await gateApi({ role: "ADMIN", read: true, guest: "deny" });
     if (!gate.ok) return gate.response;
     return NextResponse.json(await aiSettingsView(gate.actor));
   } catch (e) {

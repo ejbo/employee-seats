@@ -1,5 +1,5 @@
 import "server-only";
-/** MCP 工具清单：/api/mcp 的 tools/list 与「MCP 接入」页共用同一份（名称、说明、输入 JSON Schema）。 */
+/** MCP 工具清单（/api/mcp 的 tools/list：名称、说明、输入 JSON Schema）。 */
 import { z } from "zod";
 import { toolDescriptions, toolSchemas, type AssistantTool } from "./service";
 

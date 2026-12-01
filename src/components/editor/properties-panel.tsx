@@ -29,7 +29,7 @@ export function PropertiesPanel({ departments, floorId }: { departments: Record<
   const selected = selection.map((id) => elements[id]).filter((e): e is MapElement => Boolean(e));
 
   return (
-    <aside data-ui className="thin-scrollbar absolute inset-y-3 right-3 z-10 flex w-80 flex-col overflow-y-auto rounded-2xl border border-border bg-surface/95 shadow-pop backdrop-blur">
+    <aside data-ui className="thin-scrollbar absolute bottom-[4.5rem] right-3 top-3 z-10 flex w-80 flex-col overflow-y-auto rounded-2xl border border-border bg-surface/95 shadow-pop backdrop-blur">
       {selected.length === 0 && <FloorProps floorId={floorId} />}
       {selected.length === 1 && <ElementProps el={selected[0]} departments={departments} />}
       {selected.length > 1 && <MultiProps els={selected} departments={departments} />}

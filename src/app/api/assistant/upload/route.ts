@@ -5,10 +5,11 @@ import { prisma } from "@/lib/db";
 import { parseUpload } from "@/lib/import/parse";
 import { answerAssistant, chatInputSchema } from "@/lib/assistant/chat";
 import { requireOffice } from "@/lib/assistant/service";
+import { requestAi } from "@/lib/llm/byok";
 export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
-    const gate = await gateApi({ guest: "deny" });
+    const gate = await gateApi();
     if (!gate.ok) return gate.response;
     const fd = await req.formData();
     const file = fd.get("file"), officeId = String(fd.get("officeId") ?? ""), floorId = String(fd.get("floorId") ?? "");
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     if (floorId && (!floor || floor.officeId !== officeId)) throw new ApiError(400, "invalid_input");
     const rows = parsed.rows.map((r) => ({ ...r, floor: r.floor || floor?.name || "" }));
     const input = chatInputSchema.parse({ officeId, floorId: floorId || undefined, message: String(fd.get("message") || "按文件内容合并导入花名册和工位") });
-    const reply = await answerAssistant(gate.actor, input, req.signal, rows);
+    const reply = await answerAssistant(gate.actor, input, await requestAi(gate.actor, req.headers, "chat"), req.signal, rows);
     return Response.json({ ...reply, message: `${reply.message}${parsed.unknownHeaders.length ? ` 未识别的列：${parsed.unknownHeaders.join("、")}。` : ""}` });
   } catch (e) { return apiError(e); }
 }

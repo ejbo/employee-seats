@@ -34,7 +34,7 @@ export function ObjectManager() {
   const { data, mutate, isLoading } = useSWR<{ objects: Row[] }>("/api/objects?all=1", fetcher);
   const [studio, setStudio] = useState<StudioTarget | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
-  const { ai } = useAiStatus();
+  const { ai, vision } = useAiStatus();
 
   async function patch(id: string, body: Record<string, unknown>) {
     try {
@@ -56,7 +56,7 @@ export function ObjectManager() {
         <Button variant="outline" onClick={() => setStudio({ kind: "new", source: "photo" })}>
           <Sparkles className="h-4 w-4" />
           从照片生成
-          {ai && !ai.vision && <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">未配置</span>}
+          {ai && !vision && <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">未配置</span>}
         </Button>
       </div>
 

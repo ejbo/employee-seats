@@ -96,6 +96,19 @@ function messageIn(body: string): string {
 
 export const looksLikeJson = (body: string) => /^\s*[[{]/.test(body);
 
+/**
+ * 把文字里出现的 API key 换成 ••••（有的服务商会在报错里原样回显 key）：写日志、拼报错前都先过一遍。
+ * 同时处理 URL 编码过的写法。key 为空时原样返回。
+ */
+export function scrubKey(text: string, apiKey: string | null | undefined): string {
+  const key = apiKey?.trim();
+  if (!key || key.length < 4 || !text) return text;
+  let out = text.split(key).join("••••");
+  const encoded = encodeURIComponent(key);
+  if (encoded !== key) out = out.split(encoded).join("••••");
+  return out;
+}
+
 export const isKeyProblem = (status: number, body: string) => status === 401 || KEY_PROBLEM.test(messageIn(body));
 
 export const NOT_AN_API = "这个地址看起来不是 AI 接口。检查 Base URL，通常以 /v1 结尾。";

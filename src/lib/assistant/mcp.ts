@@ -1,5 +1,4 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -11,54 +10,24 @@ import { isGuestAccount } from "@/lib/demo/mode";
 import { fileLimits } from "@/lib/demo/guest";
 import { parseUpload } from "@/lib/import/parse";
 import { runAssistantTool, toolSchemas, executeProposal, requireOffice, type AssistantTool } from "./service";
-import { anyMcpToken, findMcpToken, touchMcpToken } from "./mcp-tokens";
 import { executeSchema, fileSchema, MCP_INSTRUCTIONS, mcpToolDefinitions } from "./mcp-tools";
+import { matchCredential, type McpCredential } from "./mcp-credentials";
 
-const credentialsSchema = z.array(z.object({ tokenHash: z.string().toLowerCase().regex(/^[0-9a-f]{64}$/), userId: z.string().min(1) })).max(100);
-export type McpCredential = z.infer<typeof credentialsSchema>[number];
-
-/** 解析 MCP_CREDENTIALS；未设置 / 为空返回 null（MCP 关闭），格式错误抛出（启动配置错误，不能静默放行）。 */
-export function parseMcpCredentials(raw: string | undefined): McpCredential[] | null {
-  if (!raw?.trim()) return null;
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    throw new Error("MCP_CREDENTIALS 不是合法的 JSON");
-  }
-  const parsed = credentialsSchema.safeParse(json);
-  if (!parsed.success) throw new Error(`MCP_CREDENTIALS 格式错误：需要 [{ "tokenHash": "<64 位 SHA-256 十六进制>", "userId": "<用户 id>" }]`);
-  return parsed.data.length ? parsed.data : null;
-}
-
-/** 按 Bearer token 的 SHA-256 找凭据（逐个常量时间比较，不提前返回）。 */
-export function matchCredential(credentials: McpCredential[], token: string): McpCredential | null {
-  const digest = createHash("sha256").update(token).digest();
-  let found: McpCredential | null = null;
-  for (const c of credentials) if (timingSafeEqual(digest, Buffer.from(c.tokenHash, "hex"))) found ??= c;
-  return found;
-}
+export { parseMcpCredentials, matchCredential, type McpCredential } from "./mcp-credentials";
 
 /**
- * MCP 请求的身份：Bearer token → 绑定的现有用户。先查「MCP 接入」页建的令牌（库里存 SHA-256），
- * 再查 MCP_CREDENTIALS。每次请求重新读用户行，停用账号立即失效；演示模式的共享访客账号永远不能用 MCP。
+ * MCP 请求的身份：Bearer token → MCP_CREDENTIALS 里绑定的现有用户（凭据由 `pnpm mcp:token` 生成）。
+ * 每次请求重新读用户行，停用账号立即失效；演示模式的共享访客账号永远不能用 MCP。
  */
-export async function mcpActor(req: Request, credentials: McpCredential[] | null): Promise<Actor> {
+export async function mcpActor(req: Request, credentials: McpCredential[]): Promise<Actor> {
   const supplied = req.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!supplied || supplied.length < 32 || supplied.length > 512) throw new ApiError(401, "unauthenticated");
-  const dbToken = await findMcpToken(prisma, supplied);
-  const userId = dbToken?.userId ?? (credentials ? matchCredential(credentials, supplied)?.userId : undefined);
+  const userId = matchCredential(credentials, supplied)?.userId;
   if (!userId) throw new ApiError(401, "unauthenticated");
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true, employeeNo: true, role: true, isActive: true, provider: true, subject: true } });
   if (!user?.isActive) throw new ApiError(401, "unauthenticated");
   if (isGuestAccount(user)) throw new ApiError(403, "demo_forbidden");
-  if (dbToken) await touchMcpToken(prisma, dbToken);
   return { id: user.id, name: user.name, email: user.email, employeeNo: user.employeeNo, role: user.role, canChangePassword: false, guest: false };
-}
-
-/** MCP 端点开着吗：库里有令牌，或设置了 MCP_CREDENTIALS。 */
-export async function mcpEnabled(credentials: McpCredential[] | null): Promise<boolean> {
-  return Boolean(credentials) || (await anyMcpToken(prisma));
 }
 
 export async function handleMcp(req: Request, actor: Actor) {

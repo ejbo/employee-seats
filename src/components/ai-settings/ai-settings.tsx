@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { refreshAiStatus } from "@/hooks/use-ai-status";
 import { AdvancedDialog, describe } from "./advanced-dialog";
 import { ModelPicker, ProviderMark, recommendedFor } from "./model-picker";
 
@@ -24,16 +25,20 @@ const MIN_KEY_LENGTH = 8;
 const FEATURED = AI_PRESETS.filter((p) => p.featured);
 const MORE = AI_PRESETS.filter((p) => !p.featured && p.id !== CUSTOM_PRESET_ID);
 
+/** 每个槽位的模型给哪些功能用（标题旁一行小字）。 */
+export const AI_USES: Record<Slot, string[]> = { chat: ["AI 助手"], vision: ["户型图识别", "照片生成物件"] };
+
 /**
  * 「管理 → AI 模型」：主模型 + 可选的识图模型。服务商一行一个，粘贴 key 即连接（key 前缀认出别家时连到对的那家）；
- * 本机模型服务填地址即连接；自定义端点与改地址走完整表单。演示访客只读。
+ * 本机模型服务填地址即连接；自定义端点与改地址走完整表单。
  */
 export function AiSettings({ readOnly }: { readOnly: boolean }) {
   const router = useRouter();
   const { data, mutate, error } = useSWR<AiSettingsView>("/api/admin/ai", fetcher);
   const apply = async (view: AiSettingsView) => {
     await mutate(view, { revalidate: false });
-    // 顶栏的「AI 助手」状态在布局里算，刷新服务端组件
+    // 「AI 助手」的状态在布局里算，刷新服务端组件；用到 AI 状态的地方也刷新
+    await refreshAiStatus();
     router.refresh();
   };
   if (error) return <p className="mt-6 text-sm text-danger">{describe(error, "加载失败")}</p>;
@@ -83,8 +88,9 @@ function SlotSection({ slot, view, readOnly, onChange, borrowFrom = null }: { sl
   return (
     <section aria-labelledby={`ai-${slot}`}>
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 id={`ai-${slot}`} className="text-sm font-semibold">
+        <h2 id={`ai-${slot}`} className="flex items-baseline gap-2 text-sm font-semibold">
           {slot === "chat" ? "主模型" : "识图模型"}
+          <span className="text-xs font-normal text-muted-foreground">{AI_USES[slot].join(" · ")}</span>
         </h2>
         {slot === "vision" && (
           <label className="flex items-center gap-2 text-sm text-muted-foreground">

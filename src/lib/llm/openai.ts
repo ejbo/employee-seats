@@ -1,6 +1,6 @@
 import { LLMHttpError, type LLMCompleteOptions, type LLMCompletion, type LLMMessage, type LLMProvider } from "./types";
 import { acquireLlmSlot, completeDeadline } from "./limits";
-import { describeProviderFailure, NOT_AN_API } from "./connect";
+import { describeProviderFailure, NOT_AN_API, scrubKey } from "./connect";
 
 interface OpenAiChatResponse {
   choices: Array<{ message?: { content?: string | Array<{ type: string; text?: string }>; reasoning_content?: string; reasoning?: string }; finish_reason?: string }>;
@@ -77,7 +77,7 @@ export class OpenAiProvider implements LLMProvider {
         }
       }
       if (!res.ok) {
-        const text = await res.text().catch(() => "");
+        const text = scrubKey(await res.text().catch(() => ""), this.apiKey);
         console.error("[llm] openai-compatible error", res.status, text.slice(0, 500));
         throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text));
       }

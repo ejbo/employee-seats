@@ -232,7 +232,7 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
         />
       )}
 
-      <div data-ui className={`absolute bottom-3 flex gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur ${editing ? "right-3 flex-row" : "left-3 flex-col"}`}>
+      <div data-ui className={`absolute bottom-3 flex gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur ${editing ? "right-[4.5rem] flex-row" : "left-3 flex-col"}`}>
         <Button variant="ghost" size="icon-sm" aria-label="放大" onClick={() => void controlsRef.current?.zoom(controlsRef.current.camera.zoom * 0.4, true)}>
           <Plus className="h-4 w-4" />
         </Button>

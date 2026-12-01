@@ -3,7 +3,8 @@ import { z, ZodError } from "zod";
 import { prisma } from "@/lib/db";
 import { gateApi, guestPrecheck } from "@/lib/auth/guards";
 import { ApiError, apiError, parseBody } from "@/lib/api";
-import { isLLMConfigured, isLlmTimeout, LLMNetworkError } from "@/lib/llm";
+import { isLlmTimeout, LLMNetworkError } from "@/lib/llm";
+import { requestAi } from "@/lib/llm/byok";
 import { recognizeFloorPlan } from "@/lib/ai/floorplan-recognize";
 import { writeAudit } from "@/lib/audit";
 
@@ -16,18 +17,19 @@ const bodySchema = z.object({
   hints: z.string().max(500).optional(),
 });
 
+/** 户型图识别：办公室管理员；演示访客在可编辑的办公室里用自己的 key（llm/byok.ts）。 */
 export async function POST(req: Request) {
   try {
-    const refused = await guestPrecheck({ guest: "deny" });
+    const refused = await guestPrecheck();
     if (refused) return refused;
     const body = await parseBody(req, bodySchema);
     const floor = await prisma.floor.findUnique({ where: { id: body.floorId }, select: { id: true, name: true, officeId: true } });
     if (!floor) throw new ApiError(404, "not_found");
-    const gate = await gateApi({ office: floor.officeId, need: "MANAGER", guest: "deny" });
+    const gate = await gateApi({ office: floor.officeId, need: "MANAGER" });
     if (!gate.ok) return gate.response;
-    if (!(await isLLMConfigured("vision"))) throw new ApiError(503, "ai_not_configured", { message: "AI 模型未配置：管理员在「管理 → AI 模型」设置" });
+    const provider = await requestAi(gate.actor, req.headers, "vision", { required: true });
     const started = Date.now();
-    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal });
+    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal, provider });
     await writeAudit(prisma, gate.actor, {
       action: "floorplan.recognize",
       targetType: "floor",
@@ -40,7 +42,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof ApiError) return apiError(e);
     if (e instanceof LLMNetworkError || isLlmTimeout(e) || (e instanceof Error && !(e instanceof ZodError))) {
-      // 模型侧的任何失败（鉴权 / 限流 / 网络 / 没返回 JSON）都以可读信息返回给前端
+      // 模型侧的任何失败（鉴权 / 限流 / 网络 / 没返回 JSON）都以可读信息返回给前端（访客的 key 已在 byok.ts 里抹掉）
       return apiError(new ApiError(502, "ai_failed", { message: (e as Error).message }));
     }
     return apiError(e);

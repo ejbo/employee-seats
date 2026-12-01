@@ -3,7 +3,7 @@
  * 出站请求都走 llmFetch（遵守 HTTPS_PROXY / NO_PROXY）；报错翻译成能照着做的话，非 JSON 响应体不回显。
  */
 import { llmFetch } from "./egress";
-import { describeProviderFailure, isKeyProblem, looksLikeJson, NOT_AN_API, pickModel, toModelList, type AiModelInfo } from "./connect";
+import { describeProviderFailure, isKeyProblem, looksLikeJson, NOT_AN_API, pickModel, scrubKey, toModelList, type AiModelInfo } from "./connect";
 import { providerFor } from "./index";
 import type { AiKind, AiPreset } from "./presets";
 import type { LLMMessage } from "./types";
@@ -16,6 +16,8 @@ export interface AiDraft {
   baseUrl: string;
   apiKey: string | null;
   model?: string;
+  /** 出站请求用的 fetch（默认 llmFetch；访客自带 key 时换成不跟随重定向的版本，见 byok.ts） */
+  fetchImpl?: typeof fetch;
 }
 
 export interface ModelDiscovery {
@@ -34,12 +36,12 @@ export class AiConnectError extends Error {
   }
 }
 
-async function get(url: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
+async function get(d: AiDraft, url: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
   try {
-    const res = await llmFetch(url, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    return { status: res.status, body: await res.text().catch(() => "") };
+    const res = await (d.fetchImpl ?? llmFetch)(url, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+    return { status: res.status, body: scrubKey(await res.text().catch(() => ""), d.apiKey) };
   } catch (e) {
-    throw new AiConnectError(e instanceof Error ? e.message : "连接失败");
+    throw new AiConnectError(scrubKey(e instanceof Error ? e.message : "连接失败", d.apiKey));
   }
 }
 
@@ -51,7 +53,7 @@ async function listOpenAi(d: AiDraft): Promise<ModelDiscovery> {
   let failure: string | null = null;
   let listMissing = false;
   for (const address of addresses) {
-    const { status, body } = await get(`${address}/models`, headers);
+    const { status, body } = await get(d, `${address}/models`, headers);
     if (looksLikeJson(body) && isKeyProblem(status, body)) throw new AiConnectError(describeProviderFailure(d.name, status, body));
     if (status < 200 || status >= 300 || !looksLikeJson(body)) {
       failure ??= describeProviderFailure(d.name, status, body);
@@ -71,14 +73,14 @@ async function listOpenAi(d: AiDraft): Promise<ModelDiscovery> {
 
 /** OpenRouter 的模型列表谁都能看，列出来不代表 key 有效。 */
 async function assertOpenRouterKey(d: AiDraft, address: string, headers: Record<string, string>) {
-  const { status, body } = await get(`${address}/key`, headers);
+  const { status, body } = await get(d, `${address}/key`, headers);
   if (status === 401) throw new AiConnectError(describeProviderFailure(d.name, 401, body));
 }
 
 async function listAnthropic(d: AiDraft): Promise<ModelDiscovery> {
   const base = d.baseUrl.replace(/\/+$/, "");
   const headers: Record<string, string> = { "anthropic-version": "2023-06-01", ...(d.apiKey ? { "x-api-key": d.apiKey } : {}) };
-  const { status, body } = await get(`${base}/v1/models?limit=1000`, headers);
+  const { status, body } = await get(d, `${base}/v1/models?limit=1000`, headers);
   if (status >= 200 && status < 300 && looksLikeJson(body)) {
     const data = JSON.parse(body) as { data?: { id?: string; display_name?: string; created_at?: string }[] };
     return { models: toModelList((data.data ?? []).map((m) => ({ id: m.id, name: m.display_name, created: m.created_at }))), baseUrl: base };
@@ -105,7 +107,7 @@ export interface TestResult {
 
 /** 最短的一次对话；withImage 时附一张小图。失败抛 AiConnectError（服务商的原话已翻译）。 */
 export async function testModel(d: AiDraft & { model: string }, withImage = false): Promise<TestResult> {
-  const provider = providerFor({ provider: d.kind === "anthropic" ? "anthropic" : "openai-compatible", apiKey: d.apiKey ?? undefined, baseUrl: d.baseUrl, model: d.model, name: d.name });
+  const provider = providerFor({ provider: d.kind === "anthropic" ? "anthropic" : "openai-compatible", apiKey: d.apiKey ?? undefined, baseUrl: d.baseUrl, model: d.model, name: d.name }, d.fetchImpl);
   const prompt = "Reply with the single word OK.";
   const messages: LLMMessage[] = [{ role: "user", content: withImage ? [{ type: "image", mime: "image/png", base64: TEST_IMAGE }, { type: "text", text: prompt }] : prompt }];
   const started = Date.now();
@@ -113,7 +115,7 @@ export async function testModel(d: AiDraft & { model: string }, withImage = fals
     const r = await provider.complete({ messages, maxTokens: 64 });
     return { ms: Date.now() - started, model: d.model, reply: r.text.trim().slice(0, 120) };
   } catch (e) {
-    throw new AiConnectError(e instanceof Error ? e.message : "测试失败");
+    throw new AiConnectError(scrubKey(e instanceof Error ? e.message : "测试失败", d.apiKey));
   }
 }
 
@@ -121,10 +123,10 @@ export async function testModel(d: AiDraft & { model: string }, withImage = fals
  * 只凭 key 连接一个预设：依次试主地址与备用地址（区域限定的 key 只在一处能用），列模型、挑起步模型；
  * 不给列模型的服务商就用推荐模型逐个发一句话，找到第一个能答的。
  */
-export async function connectPreset(preset: AiPreset, apiKey: string | null, addresses: string[]): Promise<{ baseUrl: string; model: string; models: AiModelInfo[]; listUnavailable?: boolean }> {
+export async function connectPreset(preset: AiPreset, apiKey: string | null, addresses: string[], fetchImpl?: typeof fetch): Promise<{ baseUrl: string; model: string; models: AiModelInfo[]; listUnavailable?: boolean }> {
   let failure: unknown = null;
   for (const address of addresses) {
-    const draft: AiDraft = { name: preset.name, kind: preset.kind, baseUrl: address, apiKey };
+    const draft: AiDraft = { name: preset.name, kind: preset.kind, baseUrl: address, apiKey, fetchImpl };
     try {
       const found = await listModels(draft);
       if (found.listUnavailable) {

@@ -17,7 +17,7 @@ export default async function OfficePage({ params }: { params: Promise<{ officeI
   const free = office.total - office.occupied - office.disabled - office.reserved;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
+    <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
       <div className="text-xs text-muted-foreground">
         {[office.region, office.city].filter(Boolean).join(" · ")}
       </div>

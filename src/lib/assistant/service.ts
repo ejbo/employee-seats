@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import type { Actor } from "@/lib/auth/guards";
 import { effectiveOfficeRank, isAdmin } from "@/lib/permissions";
 import { actorLabel, writeAudit, writeAuditMany, type Db } from "@/lib/audit";
-import { isGuestAccount } from "@/lib/demo/mode";
+import { guestOfficeAccess, guestOfficeCapabilities, isGuestAccount } from "@/lib/demo/mode";
 import { loadImportSnapshot, applyImportInTransaction } from "@/lib/import/apply";
 import { computeImportDiff } from "@/lib/import/diff";
 import { accountMatchKey } from "@/lib/employee-key";
@@ -34,13 +34,19 @@ const planSchema = z.discriminatedUnion("kind", [
 ]);
 
 /**
- * 每次读写前（含执行事务内）重新核对账号与办公室授权：停用账号、撤销授权立即生效。
- * 演示访客一律拒绝（助手 / MCP 不对访客开放）。rank 默认 MANAGER。
+ * 每次读写前（含执行事务内）重新核对账号与办公室授权：停用账号、撤销授权立即生效。rank 默认 MANAGER。
+ * 演示访客（只能经助手、带自己的 key 来；MCP 不对访客开放）按办公室归属收窄，与界面相同（demo/mode.ts）：
+ * 示例办公室可编辑、自己建的可管理、别人建的只读。
  */
 export async function requireOffice(db: Db, actor: Actor, officeId: string, rank = 2) {
   const user = await db.user.findUnique({ where: { id: actor.id }, select: { isActive: true, role: true, provider: true, subject: true } });
   if (!user?.isActive) throw new ApiError(401, "unauthenticated");
-  if (actor.guest || isGuestAccount(user)) throw new ApiError(403, "demo_forbidden");
+  if (actor.guest || isGuestAccount(user)) {
+    const office = await db.office.findUnique({ where: { id: officeId }, select: { createdById: true, description: true } });
+    if (!office) throw new ApiError(404, "not_found");
+    if (guestOfficeCapabilities(guestOfficeAccess(office, actor.id)).rank < rank) throw new ApiError(403, "forbidden", { message: "演示中这个办公室只读：示例办公室和你自己建的办公室可以修改" });
+    return;
+  }
   const grant = isAdmin(user.role) ? null : await db.officePermission.findUnique({ where: { userId_officeId: { userId: actor.id, officeId } } });
   if (effectiveOfficeRank(user.role, grant?.role) < rank) throw new ApiError(403, "forbidden", { message: "没有该办公室的操作权限" });
 }
@@ -51,7 +57,7 @@ async function rosterState(db: Db, actor: Actor, input: z.infer<typeof rosterInp
   snapshot.seats.sort((a, b) => a.id.localeCompare(b.id));
   snapshot.employees.sort((a, b) => a.id.localeCompare(b.id));
   snapshot.departmentNames.sort();
-  const diff = computeImportDiff({ ...input, snapshot, actorIsAdmin: isAdmin(actor.role) });
+  const diff = computeImportDiff({ ...input, snapshot, actorIsAdmin: isAdmin(actor.role) && !actor.guest });
   const touched = new Set(input.rows.map((r) => accountMatchKey(r.employeeNo)));
   const sourceOffices = new Set(snapshot.employees.filter((e) => touched.has(e.employeeKey) && e.seat).map((e) => e.seat!.officeId));
   for (const officeId of sourceOffices) await requireOffice(db, actor, officeId);
@@ -102,10 +108,10 @@ export const toolDescriptions: Record<AssistantTool, string> = {
 };
 
 export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  if (actor.guest) throw new ApiError(403, "demo_forbidden");
   if (name === "list_offices") {
-    const offices = await prisma.office.findMany({ select: { id: true, name: true, city: true, region: true, floors: { select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }, permissions: { where: { userId: actor.id }, select: { role: true } } }, orderBy: [{ region: "asc" }, { city: "asc" }, { sortOrder: "asc" }, { name: "asc" }] });
-    return { offices: offices.map(({ permissions, ...o }) => ({ ...o, canManage: effectiveOfficeRank(actor.role, permissions[0]?.role) >= 2 })) };
+    const offices = await prisma.office.findMany({ select: { id: true, name: true, city: true, region: true, createdById: true, description: true, floors: { select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }, permissions: { where: { userId: actor.id }, select: { role: true } } }, orderBy: [{ region: "asc" }, { city: "asc" }, { sortOrder: "asc" }, { name: "asc" }] });
+    const rank = (o: (typeof offices)[number]) => (actor.guest ? guestOfficeCapabilities(guestOfficeAccess(o, actor.id)).rank : effectiveOfficeRank(actor.role, o.permissions[0]?.role));
+    return { offices: offices.map((o) => ({ id: o.id, name: o.name, city: o.city, region: o.region, floors: o.floors, canManage: rank(o) >= 2 })) };
   }
   if (name === "find_employees") {
     const input = toolSchemas.find_employees.parse(raw);
@@ -133,6 +139,8 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
     return { download: { filename, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64: buffer.toString("base64") } };
   }
   if (name === "recognize_floorplan") {
+    // 只给 MCP 用（服务器配置的模型）；访客的识图走 /api/ai/floorplan/recognize（自带 key）
+    if (actor.guest) throw new ApiError(403, "demo_forbidden");
     const input = toolSchemas.recognize_floorplan.parse(raw);
     const floor = await prisma.floor.findUnique({ where: { id: input.floorId } });
     if (!floor) throw new ApiError(404, "not_found");
@@ -173,7 +181,6 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
 }
 
 export async function executeProposal(actor: Actor, token: string) {
-  if (actor.guest) throw new ApiError(403, "demo_forbidden");
   let envelope;
   try { envelope = verifyProposal(token, actor.id, env.AUTH_SECRET); } catch (e) { throw new ApiError(400, e instanceof Error ? e.message : "invalid_proposal"); }
   const plan = planSchema.parse(envelope.payload);

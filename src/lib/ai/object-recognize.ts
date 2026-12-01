@@ -1,6 +1,6 @@
 /** 照片 → GeneratedObject（服务端调用视觉模型）。支持带上一次结果 + 反馈的再生成。 */
 import { getProvider } from "@/lib/llm";
-import type { LLMMessage, LLMPart } from "@/lib/llm";
+import type { LLMMessage, LLMPart, LLMProvider } from "@/lib/llm";
 import { explainParseFailure, extractJsonObject } from "@/lib/llm/json";
 import { generatedObjectSchema, OBJECT_SYSTEM_PROMPT, type GeneratedObject } from "./object-spec-schema";
 
@@ -10,10 +10,12 @@ export interface RecognizeObjectInput {
   previous?: GeneratedObject;
   feedback?: string;
   signal?: AbortSignal;
+  /** 用哪个模型（路由按请求选好，见 llm/byok.ts::requestAi）；缺省 = 服务器配置的识图模型 */
+  provider?: LLMProvider;
 }
 
 export async function recognizeObject(input: RecognizeObjectInput): Promise<{ result: GeneratedObject; raw: string }> {
-  const provider = await getProvider("vision");
+  const provider = input.provider ?? (await getProvider("vision"));
   const parts: LLMPart[] = [{ type: "image", mime: input.image.mime, base64: input.image.base64 }, { type: "text", text: `请把这个物件建成参数化模型。${input.prompt ? `要求：${input.prompt}` : ""}` }];
   const messages: LLMMessage[] = [{ role: "user", content: parts }];
   if (input.previous && input.feedback) {

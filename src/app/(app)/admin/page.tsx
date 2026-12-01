@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Boxes, Building2, ClipboardList, Palette, Plug, Sparkles, UserCog } from "lucide-react";
+import { Boxes, Building2, ClipboardList, Palette, Sparkles, UserCog } from "lucide-react";
 import { requireRole } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { isSuperAdmin } from "@/lib/permissions";
@@ -16,7 +16,6 @@ const CARDS = [
   { href: "/admin/audit", title: "变更记录", desc: "谁在何时改了什么", icon: ClipboardList, ready: true },
   { href: "/admin/objects", title: "自定义物件", desc: "手动搭建或照片生成的 3D 物件：新建、编辑、停用", icon: Boxes, ready: true },
   { href: "/admin/ai", title: "AI 模型", desc: "AI 助手与户型图、照片识别用的模型和 API key", icon: Sparkles, ready: true },
-  { href: "/settings/mcp", title: "MCP 接入", desc: "让 Claude、Cursor 等客户端用令牌查询和调整座位", icon: Plug, ready: true },
 ];
 
 export default async function AdminPage() {
@@ -25,7 +24,7 @@ export default async function AdminPage() {
   // 演示访客看不到账号与授权管理
   const cards = actor.guest ? CARDS.filter((c) => c.href !== "/admin/users") : CARDS;
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
+    <div className="mx-auto max-w-5xl px-6 pb-24 pt-8">
       <h1 className="text-xl font-semibold tracking-tight">管理</h1>
       <p className="mt-1 text-sm text-muted-foreground">仅管理员可见。</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">

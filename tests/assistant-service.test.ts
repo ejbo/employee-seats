@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   const db = {
-    user: { findUnique: vi.fn() }, officePermission: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn() }, officePermission: { findUnique: vi.fn() }, office: { findUnique: vi.fn(), findMany: vi.fn() },
     floor: { findUnique: vi.fn() }, employee: { findMany: vi.fn() },
     seat: { findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     auditLog: { findUnique: vi.fn(), create: vi.fn(), createMany: vi.fn() },
@@ -70,15 +70,67 @@ describe("assistant shared authorization and execution", () => {
     db.user.findUnique.mockResolvedValue({ isActive: false, role: "ADMIN" });
     await expect(preview()).rejects.toMatchObject({ status: 401 });
   });
-  it("never lets the shared demo guest preview or execute", async () => {
-    await expect(runAssistantTool({ ...actor, guest: true }, "list_offices", {})).rejects.toMatchObject({ status: 403, code: "demo_forbidden" });
-    const p = await preview();
-    await expect(executeProposal({ ...actor, guest: true }, p.token!)).rejects.toMatchObject({ code: "demo_forbidden" });
-    // 访客账号的行（provider demo / subject guest）在库里重新核对时同样被拒
+});
+
+describe("demo guests (bring-your-own-key assistant) get the same office narrowing as the UI", () => {
+  const guest = { id: "guest", name: "访客", email: null, employeeNo: null, role: "ADMIN" as const, canChangePassword: false, guest: true };
+  const SAMPLE = { createdById: null, description: "示例数据 · 华东总部" };
+  const OWN = { createdById: "guest", description: "" };
+  const SOMEONE_ELSES = { createdById: "owner", description: "" };
+  const offices: Record<string, { createdById: string | null; description: string }> = {};
+  beforeEach(() => {
     db.user.findUnique.mockResolvedValue({ isActive: true, role: "ADMIN", provider: "demo", subject: "guest" });
-    await expect(preview()).rejects.toMatchObject({ code: "demo_forbidden" });
+    db.office.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => offices[where.id] ?? null);
+    offices.north = SAMPLE;
+    offices.south = SAMPLE;
+  });
+  const guestPreview = async () => (await runAssistantTool(guest, "preview_move", { sourceFloorId: "2F", targetFloorId: "3F" })).proposal as AssistantProposal;
+
+  it("may preview and execute inside sample offices", async () => {
+    const p = await guestPreview();
+    expect(p.token).toBeTruthy();
+    await executeProposal(guest, p.token!);
+    expect(db.seat.update).toHaveBeenCalledTimes(2);
+    expect(db.officePermission.findUnique).not.toHaveBeenCalled();
+  });
+  it("may move people into an office the guest created", async () => {
+    offices.south = OWN;
+    await expect(guestPreview()).resolves.toMatchObject({ token: expect.any(String) });
+  });
+  it("is refused on offices created by other accounts (read-only), even with the ADMIN role", async () => {
+    offices.south = SOMEONE_ELSES;
+    await expect(guestPreview()).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    offices.south = SAMPLE;
+    offices.north = SOMEONE_ELSES;
+    await expect(guestPreview()).rejects.toMatchObject({ status: 403 });
     expect(db.seat.update).not.toHaveBeenCalled();
   });
+  it("rechecks office ownership inside the execution transaction", async () => {
+    const p = await guestPreview();
+    offices.south = SOMEONE_ELSES;
+    await expect(executeProposal(guest, p.token!)).rejects.toMatchObject({ status: 403 });
+    expect(db.seat.updateMany).not.toHaveBeenCalled();
+  });
+  it("narrows the guest account even when the actor flag is missing (row rechecked in the database)", async () => {
+    offices.south = SOMEONE_ELSES;
+    await expect(runAssistantTool({ ...guest, guest: false }, "preview_move", { sourceFloorId: "2F", targetFloorId: "3F" })).rejects.toMatchObject({ status: 403 });
+  });
+  it("lists offices with canManage following the demo rules", async () => {
+    db.office.findMany.mockResolvedValue([
+      { id: "s", name: "示例", city: "上海", region: "华东", ...SAMPLE, floors: [], permissions: [] },
+      { id: "o", name: "我的", city: "上海", region: "华东", ...OWN, floors: [], permissions: [] },
+      { id: "x", name: "别人的", city: "上海", region: "华东", ...SOMEONE_ELSES, floors: [], permissions: [] },
+    ]);
+    const { offices: listed } = (await runAssistantTool(guest, "list_offices", {})) as { offices: { id: string; canManage: boolean; createdById?: unknown }[] };
+    expect(listed.map((o) => [o.id, o.canManage])).toEqual([["s", true], ["o", true], ["x", false]]);
+    expect(listed[0]).not.toHaveProperty("createdById");
+  });
+  it("never runs the server-configured vision model for a guest", async () => {
+    await expect(runAssistantTool(guest, "recognize_floorplan", { floorId: "2F", image: { mime: "image/png", base64: "x".repeat(200) } })).rejects.toMatchObject({ code: "demo_forbidden" });
+  });
+});
+
+describe("execution receipts", () => {
   it("records the account label (email / employee no.) on the execution receipt", async () => {
     const p = await preview();
     await executeProposal(actor, p.token!);

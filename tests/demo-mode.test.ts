@@ -48,6 +48,11 @@ describe("demo settings", () => {
     expect(lower.maxBodyBytes).toBe(3 * 1024 * 1024);
   });
 
+  it("limits guests' own-key AI calls per hour (30 unless DEMO_AI_CALLS_PER_HOUR says otherwise)", () => {
+    expect(resolveDemoSettings(ENV)!.aiCallsPerHour).toBe(30);
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI_CALLS_PER_HOUR: 5 })!.aiCallsPerHour).toBe(5);
+  });
+
   it("refuses bodies above the cap only when the length is known", () => {
     expect(bodyTooLarge("6291457", 6 * 1024 * 1024)).toBe(true);
     expect(bodyTooLarge("6291456", 6 * 1024 * 1024)).toBe(false);
@@ -132,6 +137,19 @@ describe("rate limiter", () => {
     t += 3_600_000;
     for (let i = 0; i < 6; i++) expect(rl.take("1.2.3.4").ok).toBe(true);
     expect(rl.take("1.2.3.4").ok).toBe(false);
+  });
+
+  it("supports longer windows (hourly AI quota for guests)", () => {
+    let t = 0;
+    const rl = new RateLimiter(30, () => t, 10_000, 3_600_000);
+    for (let i = 0; i < 30; i++) expect(rl.take("ip").ok).toBe(true);
+    const refused = rl.take("ip");
+    expect(refused.ok).toBe(false);
+    expect(refused.retryAfterSec).toBe(120);
+    t += 119_000;
+    expect(rl.take("ip").ok).toBe(false);
+    t += 1_000;
+    expect(rl.take("ip").ok).toBe(true);
   });
 
   it("forgets the least recently used keys when it holds too many", () => {

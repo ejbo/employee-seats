@@ -60,7 +60,7 @@ export default async function HomePage() {
   const maxCols = Math.min(4, Math.max(2, offices.length));
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
+    <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">总览</h1>

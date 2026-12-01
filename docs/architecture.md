@@ -229,6 +229,26 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
   saved for, and a keyless vision setting borrows the main key only at the very same address. A key that
   can no longer be decrypted (rotated `AUTH_SECRET`) counts as not configured and asks for a new one.
   Changes are audited (`ai.update` / `ai.remove`) without keys.
+- **Where the key is asked for**: besides the full page (also in the admin user menu), every feature that needs
+  AI and finds none offers it in place (`components/ai-settings/ai-key-form.tsx`): the assistant window, the
+  floor-plan wizard's recognition step and 「从照片生成」 in the object studio show admins a compact provider +
+  key + model form that calls the same `/api/admin/ai/connect` (same key detection and validation, same stored
+  setting) plus a link to `/admin/ai?back=<current page>`; everyone else sees one line. `/api/ai/status`
+  feeds these (`useAiStatus`, which also exposes the request headers for guests' own keys).
+- **Request-scoped model choice** (`src/lib/llm/byok.ts::requestAi`): every AI route asks for the model of the
+  current request. Signed-in users get the server configuration. Demo guests only ever get their own key
+  (bring-your-own-key, below); the server configuration is never used for them.
+- **Guest bring-your-own-key** (demo mode): the guest pastes a key into the same compact form (or the guest view
+  of `/admin/ai`); it is kept in that browser's localStorage (`lib/ai/byok-client.ts`) and sent with each AI
+  request as `x-ai-key` / `x-ai-provider` / `x-ai-region` / `x-ai-model` (`byok-shared.ts`). The server uses it
+  for that request only: it is never stored, audited, logged or echoed, and provider error texts are scrubbed of
+  it (`connect.ts::scrubKey`, applied in both providers and in discovery). SSRF guard: guests can only name a
+  preset with an official https address (`GUEST_PRESETS`: no custom endpoint, no Ollama / LM Studio / vLLM) and
+  an index into that preset's official addresses; the URL is looked up server-side, the guest connect route
+  rejects any extra body field, and guest requests use a fetch that refuses redirects. The model must be a preset
+  model or one the provider lists (lists cached per provider, never per key). Guest AI calls are rate-limited
+  per IP and hour (`DEMO_AI_CALLS_PER_HOUR`, default 30) on top of the per-minute demo limits; MCP stays closed
+  to guests.
 - **Provider presets** (`src/lib/llm/presets.ts`, logos in `public/providers/`): OpenAI, Claude, Gemini,
   DeepSeek, 通义千问, 智谱 GLM, Kimi, 豆包 up front; Grok, OpenRouter, Mistral, Groq, Z.ai, MiniMax,
   硅基流动, Meta, Ollama, LM Studio, vLLM under 「更多」; plus custom OpenAI- or Anthropic-compatible
@@ -273,24 +293,30 @@ endpoint: `list_offices`, `find_employees`, `list_seats`, `preview_roster`, `pre
 - **Permissions** are today's: reads follow what any signed-in user can see; changes need office `MANAGER`
   (a move needs it on both the source and the target office); inactive accounts and revoked grants are
   refused at preview and at execution. Moves never displace other people.
-- **Assistant** (`/api/assistant/*`, top-bar 「AI 助手」): the model picks one tool per turn and sees only the
+- **Assistant** (`/api/assistant/*`, 「AI 助手」 in the bottom-right corner): the model picks one tool per turn and sees only the
   tool definitions, the user's office list and query results; it cannot execute proposals. Uploaded
   CSV / XLSX rosters are kept server-side and passed to the tools whole. Floor-plan images and import
   packages open the import wizard on the chosen floor.
-- **Assistant entry**: the top-bar button is there for every signed-in user. Without a configured model
-  an admin's click goes to `/admin/ai` and everyone else gets a one-line note in the panel.
-- **MCP** (`POST /api/mcp`): stateless Streamable HTTP with JSON responses via the official TypeScript SDK.
-  Personal access tokens are created on 「MCP 接入」 (`/settings/mcp`, user menu and an `/admin` card):
-  `esk_` + 32 random bytes, shown once, stored as SHA-256 with the last four characters, created / last-used
-  times (`McpToken`, `src/lib/assistant/mcp-tokens.ts`). A token acts as its user with that user's current
-  permissions; revoking deletes the row. Admins can list and revoke everyone's tokens; creation and
-  revocation are audited. `MCP_CREDENTIALS` (SHA-256 hashes → user ids) still works alongside. The endpoint
-  is off (404) unless a database token exists or `MCP_CREDENTIALS` is set; browser origins must match
-  `AUTH_URL` or `MCP_ALLOWED_ORIGINS`. The page shows the endpoint (derived from `AUTH_URL`, so it includes
-  the base path), the tool list (`mcp-tools.ts`, shared with `tools/list`) and client snippets.
-- **Demo mode**: the guest account is refused by every assistant route, by MCP, by the recognition APIs,
-  the AI settings writes and the token routes (`403 demo_forbidden`). The entry points stay visible: the
-  assistant panel opens with a one-line note, and `/admin/ai` and `/settings/mcp` render read-only.
+- **Assistant window** (`components/assistant/`): a launcher in the bottom-right corner for every signed-in
+  user opens a non-modal floating window (`components/ui/floating-window.tsx`): no overlay, the page stays fully
+  usable, drag by the title bar, resize from edges and corners, minimise to a title bar, close (the conversation
+  stays mounted); key presses inside the window don't reach the page's shortcuts and Esc closes it; position,
+  size and open state are remembered per browser (`stores/assistant-window-store.ts`, localStorage). Narrow
+  screens get an undimmed bottom sheet. Right-docked floor panels and the 3D editing toolbar leave the corner
+  free. The window's content follows `AssistantState` (app layout): chat when a model is available, the compact
+  key form for admins (`setup`) and guests without a key (`byok`), one line otherwise.
+- **MCP** (`POST /api/mcp`): stateless Streamable HTTP with JSON responses via the official TypeScript SDK,
+  configured in code: `MCP_CREDENTIALS` maps SHA-256 token hashes to existing user ids
+  (`mcp-credentials.ts`). `pnpm mcp:token -- --user <email|id>` (`scripts/mcp-token.ts`) creates an `esk_` +
+  32-byte token, prints it once with the entry to add (merged into an existing value with `--existing`) and
+  client snippets for Claude Code, Claude Desktop and Cursor, with the endpoint derived from `AUTH_URL` (base
+  path included). A token acts as its user with that user's current permissions; revoking = removing the entry.
+  The endpoint is off (404) without `MCP_CREDENTIALS`; browser origins must match `AUTH_URL` or
+  `MCP_ALLOWED_ORIGINS`; the demo guest account is always refused (403).
+- **Demo mode**: guests use the assistant only with their own key (see AI features). Previews and executions
+  go through `requireOffice`, which narrows the guest exactly like the UI (`demo/mode.ts`): sample offices
+  editable, guest-created offices manageable, offices created by other accounts read-only, rechecked inside the
+  execution transaction; `list_offices` reports `canManage` by the same rule.
 
 See [office-import-and-assistant.md](office-import-and-assistant.md) (Chinese) for usage and MCP setup.
 
@@ -311,7 +337,8 @@ layout diffing, decor migration, rectilinear geometry, wall derivation, rooms, s
 and renumbering, room fill, LLM JSON extraction, floor-plan normalization, workstation recognition and
 tiling, the object DSL and the built-in library (every item's spec, size, 2D glyph and mounting rules,
 workstation dressing), stairs / elevator fixtures, 3D building, the assistant's previews and execution
-(permissions, expiry, tampering, replays), the MCP transport through the real SDK (environment and
-database tokens, revocation, guests), AI provider presets and key detection, key encryption, the
-database-over-env precedence and the guest refusals on the AI settings and token routes. Tests need no
-database.
+(permissions, expiry, tampering, replays, the demo guest's office narrowing), the MCP transport through the
+real SDK and the generated credentials, AI provider presets and key detection, key encryption, the
+database-over-env precedence, the guest refusals on the AI settings routes, guest bring-your-own-key (SSRF
+guard, the key never reaching the database / audit / logs / responses, the server model never used for guests,
+the hourly rate limit) and the floating window's geometry. Tests need no database.
