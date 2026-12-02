@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
-import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,8 @@ export function EmployeeFormDialog({
   trigger?: React.ReactNode;
   onSaved?: () => void;
 }) {
+  const t = useT("employees");
+  const tAll = useT();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<EmployeeFormValues>(employee ?? EMPTY);
   const [pending, setPending] = useState(false);
@@ -55,15 +57,15 @@ export function EmployeeFormDialog({
     try {
       if (mode === "create") {
         await api("/api/employees", { method: "POST", json: values });
-        toast.success("已新建员工");
+        toast.success(t("form.created"));
       } else if (employee) {
         await api(`/api/employees/${employee.id}`, { method: "PATCH", json: values });
-        toast.success("已保存");
+        toast.success(tAll("common.saved"));
       }
       setOpen(false);
       onSaved?.();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "保存失败") : "保存失败");
+      toast.error(tAll.error(err, tAll("common.saveFailed")));
     } finally {
       setPending(false);
     }
@@ -75,30 +77,30 @@ export function EmployeeFormDialog({
         {trigger ?? (
           <Button>
             <Plus className="h-4 w-4" />
-            新建员工
+            {t("form.create")}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{mode === "create" ? "新建员工" : "编辑员工"}</DialogTitle>
-          <DialogDescription>工号是唯一身份；部门不存在时会自动创建。</DialogDescription>
+          <DialogTitle>{mode === "create" ? t("form.create") : t("form.edit")}</DialogTitle>
+          <DialogDescription>{t("form.description")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="emp-no">工号</Label>
-              <Input id="emp-no" value={values.employeeNo} onChange={set("employeeNo")} placeholder="如 00123456" required className="font-mono" />
+              <Label htmlFor="emp-no">{t("field.employeeNo")}</Label>
+              <Input id="emp-no" value={values.employeeNo} onChange={set("employeeNo")} placeholder={t("form.employeeNoPlaceholder")} required className="font-mono" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="emp-name">姓名</Label>
+              <Label htmlFor="emp-name">{t("field.name")}</Label>
               <Input id="emp-name" value={values.name} onChange={set("name")} required />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="emp-dept">部门</Label>
-              <Input id="emp-dept" value={values.departmentName} onChange={set("departmentName")} list="employee-departments" placeholder="选择或输入新部门" />
+              <Label htmlFor="emp-dept">{t("field.department")}</Label>
+              <Input id="emp-dept" value={values.departmentName} onChange={set("departmentName")} list="employee-departments" placeholder={t("form.departmentPlaceholder")} />
               <datalist id="employee-departments">
                 {departments.map((d) => (
                   <option key={d.id} value={d.name} />
@@ -106,35 +108,35 @@ export function EmployeeFormDialog({
               </datalist>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="emp-team">团队</Label>
-              <Input id="emp-team" value={values.team} onChange={set("team")} placeholder="可选" />
+              <Label htmlFor="emp-team">{t("field.team")}</Label>
+              <Input id="emp-team" value={values.team} onChange={set("team")} placeholder={tAll("common.optional")} />
             </div>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="emp-title">职位</Label>
-              <Input id="emp-title" value={values.title} onChange={set("title")} placeholder="可选" />
+              <Label htmlFor="emp-title">{t("field.title")}</Label>
+              <Input id="emp-title" value={values.title} onChange={set("title")} placeholder={tAll("common.optional")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="emp-email">邮箱</Label>
-              <Input id="emp-email" value={values.email} onChange={set("email")} placeholder="可选" />
+              <Label htmlFor="emp-email">{t("field.email")}</Label>
+              <Input id="emp-email" value={values.email} onChange={set("email")} placeholder={tAll("common.optional")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="emp-phone">电话</Label>
-              <Input id="emp-phone" value={values.phone} onChange={set("phone")} placeholder="可选" />
+              <Label htmlFor="emp-phone">{t("field.phone")}</Label>
+              <Input id="emp-phone" value={values.phone} onChange={set("phone")} placeholder={tAll("common.optional")} />
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="emp-note">备注</Label>
-            <Textarea id="emp-note" value={values.note} onChange={set("note")} rows={2} placeholder="可选" />
+            <Label htmlFor="emp-note">{t("field.note")}</Label>
+            <Textarea id="emp-note" value={values.note} onChange={set("note")} rows={2} placeholder={tAll("common.optional")} />
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-              取消
+              {tAll("common.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {mode === "create" ? "创建" : "保存"}
+              {mode === "create" ? tAll("common.create") : tAll("common.save")}
             </Button>
           </div>
         </form>

@@ -21,6 +21,7 @@ import type { MapElement, RoomEl } from "@/lib/map/types";
 import type { RenderStyle } from "@/lib/map/render-style";
 import { useRenderPrefs } from "@/stores/render-prefs-store";
 import { useTheme } from "@/components/theme/theme-provider";
+import { useT } from "@/i18n/client";
 
 export interface FloorMap2DProps {
   scene: FloorScene;
@@ -41,6 +42,7 @@ const DRAG_THRESHOLD = 4;
 
 export function FloorMap2D({ scene, style = "standard", assignMode = false, onSeatClick, onBackgroundClick, svgRef, children }: FloorMap2DProps) {
   const { theme } = useTheme();
+  const t = useT("floor.map");
   const drawingOpacity = useRenderPrefs((s) => s.drawingOpacity);
   const enhance = useRenderPrefs((s) => s.enhance);
   const vectorOverlay = useRenderPrefs((s) => s.vectorOverlay);
@@ -289,13 +291,13 @@ export function FloorMap2D({ scene, style = "standard", assignMode = false, onSe
       )}
 
       <div data-ui className="absolute bottom-3 left-3 flex flex-col gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur">
-        <Button variant="ghost" size="icon-sm" aria-label="放大" onClick={() => zoomBy(1.4)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("zoomIn")} onClick={() => zoomBy(1.4)}>
           <Plus className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => zoomBy(1 / 1.4)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("zoomOut")} onClick={() => zoomBy(1 / 1.4)}>
           <Minus className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="适应窗口" onClick={() => fitToBounds(floorBounds, 32, true)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("fit")} onClick={() => fitToBounds(floorBounds, 32, true)}>
           <Maximize2 className="h-4 w-4" />
         </Button>
       </div>

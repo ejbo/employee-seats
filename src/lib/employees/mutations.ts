@@ -41,6 +41,7 @@ export async function createEmployee(actor: Actor, input: EmployeeInput) {
     targetType: "employee",
     targetId: created.id,
     after: { employeeNo, name: input.name, department: dept?.name ?? null },
+    // i18n-exempt: audit summary (stored in Chinese, CLAUDE.md › i18n)
     summary: `新建员工 ${input.name}（${employeeNo}）`,
   });
   return created;
@@ -96,6 +97,7 @@ export async function updateEmployee(actor: Actor, id: string, patch: EmployeePa
     targetId: id,
     before,
     after,
+    // i18n-exempt: audit summary (stored in Chinese, CLAUDE.md › i18n)
     summary: `修改员工 ${updated.name}（${updated.employeeNo}）：${Object.keys(after).join("、") || "关联"}`,
   });
   return updated;
@@ -117,6 +119,7 @@ export async function deactivateEmployee(actor: Actor, id: string) {
         floorId: existing.seat.floor.id,
         before: { employeeId: existing.id, employeeNo: existing.employeeNo, name: existing.name },
         after: { employeeId: null },
+        // i18n-exempt: audit summary (stored in Chinese, CLAUDE.md › i18n)
         summary: `${existing.name} 离职，释放座位 ${existing.seat.code}`,
       });
     }
@@ -129,6 +132,7 @@ export async function deactivateEmployee(actor: Actor, id: string) {
       action: "employee.deactivate",
       targetType: "employee",
       targetId: id,
+      // i18n-exempt: audit summary (stored in Chinese, CLAUDE.md › i18n)
       summary: `员工离职 ${existing.name}（${existing.employeeNo}）`,
     });
     return row;
@@ -149,6 +153,7 @@ export async function reactivateEmployee(actor: Actor, id: string) {
     action: "employee.reactivate",
     targetType: "employee",
     targetId: id,
+    // i18n-exempt: audit summary (stored in Chinese, CLAUDE.md › i18n)
     summary: `员工复职 ${existing.name}（${existing.employeeNo}）`,
   });
   return row;

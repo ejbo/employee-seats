@@ -1,6 +1,9 @@
 /**
  * 座位表的列：字段、别名、自动识别与手动对应、二维表 → 行（纯函数，客户端也可用；文件解析在 parse.ts）。
+ * 字段的显示名在词典 `import.field.*`（也是下载模板的表头）。
  */
+import { COLUMN_ALIASES as ALIASES } from "./aliases";
+
 export interface ParsedSeatRow {
   /** 表格里的行号（表头为第 1 行） */
   rowNo: number;
@@ -19,33 +22,8 @@ export interface ParsedSeatRow {
 
 export type SeatRowField = Exclude<keyof ParsedSeatRow, "rowNo">;
 
-export const COLUMN_ALIASES: Record<SeatRowField, ReadonlySet<string>> = {
-  seatCode: new Set(["seat", "seatcode", "seat_code", "seatno", "seat_no", "座位编号", "座位号", "座位", "工位", "工位号", "工位编号", "位置"]),
-  employeeNo: new Set(["employeeno", "employee_no", "account", "account_number", "accountnumber", "uid", "id", "工号", "员工号", "员工编号", "账号"]),
-  name: new Set(["name", "姓名", "员工姓名", "员工", "人员", "名字"]),
-  department: new Set(["department", "dept", "部门", "所属部门", "一级部门", "事业部"]),
-  team: new Set(["team", "group", "团队", "小组", "二级部门", "科室", "组"]),
-  title: new Set(["title", "position", "职位", "岗位", "职务"]),
-  email: new Set(["email", "mail", "邮箱", "邮件", "电子邮箱"]),
-  phone: new Set(["phone", "tel", "mobile", "电话", "手机", "手机号", "联系电话"]),
-  note: new Set(["note", "notes", "remark", "remarks", "comment", "备注", "说明"]),
-  floor: new Set(["floor", "楼层", "层", "楼"]),
-  status: new Set(["status", "state", "状态", "在职状态"]),
-};
-
-export const HEADER_LABELS: Record<SeatRowField, string> = {
-  seatCode: "座位编号",
-  employeeNo: "工号",
-  name: "姓名",
-  department: "部门",
-  note: "备注",
-  floor: "楼层",
-  team: "团队",
-  title: "职位",
-  email: "邮箱",
-  phone: "电话",
-  status: "状态",
-};
+/** Header aliases (Chinese and English, see ./aliases); every field must have some. */
+export const COLUMN_ALIASES: Record<SeatRowField, ReadonlySet<string>> = ALIASES;
 
 /** 模板列顺序 */
 export const TEMPLATE_FIELDS: SeatRowField[] = ["seatCode", "employeeNo", "name", "department", "note", "floor", "team", "title", "email", "phone", "status"];
@@ -70,7 +48,7 @@ export interface ParseResult {
   matched: SeatRowField[];
   /** 没识别出来的表头 */
   unknownHeaders: string[];
-  /** 原始表头（第一行不是表头时为「列 A / 列 B …」） */
+  /** 原始表头（第一行不是表头时为列字母 A / B …） */
   headers: string[];
   /** 实际使用的列对应：第 i 列 → 字段（null = 忽略） */
   columns: ColumnMapping;
@@ -91,7 +69,7 @@ export interface TableOptions {
 const SAMPLE_ROWS = 5;
 
 function normalizeHeader(h: string): string {
-  return h.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "").replace(/-/g, "_").replace(/[（(].*?[)）]/g, "");
+  return h.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, "").replace(/-/g, "_").replace(/[（(].*?[)）]/g, "").replace(/[.#:]/g, "");
 }
 
 export function headerField(header: string): SeatRowField | null {
@@ -168,7 +146,7 @@ export function tableToRows(table: string[][], opts: TableOptions = {}): ParseRe
   if (!table.length || width === 0) return { rows: [], matched: [], unknownHeaders: [], headers: [], columns: [], sample: [] };
   const headers = headerRow
     ? Array.from({ length: width }, (_, i) => (table[0][i] ?? "").toString().trim())
-    : Array.from({ length: width }, (_, i) => `列 ${columnLetter(i)}`);
+    : Array.from({ length: width }, (_, i) => columnLetter(i));
   const columns = sanitizeColumns(opts.columns, width) ?? (headerRow ? detectColumns(headers) : headers.map(() => null));
   const matched = Array.from(new Set(columns.filter((f): f is SeatRowField => f !== null)));
   const unknownHeaders = headerRow ? headers.filter((h, i) => h && columns[i] === null) : [];

@@ -28,6 +28,7 @@ import { GrowIn } from "./grow-in";
 import { SeatTooltip } from "@/components/floor/seat-tooltip";
 import { CameraRig, fitFloor } from "./camera-rig";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 
 /** 厘米 → 米；2D 的 y（向下）→ 3D 的 z */
 const M = 0.01;
@@ -125,6 +126,7 @@ export interface Scene3DProps {
 
 export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, showGrid = true, renderStyle = "standard", children }: Scene3DProps) {
   const { theme } = useTheme();
+  const t = useT("map3d");
   const [wallMode, setWallMode] = useState<"low" | "full" | "hidden">("low");
   const [basePalette, setPalette] = useState<Palette3D>(() => readPalette());
   const palette = useMemo(() => (renderStyle === "drawing" ? clayPalette(basePalette) : basePalette), [basePalette, renderStyle]);
@@ -233,16 +235,16 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
       )}
 
       <div data-ui className={`absolute bottom-3 flex gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur ${editing ? "right-[4.5rem] flex-row" : "left-3 flex-col"}`}>
-        <Button variant="ghost" size="icon-sm" aria-label="放大" onClick={() => void controlsRef.current?.zoom(controlsRef.current.camera.zoom * 0.4, true)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("zoomIn")} onClick={() => void controlsRef.current?.zoom(controlsRef.current.camera.zoom * 0.4, true)}>
           <Plus className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => void controlsRef.current?.zoom(-controlsRef.current.camera.zoom * 0.3, true)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("zoomOut")} onClick={() => void controlsRef.current?.zoom(-controlsRef.current.camera.zoom * 0.3, true)}>
           <Minus className="h-4 w-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="重置视角"
+          aria-label={t("reset")}
           onClick={() => {
             const c = controlsRef.current;
             if (!c) return;
@@ -251,13 +253,13 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
         >
           <Maximize2 className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="向左旋转视角" title="Q · 向左转 45°" onClick={() => void controlsRef.current?.rotate(-Math.PI / 4, 0, true)}><RotateCcw className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="向右旋转视角" title="E · 向右转 45°" onClick={() => void controlsRef.current?.rotate(Math.PI / 4, 0, true)}><RotateCw className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="俯视视角" title="俯视，方便精确摆放" onClick={() => void controlsRef.current?.rotateTo(0, 0.04, true)}><Scan className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label={`墙体：${wallMode === "low" ? "矮墙" : wallMode === "full" ? "全高" : "隐藏"}`} title="切换矮墙 / 全高 / 隐藏" onClick={() => setWallMode((v) => v === "low" ? "full" : v === "full" ? "hidden" : "low")}><Layers className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("rotateLeft")} title={t("rotateLeftTitle")} onClick={() => void controlsRef.current?.rotate(-Math.PI / 4, 0, true)}><RotateCcw className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("rotateRight")} title={t("rotateRightTitle")} onClick={() => void controlsRef.current?.rotate(Math.PI / 4, 0, true)}><RotateCw className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("topDown")} title={t("topDownTitle")} onClick={() => void controlsRef.current?.rotateTo(0, 0.04, true)}><Scan className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("walls", { mode: t(`wallMode.${wallMode}`) })} title={t("wallsTitle")} onClick={() => setWallMode((v) => v === "low" ? "full" : v === "full" ? "hidden" : "low")}><Layers className="h-4 w-4" /></Button>
       </div>
       <div data-ui className={`pointer-events-none absolute bottom-3 ${editing ? "left-3 max-w-[calc(100%-21rem)]" : "left-14"} hidden xl:block rounded-md bg-surface/80 px-2 py-1 font-mono text-[10px] text-muted-foreground backdrop-blur`}>
-        {editing && !panMode ? "左键建造 · " : "左键平移 · "}中键 / 空格拖动平移 · 右键旋转 · 滚轮缩放 · Q/E 转向 · 0 复位
+        {editing && !panMode ? t("hintBuild") : t("hintView")}
       </div>
     </div>
   );

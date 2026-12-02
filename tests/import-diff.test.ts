@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeImportDiff, type ImportSnapshot } from "@/lib/import/diff";
+import { createTranslator, type At, type Messages } from "@/i18n/core";
+import { en } from "@/i18n/messages/en";
 import type { ParsedSeatRow } from "@/lib/import/parse";
 
 const row = (p: Partial<ParsedSeatRow>, rowNo = 2): ParsedSeatRow => ({
@@ -59,7 +61,7 @@ describe("computeImportDiff", () => {
 
   it("matches 工号 case- and width-insensitively (e-1002 == E-1002) and reports updated fields", () => {
     const d = run([row({ employeeNo: "e-1002", name: "李四", department: "研发一部", title: "工程师" })]);
-    expect(d.changes[0]).toMatchObject({ employee: "update", fields: ["部门", "职位"], seat: "none" });
+    expect(d.changes[0]).toMatchObject({ employee: "update", fields: ["department", "title"], seat: "none" });
   });
 
   it("rejects new employees without a name and duplicate 工号 rows", () => {
@@ -137,6 +139,21 @@ describe("computeImportDiff", () => {
 });
 
 describe("import preview integrity", () => {
+  it("writes messages in the translator's language (Chinese by default); codes never change", () => {
+    const rows = [row({ seatCode: "Z99", employeeNo: "1001", name: "张三" }), row({ seatCode: "X01", employeeNo: "1002", name: "李四" }, 3), row({ seatCode: "C01", employeeNo: "1003", name: "王五" }, 4)];
+    const zhDiff = run(rows);
+    const enDiff = computeImportDiff({ rows, mode: "merge", snapshot: snapshot(), actorIsAdmin: false, t: createTranslator<At<Messages, "import">>("en", en, "import") });
+    expect(zhDiff.errors.map((e) => e.code)).toEqual(["unknown_seat", "ambiguous_seat", "seat_disabled"]);
+    expect(enDiff.errors.map((e) => e.code)).toEqual(zhDiff.errors.map((e) => e.code));
+    expect(zhDiff.errors[0].message).toBe("本办公室没有座位 Z99");
+    expect(enDiff.errors.map((e) => e.message)).toEqual([
+      "This office has no seat Z99",
+      "Seat X01 exists on several floors (3F and 4F). Add a “Floor” column.",
+      "Seat C01 is reserved and can't be assigned",
+    ]);
+    expect(enDiff.hash).toBe(zhDiff.hash);
+  });
+
   it("rejects duplicate row numbers before they can overwrite one another during apply", () => {
     const d = run([row({ employeeNo: "1001", title: "工程师" }, 2), row({ employeeNo: "1002", title: "经理" }, 2)]);
     expect(d.errors.some((e) => e.code === "duplicate_row_number")).toBe(true);

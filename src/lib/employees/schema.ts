@@ -3,8 +3,9 @@ import { z } from "zod";
 const text = (max: number) => z.string().trim().max(max).default("");
 
 export const employeeInputSchema = z.object({
-  employeeNo: z.string().trim().min(1, "工号不能为空").max(32),
-  name: z.string().trim().min(1, "姓名不能为空").max(64),
+  // Validation details aren't shown to users (they get errors.code.invalid_input), so no custom messages.
+  employeeNo: z.string().trim().min(1).max(32),
+  name: z.string().trim().min(1).max(64),
   /** 部门名（不存在则自动创建）；空字符串 = 清空部门 */
   departmentName: z.string().trim().max(64).optional(),
   team: text(64),

@@ -6,6 +6,7 @@ import type { DepartmentSummary, EmployeeSummary } from "@/lib/map/types";
 import { accountMatchKey } from "@/lib/employee-key";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
 
 /** 未落座员工的搜索列表（分配到某个座位）。 */
 export function EmployeePicker({
@@ -24,6 +25,7 @@ export function EmployeePicker({
   /** 传入则每行可拖拽 */
   draggable?: (e: React.PointerEvent, emp: EmployeeSummary) => void;
 }) {
+  const t = useT("floor.assign");
   const [q, setQ] = useState("");
   const list = useMemo(() => {
     const term = q.trim().toLowerCase().replace(/\s+/g, "");
@@ -42,10 +44,10 @@ export function EmployeePicker({
     <div className="flex min-h-0 flex-col">
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索未落座员工…" className="h-8 pl-8 text-xs" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} className="h-8 pl-8 text-xs" />
       </div>
       <div className={cn("thin-scrollbar mt-2 min-h-0 flex-1 overflow-y-auto", compact ? "max-h-56" : "")}>
-        {list.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{employees.length === 0 ? "所有在职员工都已落座" : "没有匹配的员工"}</p>}
+        {list.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{employees.length === 0 ? t("allSeated") : t("noMatch")}</p>}
         {list.map((e) => {
           const dept = e.departmentId ? departments[e.departmentId] : null;
           const pending = pendingId === e.id;

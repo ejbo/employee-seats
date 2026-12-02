@@ -7,6 +7,7 @@ import { beginDragCandidate } from "@/stores/drag-store";
 import { Button } from "@/components/ui/button";
 import { EmployeeFormDialog } from "@/components/employees/employee-form-dialog";
 import { EmployeePicker } from "./employee-picker";
+import { useT } from "@/i18n/client";
 
 /** 分配模式左侧面板：未落座员工，可拖到座位上。名单为空时直接给「导入名单 / 新建员工」。 */
 export function AssignPanel({
@@ -21,6 +22,7 @@ export function AssignPanel({
   /** 有导入权限时传入 */
   onImportRoster?: () => void;
 }) {
+  const t = useT("floor.assign");
   const [open, setOpen] = useState(true);
   const deptList = Object.values(departments).map((d) => ({ id: d.id, name: d.name }));
 
@@ -34,7 +36,7 @@ export function AssignPanel({
         className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-border bg-surface/95 px-3 py-2 text-xs font-medium shadow-lift backdrop-blur"
       >
         <ChevronRight className="h-3.5 w-3.5" />
-        未落座 {employees.length}
+        {t("unseated")} {employees.length}
       </button>
     );
   }
@@ -44,12 +46,12 @@ export function AssignPanel({
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
         <div className="flex items-center gap-1.5 text-sm font-semibold">
           <GripVertical className="h-4 w-4 text-subtle" />
-          未落座
+          {t("unseated")}
           <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{employees.length}</span>
         </div>
         <div className="flex items-center gap-0.5">
           {onImportRoster && (
-            <Button variant="ghost" size="icon-sm" aria-label="导入名单" title="导入名单" onClick={onImportRoster}>
+            <Button variant="ghost" size="icon-sm" aria-label={t("importRoster")} title={t("importRoster")} onClick={onImportRoster}>
               <FileSpreadsheet className="h-3.5 w-3.5" />
             </Button>
           )}
@@ -58,23 +60,23 @@ export function AssignPanel({
             departments={deptList}
             onSaved={onCreated}
             trigger={
-              <Button variant="ghost" size="icon-sm" aria-label="新建员工" title="新建员工">
+              <Button variant="ghost" size="icon-sm" aria-label={t("newEmployee")} title={t("newEmployee")}>
                 <UserPlus className="h-3.5 w-3.5" />
               </Button>
             }
           />
-          <Button variant="ghost" size="icon-sm" aria-label="收起" onClick={() => setOpen(false)}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("collapse")} onClick={() => setOpen(false)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
         </div>
       </div>
       {employees.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-          <p className="text-sm text-muted-foreground">没有待分配的员工</p>
+          <p className="text-sm text-muted-foreground">{t("nobodyWaiting")}</p>
           {onImportRoster && (
             <Button size="sm" onClick={onImportRoster}>
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              导入名单
+              {t("importRoster")}
             </Button>
           )}
           <EmployeeFormDialog
@@ -84,14 +86,14 @@ export function AssignPanel({
             trigger={
               <Button size="sm" variant="outline">
                 <UserPlus className="h-3.5 w-3.5" />
-                新建员工
+                {t("newEmployee")}
               </Button>
             }
           />
         </div>
       ) : (
         <>
-          <p className="px-3 pt-2 text-[11px] leading-relaxed text-muted-foreground">把员工拖到座位上即可落座；拖动已落座的人可以移动或交换。</p>
+          <p className="px-3 pt-2 text-[11px] leading-relaxed text-muted-foreground">{t("dragHint")}</p>
           <div className="min-h-0 flex-1 px-2 pb-2 pt-2">
             <EmployeePicker
               employees={employees}

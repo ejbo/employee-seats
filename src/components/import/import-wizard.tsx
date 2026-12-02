@@ -9,11 +9,10 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, ClipboardPaste, Download, FileUp, Loader2, Upload, XCircle } from "lucide-react";
 import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
 import { withBasePath } from "@/lib/base-path";
+import { useFormat, useT } from "@/i18n/client";
 import type { ImportDiff, ImportMode, RowChange } from "@/lib/import/diff";
-import { HEADER_LABELS, TEMPLATE_FIELDS, columnLetter, hasBlockingProblems, mappingProblems, type ColumnMapping, type MappingProblems, type ParsedSeatRow, type SeatRowField } from "@/lib/import/columns";
-import { issueFix } from "@/lib/import/hints";
+import { TEMPLATE_FIELDS, columnLetter, hasBlockingProblems, mappingProblems, type ColumnMapping, type MappingProblems, type ParsedSeatRow, type SeatRowField } from "@/lib/import/columns";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -40,14 +39,8 @@ type ParseResponse = {
 type ApplyResponse = { batchId: string; summary: ImportDiff["summary"] };
 type Step = "file" | "columns" | "preview" | "done";
 
-const STEPS: { key: Step; label: string }[] = [
-  { key: "file", label: "选择名单" },
-  { key: "columns", label: "对应列" },
-  { key: "preview", label: "预览变更" },
-  { key: "done", label: "完成" },
-];
-const EMP_LABEL: Record<RowChange["employee"], string> = { create: "新建", update: "更新", reactivate: "复职", deactivate: "离职", unchanged: "—", none: "—" };
-const SEAT_LABEL: Record<RowChange["seat"], string> = { assign: "落座", move: "移动", unassign: "释放", unchanged: "不变", none: "—" };
+const STEP_KEYS: Step[] = ["file", "columns", "preview", "done"];
+const SUMMARY_KEYS = ["created", "updated", "reactivated", "deactivated", "assigned", "moved", "unassigned"] as const;
 const IGNORE = "__ignore";
 
 export function ImportWizard({
@@ -67,6 +60,12 @@ export function ImportWizard({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const t = useT("import");
+  const tAll = useT();
+  const fmt = useFormat();
+  const steps = STEP_KEYS.map((key) => ({ key, label: t(`steps.${key}`) }));
+  const empLabel = (a: RowChange["employee"]) => (a === "unchanged" || a === "none" ? "—" : t(`employeeAction.${a}`));
+  const seatLabel = (a: RowChange["seat"]) => (a === "none" ? "—" : t(`seatAction.${a}`));
   const [openState, setOpenState] = useState(false);
   const controlled = openProp !== undefined;
   const open = controlled ? openProp : openState;
@@ -108,11 +107,11 @@ export function ImportWizard({
 
   async function runParse(opts: { columns?: ColumnMapping | null; headerRow?: boolean; auto?: boolean } = {}) {
     if (!effectiveOfficeId) {
-      toast.error("请先选择办公室");
+      toast.error(t("needOffice"));
       return;
     }
     if (!hasInput) {
-      toast.error(source === "file" ? "请选择文件" : "请粘贴表格内容");
+      toast.error(source === "file" ? t("needFile") : t("needPaste"));
       return;
     }
     setBusy(true);
@@ -133,7 +132,7 @@ export function ImportWizard({
       else if (opts.auto && res.unknownHeaders.length > 0) setStep("columns");
       else setStep("preview");
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? (typeof err.body?.message === "string" ? err.body.message : errorMessage(err.code, "解析失败")) : "解析失败");
+      toast.error(err instanceof ApiClientError && typeof err.body?.message === "string" ? err.body.message : tAll.error(err, t("parseFailed")));
     } finally {
       setBusy(false);
     }
@@ -152,12 +151,12 @@ export function ImportWizard({
       onDone?.();
     } catch (err) {
       if (err instanceof ApiClientError && err.code === "preview_stale") {
-        toast.error(errorMessage(err.code));
+        toast.error(tAll.error(err));
         setBusy(false);
         await runParse({ columns });
         return;
       }
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "导入失败") : "导入失败");
+      toast.error(tAll.error(err, t("applyFailed")));
     } finally {
       setBusy(false);
     }
@@ -180,16 +179,16 @@ export function ImportWizard({
           {trigger ?? (
             <Button variant="outline" data-tour="import-roster">
               <Upload className="h-4 w-4" />
-              导入名单
+              {t("title")}
             </Button>
           )}
         </DialogTrigger>
       )}
       <DialogContent className="max-w-3xl" aria-describedby={undefined}>
         <DialogHeader className="gap-3 space-y-0">
-          <DialogTitle>导入名单{defaultOfficeId && officeName ? <span className="ml-2 text-sm font-normal text-muted-foreground">{officeName}</span> : null}</DialogTitle>
+          <DialogTitle>{t("title")}{defaultOfficeId && officeName ? <span className="ml-2 text-sm font-normal text-muted-foreground">{officeName}</span> : null}</DialogTitle>
           <Steps
-            steps={STEPS}
+            steps={steps}
             current={step}
             done={(k) => (step === "done" ? k !== "done" : k === "file" ? step !== "file" : k === "columns" ? Boolean(parsed) && step === "preview" : false)}
             onSelect={step === "done" ? undefined : setStep}
@@ -201,10 +200,10 @@ export function ImportWizard({
             <div className="flex flex-wrap items-end gap-3">
               {!defaultOfficeId && (
                 <div className="min-w-56 flex-1 space-y-1.5">
-                  <Label>办公室</Label>
+                  <Label>{t("office")}</Label>
                   <Select value={effectiveOfficeId} onValueChange={setOfficeId}>
                     <SelectTrigger>
-                      <SelectValue placeholder="选择办公室" />
+                      <SelectValue placeholder={t("selectOffice")} />
                     </SelectTrigger>
                     <SelectContent>
                       {offices.map((o) => (
@@ -220,12 +219,12 @@ export function ImportWizard({
                 {effectiveOfficeId ? (
                   <a href={withBasePath(`/api/imports/template?officeId=${effectiveOfficeId}`)} download data-tour="import-template">
                     <Download className="h-4 w-4" />
-                    下载模板（含本办公室座位清单）
+                    {t("downloadTemplateWithSeats")}
                   </a>
                 ) : (
-                  <span>
+                  <span className="inline-flex items-center gap-2">
                     <Download className="h-4 w-4" />
-                    下载模板
+                    {t("downloadTemplate")}
                   </span>
                 )}
               </Button>
@@ -235,8 +234,8 @@ export function ImportWizard({
               <div className="flex items-center gap-1 rounded-lg bg-muted p-1 text-sm">
                 {(
                   [
-                    { key: "file", label: "上传 Excel / CSV", icon: FileUp },
-                    { key: "paste", label: "从表格粘贴", icon: ClipboardPaste },
+                    { key: "file", label: t("sourceFile"), icon: FileUp },
+                    { key: "paste", label: t("sourcePaste"), icon: ClipboardPaste },
                   ] as const
                 ).map(({ key, label, icon: Icon }) => (
                   <button
@@ -272,14 +271,14 @@ export function ImportWizard({
                   <FileUp className="h-6 w-6 text-subtle" />
                   {file ? (
                     <span>
-                      {file.name} <span className="text-xs text-muted-foreground">（{Math.max(1, Math.round(file.size / 1024))} KB）</span>
+                      {file.name} <span className="text-xs text-muted-foreground">{t("fileSize", { size: Math.max(1, Math.round(file.size / 1024)) })}</span>
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">拖入或点击选择 .xlsx / .csv</span>
+                    <span className="text-muted-foreground">{t("dropHint")}</span>
                   )}
                 </label>
               ) : (
-                <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={"座位编号\t工号\t姓名\t部门\nA01\t00123456\t张三\t研发一部"} className="min-h-36 font-mono text-xs" />
+                <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder={t("pastePlaceholder")} className="min-h-36 font-mono text-xs" />
               )}
             </div>
 
@@ -287,7 +286,7 @@ export function ImportWizard({
               <ModePicker mode={mode} onChange={setMode} />
               <Button onClick={() => void runParse({ auto: true, columns: null })} disabled={busy || !hasInput || !effectiveOfficeId}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                下一步
+                {t("next")}
               </Button>
             </div>
           </div>
@@ -305,17 +304,17 @@ export function ImportWizard({
                     void runParse({ headerRow: v, columns: null });
                   }}
                 />
-                第一行是表头
+                {t("headerRow")}
               </label>
             </div>
             <div className="max-h-[50vh] overflow-auto rounded-xl border border-border">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-10">列</TableHead>
-                    {headerRow && <TableHead>表头</TableHead>}
-                    <TableHead>示例</TableHead>
-                    <TableHead className="w-44">导入为</TableHead>
+                    <TableHead className="w-10">{t("column.letter")}</TableHead>
+                    {headerRow && <TableHead>{t("column.header")}</TableHead>}
+                    <TableHead>{t("column.sample")}</TableHead>
+                    <TableHead className="w-44">{t("column.importAs")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -326,7 +325,7 @@ export function ImportWizard({
                     return (
                       <TableRow key={i} className={f ? "" : "text-muted-foreground"}>
                         <TableCell className="font-mono text-xs text-subtle">{columnLetter(i)}</TableCell>
-                        {headerRow && <TableCell className="font-medium">{h || <span className="text-subtle">（空）</span>}</TableCell>}
+                        {headerRow && <TableCell className="font-medium">{h || <span className="text-subtle">{t("column.emptyHeader")}</span>}</TableCell>}
                         <TableCell className="max-w-56 truncate text-xs">{samples.join(" · ") || "—"}</TableCell>
                         <TableCell>
                           <Select
@@ -337,10 +336,10 @@ export function ImportWizard({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value={IGNORE}>不导入</SelectItem>
+                              <SelectItem value={IGNORE}>{t("column.ignore")}</SelectItem>
                               {TEMPLATE_FIELDS.map((k) => (
                                 <SelectItem key={k} value={k}>
-                                  {HEADER_LABELS[k]}
+                                  {t(`field.${k}`)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -354,11 +353,11 @@ export function ImportWizard({
             </div>
             <div className="flex justify-between gap-2">
               <Button variant="ghost" onClick={() => setStep("file")}>
-                返回
+                {tAll("common.back")}
               </Button>
               <Button onClick={() => void runParse({ columns })} disabled={busy || hasBlockingProblems(problems)}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                预览变更
+                {t("previewButton")}
               </Button>
             </div>
           </div>
@@ -367,30 +366,30 @@ export function ImportWizard({
         {step === "preview" && diff && parsed && (
           <div className="grid gap-3">
             <div className="flex flex-wrap gap-2 text-xs">
-              <Chip label="行" value={diff.summary.rows} />
-              <Chip label="新建" value={diff.summary.created} tone="success" />
-              <Chip label="更新" value={diff.summary.updated} />
-              <Chip label="复职" value={diff.summary.reactivated} />
-              <Chip label="离职" value={diff.summary.deactivated} tone="warning" />
-              <Chip label="落座" value={diff.summary.assigned} tone="success" />
-              <Chip label="移动" value={diff.summary.moved} />
-              <Chip label="释放" value={diff.summary.unassigned} tone="warning" />
-              <Chip label="不变" value={diff.summary.unchanged} />
+              <Chip label={t("summary.rows")} value={diff.summary.rows} />
+              <Chip label={t("summary.created")} value={diff.summary.created} tone="success" />
+              <Chip label={t("summary.updated")} value={diff.summary.updated} />
+              <Chip label={t("summary.reactivated")} value={diff.summary.reactivated} />
+              <Chip label={t("summary.deactivated")} value={diff.summary.deactivated} tone="warning" />
+              <Chip label={t("summary.assigned")} value={diff.summary.assigned} tone="success" />
+              <Chip label={t("summary.moved")} value={diff.summary.moved} />
+              <Chip label={t("summary.unassigned")} value={diff.summary.unassigned} tone="warning" />
+              <Chip label={t("summary.unchanged")} value={diff.summary.unchanged} />
             </div>
 
             {diff.errors.length > 0 && (
               <div className="max-h-48 overflow-y-auto rounded-xl border border-danger/30 bg-danger/5 p-3 text-xs">
                 <div className="mb-1.5 flex items-center gap-1.5 font-medium text-danger">
                   <XCircle className="h-3.5 w-3.5" />
-                  {diff.errors.length} 个错误，改好表格后重新上传
+                  {t("errorsTitle", { count: diff.errors.length })}
                 </div>
                 <ul className="space-y-1">
                   {diff.errors.map((e, i) => (
                     <li key={i} className="grid grid-cols-[4.5rem_1fr] gap-2">
-                      <span className="font-mono text-muted-foreground">第 {e.rowNo} 行</span>
+                      <span className="font-mono text-muted-foreground">{t("rowNo", { row: String(e.rowNo) })}</span>
                       <span>
                         {e.message}
-                        {issueFix(e.code) && <span className="block text-muted-foreground">→ {issueFix(e.code)}</span>}
+                        {t.maybe(`fix.${e.code}`) && <span className="block text-muted-foreground">→ {t.maybe(`fix.${e.code}`)}</span>}
                       </span>
                     </li>
                   ))}
@@ -401,12 +400,12 @@ export function ImportWizard({
               <div className="max-h-32 overflow-y-auto rounded-xl border border-warning/40 bg-warning/5 p-3 text-xs">
                 <div className="mb-1 flex items-center gap-1.5 font-medium text-warning">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  {diff.warnings.length} 条提醒（不影响导入）
+                  {t("warningsTitle", { count: diff.warnings.length })}
                 </div>
                 <ul className="space-y-0.5">
                   {diff.warnings.map((w, i) => (
                     <li key={i}>
-                      {w.rowNo > 0 && <span className="font-mono text-muted-foreground">第 {w.rowNo} 行 </span>}
+                      {w.rowNo > 0 && <span className="font-mono text-muted-foreground">{t("rowNo", { row: String(w.rowNo) })} </span>}
                       {w.message}
                     </li>
                   ))}
@@ -418,12 +417,12 @@ export function ImportWizard({
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-14">行</TableHead>
-                    <TableHead>工号</TableHead>
-                    <TableHead>姓名</TableHead>
-                    <TableHead>员工</TableHead>
-                    <TableHead>座位</TableHead>
-                    <TableHead>说明</TableHead>
+                    <TableHead className="w-14">{t("table.row")}</TableHead>
+                    <TableHead>{t("field.employeeNo")}</TableHead>
+                    <TableHead>{t("field.name")}</TableHead>
+                    <TableHead>{t("table.employee")}</TableHead>
+                    <TableHead>{t("table.seat")}</TableHead>
+                    <TableHead>{t("table.detail")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -433,18 +432,18 @@ export function ImportWizard({
                       <TableCell className="font-mono text-xs">{c.employeeNo}</TableCell>
                       <TableCell>{c.name}</TableCell>
                       <TableCell>
-                        <Tag kind={c.employee === "create" || c.employee === "reactivate" ? "success" : c.employee === "deactivate" ? "warning" : c.employee === "update" ? "info" : "muted"}>{EMP_LABEL[c.employee]}</Tag>
+                        <Tag kind={c.employee === "create" || c.employee === "reactivate" ? "success" : c.employee === "deactivate" ? "warning" : c.employee === "update" ? "info" : "muted"}>{empLabel(c.employee)}</Tag>
                       </TableCell>
                       <TableCell>
                         <Tag kind={c.seat === "assign" || c.seat === "move" ? "success" : c.seat === "unassign" ? "warning" : "muted"}>
-                          {SEAT_LABEL[c.seat]}
+                          {seatLabel(c.seat)}
                           {c.seatCode && c.seat !== "none" ? ` ${c.seatCode}` : ""}
                         </Tag>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {c.fields.length > 0 && <span>改：{c.fields.join("、")} </span>}
-                        {c.from && <span>从 {c.from.floorName} {c.from.code} </span>}
-                        {c.displaced && <span className="text-warning">挤出 {c.displaced.name}</span>}
+                        {c.fields.length > 0 && <span>{t("changed", { fields: fmt.list(c.fields.map((f) => t(`field.${f}`))) })} </span>}
+                        {c.from && <span>{t("from", { floor: c.from.floorName, seat: c.from.code })} </span>}
+                        {c.displaced && <span className="text-warning">{t("displaced", { name: c.displaced.name })}</span>}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -457,10 +456,10 @@ export function ImportWizard({
                         <Tag kind="muted">—</Tag>
                       </TableCell>
                       <TableCell>
-                        <Tag kind="warning">释放 {u.code}</Tag>
+                        <Tag kind="warning">{t("release", { seat: u.code })}</Tag>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {u.reason === "not_in_sheet" ? "不在表内（全量替换）" : u.reason === "blank_seat" ? "表内座位留空" : u.reason === "deactivated" ? "离职" : u.reason === "displaced" ? "座位被他人占用" : "清空座位"}
+                        {t(`reason.${u.reason}`)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -470,11 +469,11 @@ export function ImportWizard({
 
             <div className="flex justify-between gap-2">
               <Button variant="ghost" onClick={() => setStep(blocked ? "file" : "columns")}>
-                {blocked ? "重新选择文件" : "返回"}
+                {blocked ? t("chooseAgain") : tAll("common.back")}
               </Button>
               <Button onClick={doApply} disabled={busy || blocked || diff.changes.length + diff.unassigns.length === 0}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                确认导入
+                {t("apply")}
               </Button>
             </div>
           </div>
@@ -485,14 +484,21 @@ export function ImportWizard({
             <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success/5 p-4">
               <CheckCircle2 className="h-6 w-6 text-success" />
               <div className="text-sm">
-                <div className="font-medium">导入完成</div>
+                <div className="font-medium">{t("doneTitle")}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  新建 {result.summary.created} · 更新 {result.summary.updated} · 复职 {result.summary.reactivated} · 离职 {result.summary.deactivated} · 落座 {result.summary.assigned} · 移动 {result.summary.moved} · 释放 {result.summary.unassigned}
+                  {SUMMARY_KEYS.map((k) => `${t(`summary.${k}`)} ${fmt.number(result.summary[k])}`).join(" · ")}
                 </div>
               </div>
             </div>
             <div className="flex justify-end">
-              <Button onClick={() => setOpen(false)}>完成</Button>
+              <Button
+                onClick={() => {
+                  setOpen(false);
+                  reset();
+                }}
+              >
+                {t("finish")}
+              </Button>
             </div>
           </div>
         )}
@@ -502,9 +508,10 @@ export function ImportWizard({
 }
 
 function ModePicker({ mode, onChange }: { mode: ImportMode; onChange: (m: ImportMode) => void }) {
+  const t = useT("import.mode");
   const options: { key: ImportMode; label: string; title: string }[] = [
-    { key: "merge", label: "合并", title: "只改表里出现的人和座位" },
-    { key: "replace", label: "全量替换", title: "表就是全部：不在表内的人会被释放座位" },
+    { key: "merge", label: t("merge"), title: t("mergeHint") },
+    { key: "replace", label: t("replace"), title: t("replaceHint") },
   ];
   return (
     <div className="flex items-center gap-2 text-xs">
@@ -527,12 +534,13 @@ function ModePicker({ mode, onChange }: { mode: ImportMode; onChange: (m: Import
 }
 
 function MappingAlerts({ problems, noRows }: { problems: MappingProblems; noRows: boolean }) {
+  const t = useT("import");
   const items: { tone: "danger" | "warning"; text: string }[] = [];
-  if (problems.missingKey) items.push({ tone: "danger", text: "至少要有「工号」或「座位编号」一列" });
-  for (const f of problems.duplicates) items.push({ tone: "danger", text: `「${HEADER_LABELS[f]}」对应了多列` });
-  if (!problems.missingKey && problems.missingEmployeeNo) items.push({ tone: "warning", text: "没有工号列：只能清空座位，不能落座" });
-  if (noRows) items.push({ tone: "warning", text: "没有读到数据行" });
-  if (items.length === 0) return <span className="text-muted-foreground">按表头自动识别，有误可逐列修改</span>;
+  if (problems.missingKey) items.push({ tone: "danger", text: t("mapping.missingKey") });
+  for (const f of problems.duplicates) items.push({ tone: "danger", text: t("mapping.duplicate", { field: t(`field.${f}`) }) });
+  if (!problems.missingKey && problems.missingEmployeeNo) items.push({ tone: "warning", text: t("mapping.noEmployeeNo") });
+  if (noRows) items.push({ tone: "warning", text: t("mapping.noRows") });
+  if (items.length === 0) return <span className="text-muted-foreground">{t("mapping.auto")}</span>;
   return (
     <>
       {items.map((it, i) => (

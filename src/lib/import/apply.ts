@@ -9,6 +9,7 @@ import { ensureDepartment } from "@/lib/departments";
 import { findLinkableUserId } from "@/lib/employees/link";
 import { computeImportDiff, type ImportDiff, type ImportMode, type ImportSnapshot } from "./diff";
 import type { ParsedSeatRow } from "./parse";
+import { zh } from "@/i18n/messages/zh";
 
 export async function loadImportSnapshot(db: Db, officeId: string): Promise<ImportSnapshot> {
   const [seats, employees, departments] = await Promise.all([
@@ -60,13 +61,13 @@ export interface ImportResult {
   summary: ImportDiff["summary"];
 }
 
-const REASON_LABEL: Record<string, string> = {
-  not_in_sheet: "不在表内",
-  blank_seat: "表内座位为空",
-  deactivated: "离职",
-  displaced: "座位被他人占用",
-  empty_seat: "清空座位",
-};
+/**
+ * Audit summaries are stored text, written in Chinese whatever the actor's locale (CLAUDE.md › i18n): the labels come
+ * from the zh dictionary and the sentences below carry `i18n-exempt` markers.
+ */
+const zhImport = zh.import;
+// i18n-exempt: audit summary wording
+const REASON_LABEL: Record<string, string> = { not_in_sheet: "不在表内", blank_seat: "表内座位为空", deactivated: "离职", displaced: "座位被他人占用", empty_seat: "清空座位" };
 
 /** 预览之后的正式应用：事务内重算差异，哈希不一致 → 409。 */
 export async function runImport(
@@ -129,6 +130,7 @@ export async function applyImportInTransaction(tx: Prisma.TransactionClient, act
         targetId: created.id,
         officeId: input.officeId,
         after: { employeeNo, name: row.name, department: row.department || null },
+        // i18n-exempt: audit summary (stored in Chinese)
         summary: `导入新建员工 ${row.name}（${employeeNo}）`,
         batchId,
       });
@@ -154,13 +156,15 @@ export async function applyImportInTransaction(tx: Prisma.TransactionClient, act
         targetId: id,
         officeId: input.officeId,
         after: { fields: ch.fields },
-        summary: `导入${ch.employee === "reactivate" ? "复职" : "更新"}员工 ${ch.name}（${ch.employeeNo}）${ch.fields.length ? "：" + ch.fields.join("、") : ""}`,
+        // i18n-exempt: audit summary (stored in Chinese)
+        summary: `导入${ch.employee === "reactivate" ? "复职" : "更新"}员工 ${ch.name}（${ch.employeeNo}）${ch.fields.length ? "：" + ch.fields.map((f) => zhImport.field[f]).join("、") : ""}`,
         batchId,
       });
     } else if (ch.employee === "deactivate") {
       const id = empIdByKey.get(key);
       if (!id) continue;
       await tx.employee.update({ where: { id }, data: { isActive: false, leftAt: new Date() } });
+      // i18n-exempt: audit summary (stored in Chinese)
       entries.push({ action: "employee.deactivate", targetType: "employee", targetId: id, officeId: input.officeId, summary: `导入：员工离职 ${ch.name}（${ch.employeeNo}）`, batchId });
     }
   }
@@ -181,6 +185,7 @@ export async function applyImportInTransaction(tx: Prisma.TransactionClient, act
       officeId: input.officeId,
       before: { employeeId: u.employeeId, name: u.name, employeeNo: u.employeeNo },
       after: { employeeId: null },
+      // i18n-exempt: audit summary (stored in Chinese)
       summary: `导入：${u.name} 离开座位 ${u.code}（${REASON_LABEL[u.reason] ?? u.reason}）`,
       batchId,
     });
@@ -197,6 +202,7 @@ export async function applyImportInTransaction(tx: Prisma.TransactionClient, act
       officeId: input.officeId,
       before: { employeeId: ch.displaced?.employeeId ?? null, fromSeat: ch.from ? { code: ch.from.code, floorName: ch.from.floorName } : null },
       after: { employeeId: id, name: ch.name, employeeNo: ch.employeeNo },
+      // i18n-exempt: audit summary (stored in Chinese)
       summary: ch.seat === "move" && ch.from ? `导入：${ch.name} 从 ${ch.from.floorName} ${ch.from.code} 移到 ${ch.seatCode}` : `导入：${ch.name} 落座 ${ch.seatCode}`,
       batchId,
     });
@@ -209,6 +215,7 @@ export async function applyImportInTransaction(tx: Prisma.TransactionClient, act
     targetId: input.officeId,
     officeId: input.officeId,
     after: s,
+    // i18n-exempt: audit summary (stored in Chinese)
     summary: `导入座位表（${input.mode === "replace" ? "全量替换" : "合并"}）：新建 ${s.created}、更新 ${s.updated}、复职 ${s.reactivated}、离职 ${s.deactivated}、落座 ${s.assigned}、移动 ${s.moved}、释放 ${s.unassigned}`,
     batchId,
   });

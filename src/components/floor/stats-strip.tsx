@@ -5,9 +5,12 @@ import type { FloorScene } from "@/lib/map/types";
 import { seatState } from "@/lib/map/types";
 import { useViewStore } from "@/stores/view-store";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
 
 /** 楼层统计 + 部门图例（点击部门高亮）。 */
 export function StatsStrip({ scene }: { scene: FloorScene }) {
+  const t = useT("floor.stats");
+  const state = useT("labels.seatState");
   const highlightDeptId = useViewStore((s) => s.highlightDeptId);
   const toggle = useViewStore((s) => s.toggleHighlightDept);
 
@@ -35,22 +38,22 @@ export function StatsStrip({ scene }: { scene: FloorScene }) {
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border bg-surface px-4 py-2 text-xs">
       <div className="flex items-center gap-3 font-mono tabular-nums">
         <span>
-          <span className="text-muted-foreground">总</span> {stats.counts.total}
+          <span className="text-muted-foreground">{t("total")}</span> {stats.counts.total}
         </span>
         <span className="text-info">
-          <span className="text-muted-foreground">已用</span> {stats.counts.occupied}
+          <span className="text-muted-foreground">{state("occupied")}</span> {stats.counts.occupied}
         </span>
         <span className="text-success">
-          <span className="text-muted-foreground">空闲</span> {stats.counts.free}
+          <span className="text-muted-foreground">{state("free")}</span> {stats.counts.free}
         </span>
         {stats.counts.reserved > 0 && (
           <span>
-            <span className="text-muted-foreground">预留</span> {stats.counts.reserved}
+            <span className="text-muted-foreground">{state("reserved")}</span> {stats.counts.reserved}
           </span>
         )}
         {stats.counts.disabled > 0 && (
           <span>
-            <span className="text-muted-foreground">停用</span> {stats.counts.disabled}
+            <span className="text-muted-foreground">{state("disabled")}</span> {stats.counts.disabled}
           </span>
         )}
       </div>
@@ -69,7 +72,7 @@ export function StatsStrip({ scene }: { scene: FloorScene }) {
                 active ? "border-border-strong bg-muted font-medium" : "border-transparent hover:bg-muted",
                 muted && "opacity-45",
               )}
-              title={`只看 ${dept!.name}`}
+              title={t("onlyDept", { name: dept!.name })}
             >
               <span className="h-2 w-2 rounded-full" style={{ background: dept!.color }} />
               {dept!.name}
@@ -77,10 +80,14 @@ export function StatsStrip({ scene }: { scene: FloorScene }) {
             </button>
           );
         })}
-        {stats.noDept > 0 && <span className="px-1 text-[11px] text-subtle">无部门 {stats.noDept}</span>}
+        {stats.noDept > 0 && (
+          <span className="px-1 text-[11px] text-subtle">
+            {t("noDept")} <span className="font-mono">{stats.noDept}</span>
+          </span>
+        )}
         {highlightDeptId && (
           <button type="button" onClick={() => toggle(null)} className="px-1.5 text-[11px] text-muted-foreground underline-offset-2 hover:underline">
-            清除筛选
+            {t("clear")}
           </button>
         )}
       </div>

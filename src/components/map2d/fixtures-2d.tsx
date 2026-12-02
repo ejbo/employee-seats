@@ -10,6 +10,7 @@ import type { CSSProperties } from "react";
 import { fixturePhase, FLOOR_TO_FLOOR, type ElevatorPlan, type Fixture, type StairPlan } from "@/lib/map/fixtures";
 import type { RenderStyle } from "@/lib/map/render-style";
 import type { Pt } from "@/lib/map/rectilinear";
+import { useT } from "@/i18n/client";
 
 const DOOR_PERIOD = 10;
 
@@ -59,6 +60,7 @@ function samplePath(pts: Pt[], step: number): { p: Pt; angle: number }[] {
 }
 
 function StairsBody({ plan, style, k, W, D, rot, standalone }: { plan: StairPlan; style: RenderStyle; k: number; W: number; D: number; rot: number; standalone: boolean }) {
+  const up = useT("floor.map")("up");
   const ink = style === "drawing" ? "var(--dw-ink)" : "var(--bp-line)";
   const hair = 1.2 / k;
   const start = plan.path[0];
@@ -95,7 +97,7 @@ function StairsBody({ plan, style, k, W, D, rot, standalone }: { plan: StairPlan
         <circle cx={start[0]} cy={start[1]} r={4 / k + 2} fill={ink} stroke="none" />
         {/* 文字反向旋转，任何朝向都正着读 */}
         <text transform={`translate(${start[0]} ${start[1] + label * 1.1}) rotate(${-rot})`} textAnchor="middle" dominantBaseline="central" fontSize={label} fontWeight={600} fill={ink} stroke="none">
-          上
+          {up}
         </text>
       </g>
     );
@@ -149,7 +151,7 @@ function StairsBody({ plan, style, k, W, D, rot, standalone }: { plan: StairPlan
       <g transform={`translate(${start[0]} ${start[1] + label * 0.9}) rotate(${-rot})`}>
         <rect x={-label * 0.75} y={-label * 0.62} width={label * 1.5} height={label * 1.24} rx={label * 0.3} fill="var(--rd-label-bg)" />
         <text textAnchor="middle" dominantBaseline="central" fontSize={label * 0.85} fontWeight={700} fill="var(--rd-label)">
-          上
+          {up}
         </text>
       </g>
     </g>

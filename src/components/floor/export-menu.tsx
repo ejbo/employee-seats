@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { FloorScene } from "@/lib/map/types";
 import { downloadBlob, serializeMapSvg, svgToBlob, svgToPngBlob } from "@/lib/map/export";
 import { withBasePath } from "@/lib/base-path";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,6 +41,7 @@ export function ExportMenu({
   onSwitchTo2D?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const t = useT("floor.export");
   const base = `${officeName}-${scene.floor.name}`.replace(/[\\/:*?"<>|]+/g, "_");
   const bounds = { x: 0, y: 0, w: scene.floor.width, h: scene.floor.height };
 
@@ -48,7 +50,7 @@ export function ExportMenu({
     if (view === "3d" && onSwitchTo2D) onSwitchTo2D();
     const svg = view === "3d" ? await waitForSvg(svgRef) : svgRef.current;
     if (!svg) {
-      toast.error("请先切换到 2D 视图再导出图片");
+      toast.error(t("needs2D"));
       setBusy(false);
       return;
     }
@@ -56,9 +58,11 @@ export function ExportMenu({
       const text = serializeMapSvg(svg, bounds);
       if (kind === "svg") downloadBlob(svgToBlob(text), `${base}.svg`);
       else downloadBlob(await svgToPngBlob(text, Math.min(4000, Math.max(1600, scene.floor.width))), `${base}.png`);
-      toast.success("已导出");
+      toast.success(t("done"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "导出失败");
+      // The renderer's own messages aren't localized; keep them in the console.
+      console.error("[export]", e);
+      toast.error(t("failed"));
     } finally {
       setBusy(false);
     }
@@ -69,31 +73,31 @@ export function ExportMenu({
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-8" disabled={busy} data-tour="export">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-          导出
+          {t("button")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel>平面图</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("plan")}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => void run("png")}>
           <FileImage className="mr-2 h-4 w-4" />
-          PNG 图片（打印）
+          {t("png")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void run("svg")}>
           <FileImage className="mr-2 h-4 w-4" />
-          SVG 矢量图
+          {t("svg")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>座位表</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("seatList")}</DropdownMenuLabel>
         <DropdownMenuItem asChild>
           <a href={withBasePath(`/api/exports/seats.xlsx?floorId=${scene.floor.id}`)}>
             <FileSpreadsheet className="mr-2 h-4 w-4" />
-            Excel（本楼层）
+            {t("excelFloor")}
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <a href={withBasePath(`/api/exports/seats.xlsx?officeId=${scene.floor.officeId}`)}>
             <FileSpreadsheet className="mr-2 h-4 w-4" />
-            Excel（整个办公室）
+            {t("excelOffice")}
           </a>
         </DropdownMenuItem>
       </DropdownMenuContent>

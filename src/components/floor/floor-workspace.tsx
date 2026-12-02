@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { ArrowLeftRight, Download, FileSpreadsheet, LayoutGrid, Loader2, Square, UserMinus, UserRoundCheck, Wand2, X } from "lucide-react";
-import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api, fetcher } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { withBasePath } from "@/lib/base-path";
 import type { OfficeCapabilities } from "@/lib/permissions";
 import type { FloorPageData } from "@/lib/floors/scene";
@@ -43,6 +43,8 @@ type PendingConfirm =
 
 export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
   const floorId = initial.scene.floor.id;
+  const t = useT("floor");
+  const tAll = useT();
   const { view, mode, style, seat: seatParam, update } = useFloorUrlState();
   const { data, mutate } = useSWR<FloorPagePayload>(`/api/floors/${floorId}`, fetcher, {
     fallbackData: initial,
@@ -117,13 +119,13 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
         await mutate();
         return true;
       } catch (err) {
-        toast.error(err instanceof ApiClientError ? errorMessage(err.code, "操作失败") : "操作失败");
+        toast.error(tAll.error(err));
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [mutate],
+    [mutate, tAll],
   );
 
   const assign = useCallback(
@@ -131,30 +133,31 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
       const seat = scene.seats.find((s) => s.id === seatId);
       const emp = scene.employees[employeeId] ?? unassigned.find((e) => e.id === employeeId);
       const moving = Boolean(emp && scene.seats.some((s) => s.employeeId === employeeId));
-      return run(`${emp?.name ?? "员工"} 已${moving ? "移到" : "落座"} ${seat?.code ?? ""}`, () =>
+      const params = { name: emp?.name ?? t("assign.someone"), seat: seat?.code ?? "" };
+      return run(moving ? t("assign.moved", params) : t("assign.seated", params), () =>
         api(`/api/seats/${seatId}/assign`, { method: "POST", json: { employeeId, ...opts } }),
       );
     },
-    [run, scene.employees, scene.seats, unassigned],
+    [run, scene.employees, scene.seats, t, unassigned],
   );
 
   const release = useCallback(
     (seatId: string) => {
       const seat = scene.seats.find((s) => s.id === seatId);
-      return run(`已释放座位 ${seat?.code ?? ""}`, () => api(`/api/seats/${seatId}/release`, { method: "POST" }));
+      return run(t("assign.released", { seat: seat?.code ?? "" }), () => api(`/api/seats/${seatId}/release`, { method: "POST" }));
     },
-    [run, scene.seats],
+    [run, scene.seats, t],
   );
 
   const swap = useCallback(
     (seatId: string, otherSeatId: string) => {
       const a = scene.seats.find((s) => s.id === seatId);
       const b = scene.seats.find((s) => s.id === otherSeatId);
-      return run(`已交换 ${a?.code ?? ""} 与 ${b?.code ?? ""}`, () =>
+      return run(t("assign.swapped", { a: a?.code ?? "", b: b?.code ?? "" }), () =>
         api(`/api/seats/${seatId}/swap`, { method: "POST", json: { otherSeatId } }),
       );
     },
-    [run, scene.seats],
+    [run, scene.seats, t],
   );
 
   /** 把 employeeId（可能来自别的座位）放到 targetSeatId 上，按目标状态决定：分配 / 移动 / 交换 / 挤位确认 */
@@ -163,10 +166,10 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
       const target = scene.seats.find((s) => s.id === targetSeatId);
       if (!target || target.id === fromSeatId) return;
       if (seatState(target) === "reserved" || seatState(target) === "disabled") {
-        toast.error(errorMessage("seat_not_assignable"));
+        toast.error(tAll.error("seat_not_assignable"));
         return;
       }
-      const empName = scene.employees[employeeId]?.name ?? unassigned.find((e) => e.id === employeeId)?.name ?? "该员工";
+      const empName = scene.employees[employeeId]?.name ?? unassigned.find((e) => e.id === employeeId)?.name ?? t("assign.thisEmployee");
       if (target.employeeId) {
         if (fromSeatId) {
           void swap(fromSeatId, targetSeatId);
@@ -177,7 +180,7 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
             seatId: targetSeatId,
             employeeId,
             employeeName: empName,
-            occupantName: occupant?.name ?? "当前占用者",
+            occupantName: occupant?.name ?? t("assign.occupant"),
             seatCode: target.code,
             allowMove: Boolean(fromSeatId),
           });
@@ -186,7 +189,7 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
       }
       void assign(targetSeatId, employeeId, { allowMove: true });
     },
-    [assign, scene.employees, scene.seats, swap, unassigned],
+    [assign, scene.employees, scene.seats, swap, t, tAll, unassigned],
   );
 
   useDragSession(
@@ -249,20 +252,20 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
   if (!editMode && emptyFloor) {
     const actions: EmptyAction[] = viewer.canEditLayout
       ? [
-          { key: "floorplan", label: "导入户型图", icon: Wand2, primary: true, onClick: () => startEditing("floorplan"), tour: "empty-import-floorplan" },
-          { key: "room", label: "画房间", icon: Square, onClick: () => startEditing("room"), tour: "empty-draw-room" },
-          { key: "seats", label: "批量放工位", icon: LayoutGrid, onClick: () => startEditing("seat-array"), tour: "empty-seat-array" },
+          { key: "floorplan", label: t("empty.importFloorplan"), icon: Wand2, primary: true, onClick: () => startEditing("floorplan"), tour: "empty-import-floorplan" },
+          { key: "room", label: t("empty.drawRoom"), icon: Square, onClick: () => startEditing("room"), tour: "empty-draw-room" },
+          { key: "seats", label: t("empty.seatArray"), icon: LayoutGrid, onClick: () => startEditing("seat-array"), tour: "empty-seat-array" },
         ]
       : [];
-    emptyCard = <EmptyStateCard title={viewer.canEditLayout ? "这一层还是空的" : "这一层还没有布局"} actions={actions} tour="floor-empty" />;
+    emptyCard = <EmptyStateCard title={viewer.canEditLayout ? t("empty.blank") : t("empty.noLayout")} actions={actions} tour="floor-empty" />;
   } else if (!editMode && !assignMode && scene.seats.length > 0 && occupiedCount === 0 && (viewer.canEditLayout || (viewer.canAssign && unassigned.length > 0))) {
     const actions: EmptyAction[] = [];
     if (viewer.canEditLayout) {
-      actions.push({ key: "import", label: "导入名单", icon: FileSpreadsheet, primary: true, onClick: () => setRosterOpen(true), tour: "empty-import-roster" });
-      actions.push({ key: "template", label: "下载模板", icon: Download, href: templateHref });
+      actions.push({ key: "import", label: t("empty.importRoster"), icon: FileSpreadsheet, primary: true, onClick: () => setRosterOpen(true), tour: "empty-import-roster" });
+      actions.push({ key: "template", label: t("empty.downloadTemplate"), icon: Download, href: templateHref });
     }
-    if (viewer.canAssign && unassigned.length > 0) actions.push({ key: "assign", label: `手动分配（${unassigned.length} 人未落座）`, icon: UserRoundCheck, onClick: () => update({ mode: "assign", view: "2d" }) });
-    emptyCard = <EmptyStateCard title="还没有人落座" actions={actions} position="bottom" tour="floor-no-occupants" />;
+    if (viewer.canAssign && unassigned.length > 0) actions.push({ key: "assign", label: t("empty.assignByHand", { count: unassigned.length }), icon: UserRoundCheck, onClick: () => update({ mode: "assign", view: "2d" }) });
+    emptyCard = <EmptyStateCard title={t("empty.noOccupants")} actions={actions} position="bottom" tour="floor-no-occupants" />;
   }
 
   return (
@@ -308,8 +311,8 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
         {moveFrom && (
           <div data-ui className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs shadow-pop">
             <ArrowLeftRight className="h-3.5 w-3.5 text-info" />
-            点击目标座位：空位 = 移动，有人 = 交换
-            <button type="button" className="ml-1 rounded-full p-0.5 hover:bg-muted" onClick={() => setMoveFrom(null)} aria-label="取消">
+            {t("assign.pickTarget")}
+            <button type="button" className="ml-1 rounded-full p-0.5 hover:bg-muted" onClick={() => setMoveFrom(null)} aria-label={tAll("common.cancel")}>
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -336,7 +339,7 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
                     onClick={() => setMoveFrom(selectedSeat.id)}
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" />
-                    移动 / 交换…
+                    {t("assign.moveSwap")}
                   </Button>
                   <Button
                     variant="outline"
@@ -353,13 +356,13 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
                     }
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserMinus className="h-3.5 w-3.5" />}
-                    释放座位
+                    {t("assign.release")}
                   </Button>
                 </div>
               )}
               {selectedState === "free" && (
                 <div>
-                  <div className="mb-1.5 text-xs font-medium text-muted-foreground">分配员工到 {selectedSeat.code}</div>
+                  <div className="mb-1.5 text-xs font-medium text-muted-foreground">{t("assign.assignTo", { seat: selectedSeat.code })}</div>
                   <EmployeePicker
                     employees={unassigned}
                     departments={scene.departments}
@@ -369,7 +372,7 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
                 </div>
               )}
               {(selectedState === "reserved" || selectedState === "disabled") && (
-                <p className="text-xs text-muted-foreground">预留 / 停用座位不能分配，可在编辑模式修改座位状态。</p>
+                <p className="text-xs text-muted-foreground">{t("assign.notAssignable")}</p>
               )}
             </div>
           )}
@@ -386,19 +389,19 @@ export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
         onOpenChange={(o) => !o && setConfirm(null)}
         title={
           confirm?.kind === "replace"
-            ? `把 ${confirm.employeeName} 安排到 ${confirm.seatCode}？`
+            ? t("assign.replaceTitle", { name: confirm.employeeName, seat: confirm.seatCode })
             : confirm?.kind === "release"
-              ? `释放座位 ${confirm.seatCode}？`
+              ? t("assign.releaseTitle", { seat: confirm.seatCode })
               : ""
         }
         description={
           confirm?.kind === "replace"
-            ? `座位 ${confirm.seatCode} 目前由 ${confirm.occupantName} 使用，确认后 ${confirm.occupantName} 将变为未落座。`
+            ? t("assign.replaceDescription", { seat: confirm.seatCode, occupant: confirm.occupantName })
             : confirm?.kind === "release"
-              ? `${confirm.employeeName} 将变为未落座。`
+              ? t("assign.releaseDescription", { name: confirm.employeeName })
               : undefined
         }
-        confirmLabel={confirm?.kind === "release" ? "释放" : "确认"}
+        confirmLabel={confirm?.kind === "release" ? t("assign.releaseConfirm") : tAll("common.confirm")}
         destructive={confirm?.kind === "release"}
         pending={busy}
         onConfirm={async () => {

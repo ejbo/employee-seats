@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { columnLetter, detectColumns, hasBlockingProblems, mappingProblems, parsePastedTable, sanitizeColumns, tableToRows } from "@/lib/import/parse";
-import { ISSUE_FIX, issueFix } from "@/lib/import/hints";
+import { zh } from "@/i18n/messages/zh";
+import { en } from "@/i18n/messages/en";
 
 describe("detectColumns", () => {
   it("maps known aliases and ignores unknown or repeated headers", () => {
@@ -36,7 +37,7 @@ describe("tableToRows with a manual mapping", () => {
 
   it("treats the first row as data when headerRow is false", () => {
     const r = parsePastedTable("A01\t10001\t张三\nA02\t10002\t李四", { headerRow: false, columns: ["seatCode", "employeeNo", "name"] });
-    expect(r.headers).toEqual(["列 A", "列 B", "列 C"]);
+    expect(r.headers).toEqual(["A", "B", "C"]);
     expect(r.rows.map((x) => [x.rowNo, x.seatCode, x.name])).toEqual([
       [1, "A01", "张三"],
       [2, "A02", "李四"],
@@ -77,11 +78,15 @@ describe("helpers", () => {
   it("columnLetter follows spreadsheet naming", () => {
     expect([0, 25, 26, 27, 701, 702].map(columnLetter)).toEqual(["A", "Z", "AA", "AB", "ZZ", "AAA"]);
   });
-  it("every blocking diff error code has a fix hint", () => {
+  it("every blocking diff error code has a fix hint in both languages", () => {
     for (const code of ["unknown_seat", "ambiguous_seat", "seat_disabled", "duplicate_seat", "missing_employee_no", "duplicate_employee", "missing_name", "cross_office_move_forbidden"]) {
-      expect(issueFix(code)).toBe(ISSUE_FIX[code]);
-      expect(issueFix(code)).toBeTruthy();
+      expect((zh.import.fix as Record<string, string>)[code], code).toBeTruthy();
+      expect((en.import.fix as Record<string, string>)[code], code).toBeTruthy();
     }
-    expect(issueFix("nope")).toBeNull();
+  });
+  it("English headers (with or without dots / spaces) map like the Chinese ones", () => {
+    expect(detectColumns(["Seat", "Employee ID", "Name", "Floor", "Status"])).toEqual(["seatCode", "employeeNo", "name", "floor", "status"]);
+    expect(detectColumns(["Seat #", "Employee No.", "Dept"])).toEqual(["seatCode", "employeeNo", "department"]);
+    expect(detectColumns(["Seat code", "Emp ID", "Employee ID"])).toEqual(["seatCode", "employeeNo", null]);
   });
 });

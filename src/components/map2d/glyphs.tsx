@@ -13,6 +13,7 @@ import type { RenderStyle } from "@/lib/map/render-style";
 import { fixtureForObject, isFixtureType } from "@/lib/map/fixtures";
 import { FixtureBody } from "./fixtures-2d";
 import { RenderedSeatBody, SpecTopDown } from "./render-glyphs";
+import { useT } from "@/i18n/client";
 
 /** 细节层级：0 只画色块；1 姓名；2 姓名 + 编号/工号 */
 export type Lod = 0 | 1 | 2;
@@ -624,6 +625,7 @@ export interface SeatGlyphProps {
 export function SeatGlyph({ seat, employee, department, lod, hovered, selected, dimmed, dropTarget, interactive = true, style = "standard" }: SeatGlyphProps) {
   const render = style === "render";
   const state = seatState(seat);
+  const stateLabel = useT("labels.seatState");
   const { w, h } = seat;
   const deptColor = department?.color ?? NEUTRAL_ZONE_COLOR;
   const rot = ((seat.rotation % 360) + 360) % 360;
@@ -688,7 +690,7 @@ export function SeatGlyph({ seat, employee, department, lod, hovered, selected, 
           ) : (
             <text x={w / 2} y={textY} textAnchor="middle" dominantBaseline="central" fontSize={subSize + 1} fill="var(--seat-sub)" fontFamily="var(--font-mono)">
               {seat.code}
-              {state === "reserved" ? " 预留" : state === "disabled" ? " 停用" : ""}
+              {state === "reserved" || state === "disabled" ? ` ${stateLabel(state)}` : ""}
             </text>
           )}
         </g>

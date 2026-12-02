@@ -9,6 +9,17 @@ import { tableToRows, type ParseResult, type TableOptions } from "./columns";
 
 export * from "./columns";
 
+/** A file the parser can't use; routes turn `code` into `import.request.*` text in the request's locale. */
+export class ImportFileError extends Error {
+  constructor(
+    public readonly code: "unsupported_format" | "no_worksheet",
+    public readonly filename = "",
+  ) {
+    super(code === "unsupported_format" ? `Unsupported file format: ${filename} (.csv / .xlsx only)` : "No worksheet in the .xlsx");
+    this.name = "ImportFileError";
+  }
+}
+
 /** RFC-4180 风格 CSV：引号、双引号转义、引号内换行。 */
 export function parseCsvText(text: string): string[][] {
   const rows: string[][] = [];
@@ -107,7 +118,7 @@ async function firstSheetXml(zip: JSZip): Promise<string> {
     }
   }
   const fallback = zip.file("xl/worksheets/sheet1.xml");
-  if (!fallback) throw new Error("xlsx 里找不到工作表");
+  if (!fallback) throw new ImportFileError("no_worksheet");
   return fallback.async("string");
 }
 
@@ -152,5 +163,5 @@ export async function parseUpload(filename: string, buf: Uint8Array, opts?: Tabl
   const lower = filename.toLowerCase();
   if (lower.endsWith(".csv") || lower.endsWith(".txt")) return parseCsv(buf, opts);
   if (lower.endsWith(".xlsx")) return parseXlsx(buf, opts);
-  throw new Error(`不支持的文件格式：${filename}（仅支持 .csv / .xlsx）`);
+  throw new ImportFileError("unsupported_format", filename);
 }

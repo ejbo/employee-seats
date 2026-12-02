@@ -7,7 +7,8 @@ import type { OfficeCapabilities } from "@/lib/permissions";
 import type { FloorMode, FloorView } from "@/hooks/use-floor-url-state";
 import { withBasePath } from "@/lib/base-path";
 import { cn } from "@/lib/cn";
-import { RENDER_STYLES, type RenderStyle } from "@/lib/map/render-style";
+import { RENDER_STYLE_KEYS, type RenderStyle } from "@/lib/map/render-style";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -52,10 +53,12 @@ export function FloorHeader({
   exportMenu: React.ReactNode;
 }) {
   const router = useRouter();
+  const t = useT("floor");
+  const tLabels = useT("labels");
   const modes = [
-    { key: "view" as const, label: "查看", icon: Eye, show: true },
-    { key: "assign" as const, label: "分配", icon: UserRoundCheck, show: caps.canAssign },
-    { key: "edit" as const, label: "编辑", icon: Pencil, show: caps.canEditLayout },
+    { key: "view" as const, label: t("mode.view"), icon: Eye, show: true },
+    { key: "assign" as const, label: t("mode.assign"), icon: UserRoundCheck, show: caps.canAssign },
+    { key: "edit" as const, label: t("mode.edit"), icon: Pencil, show: caps.canEditLayout },
   ].filter((m) => m.show);
   const editing = mode === "edit";
   return (
@@ -89,7 +92,7 @@ export function FloorHeader({
       </div>
 
       {modes.length > 1 && (
-        <Segmented value={mode} onChange={onModeChange} options={modes} size="lg" tour="mode-switch" ariaLabel="模式" />
+        <Segmented value={mode} onChange={onModeChange} options={modes} size="lg" tour="mode-switch" ariaLabel={t("mode.label")} />
       )}
 
       <div className="flex-1" />
@@ -97,10 +100,10 @@ export function FloorHeader({
       <Segmented
         value={style}
         onChange={onStyleChange}
-        options={RENDER_STYLES.map((s) => ({ key: s.key, label: s.label, title: s.hint, icon: STYLE_ICONS[s.key] }))}
+        options={RENDER_STYLE_KEYS.map((key) => ({ key, label: tLabels(`renderStyle.${key}`), title: tLabels(`renderStyleHint.${key}`), icon: STYLE_ICONS[key] }))}
         compact
         tour="render-style"
-        ariaLabel="显示风格"
+        ariaLabel={t("styleLabel")}
       />
       <Segmented
         // 编辑模式也能切 2D / 3D：两边共用同一份布局、自动保存与撤销记录
@@ -111,13 +114,13 @@ export function FloorHeader({
           { key: "3d", label: "3D", icon: Box },
         ]}
         tour="view-toggle"
-        ariaLabel="视图"
+        ariaLabel={t("viewLabel")}
       />
 
       {editing && (
         <Button variant={libraryOpen ? "default" : "outline"} size="sm" className="h-8" onClick={onToggleLibrary} data-tour="object-library" aria-pressed={libraryOpen}>
           <Sofa className="h-3.5 w-3.5" />
-          物件库
+          {t("library")}
         </Button>
       )}
 
@@ -126,24 +129,24 @@ export function FloorHeader({
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8" data-tour="import">
               <Upload className="h-3.5 w-3.5" />
-              导入
+              {t("import.button")}
               <ChevronDown className="h-3 w-3 text-subtle" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onSelect={onImportRoster} data-tour="import-roster">
               <FileSpreadsheet className="mr-2 h-4 w-4" />
-              导入名单（Excel / CSV）
+              {t("import.roster")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onImportFloorplan} data-tour="import-floorplan">
               <Wand2 className="mr-2 h-4 w-4" />
-              导入户型图
+              {t("import.floorplan")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <a href={withBasePath(`/api/imports/template?officeId=${office.id}`)} download>
                 <Download className="mr-2 h-4 w-4" />
-                下载名单模板
+                {t("import.template")}
               </a>
             </DropdownMenuItem>
           </DropdownMenuContent>

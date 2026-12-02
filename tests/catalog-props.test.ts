@@ -16,6 +16,7 @@ import { seatLayout } from "../src/lib/map/object-specs";
 import { yawPitch } from "../src/lib/map/spec-kit";
 import { ObjectGlyph } from "../src/components/map2d/glyphs";
 import type { FurnitureEl, SeatEl } from "../src/lib/map/types";
+import { I18nProvider } from "../src/i18n/client";
 
 const item = (typeKey: string, x: number, y: number, extra: Partial<FurnitureEl> = {}): FurnitureEl => {
   const def = CATALOG_BY_KEY[typeKey];
@@ -23,8 +24,10 @@ const item = (typeKey: string, x: number, y: number, extra: Partial<FurnitureEl>
 };
 const seat = (id: string, x = 0, y = 0): SeatEl => ({ kind: "seat", id, code: "A01", x, y, w: 120, h: 60, rotation: 0, zoneId: null, status: "ACTIVE", note: "", employeeId: null, style: "desk-basic" });
 
+// Map glyphs read fixed labels (the stairs' "up") from i18n, like the app's root layout provides.
 const glyphMarkup = (def: ObjectDef, style: "standard" | "render" = "standard") =>
-  renderToStaticMarkup(createElement("svg", null, createElement(ObjectGlyph, { item: item(def.key, 0, 0), def, style })));
+  renderToStaticMarkup(createElement(I18nProvider, i18nProps, createElement("svg", null, createElement(ObjectGlyph, { item: item(def.key, 0, 0), def, style }))));
+const i18nProps = { locale: "zh", messages: zh } as Parameters<typeof I18nProvider>[0];
 
 describe("built-in catalog: every item is complete and believable", () => {
   it("has a rich catalog spread over labelled categories", () => {

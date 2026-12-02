@@ -1,9 +1,25 @@
 /**
  * 导入差异计算（纯函数，可测试）：把表格行 + 当前快照 → 逐行变更 / 错误 / 警告 / 汇总 / 哈希。
  * 错误 = 整体阻断（全有或全无）；警告 = 允许但要让人看见。
+ * 错误 / 警告的 `message` 用传入的翻译器（路由传请求语言的 `getT("import")`），缺省中文；`code` 不随语言变。
  */
 import { accountMatchKey, canonicalPersonName, normalizeSeatCode } from "@/lib/employee-key";
-import type { ParsedSeatRow } from "./parse";
+import { createTranslator, type At, type Messages, type TranslatorFor } from "@/i18n/core";
+import { createFormat } from "@/i18n/format";
+import { zh } from "@/i18n/messages/zh";
+import { DEPARTURE_RE } from "./aliases";
+import type { ParsedSeatRow, SeatRowField } from "./parse";
+
+export { DEPARTURE_RE };
+
+/** Translator for `import.*` messages. */
+export type ImportT = TranslatorFor<"import">;
+
+let zhT: ImportT | null = null;
+/** Chinese (the default when a caller has no request locale, e.g. the assistant). */
+export function defaultImportT(): ImportT {
+  return (zhT ??= createTranslator<At<Messages, "import">>("zh", zh, "import"));
+}
 
 export type ImportMode = "merge" | "replace";
 
@@ -53,8 +69,8 @@ export interface RowChange {
   employeeKey: string | null;
   name: string;
   employee: EmployeeAction;
-  /** 会被更新的字段（中文名） */
-  fields: string[];
+  /** 会被更新的字段（显示名在 `import.field.*`） */
+  fields: SeatRowField[];
   seat: SeatAction;
   seatId: string | null;
   seatCode: string | null;
@@ -95,18 +111,6 @@ export interface ImportDiff {
   hash: string;
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  name: "姓名",
-  department: "部门",
-  team: "团队",
-  title: "职位",
-  email: "邮箱",
-  phone: "电话",
-  note: "备注",
-};
-
-export const DEPARTURE_RE = /离职|inactive|left|leave|resigned|停用/i;
-
 /** FNV-1a 32 位，够用来判断“预览之后数据有没有变”。 */
 export function stableHash(input: string): string {
   let h = 0x811c9dc5;
@@ -117,8 +121,12 @@ export function stableHash(input: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMode; snapshot: ImportSnapshot; actorIsAdmin: boolean }): ImportDiff {
+export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMode; snapshot: ImportSnapshot; actorIsAdmin: boolean; t?: ImportT }): ImportDiff {
   const { rows, mode, snapshot, actorIsAdmin } = input;
+  const t = input.t ?? defaultImportT();
+  const list = (items: string[]) => createFormat(t.locale).list(items);
+  /** Row numbers verbatim (no thousands separator). */
+  const n = (rowNo: number | undefined) => String(rowNo ?? "");
   const errors: ImportIssue[] = [];
   const warnings: ImportIssue[] = [];
   const changes: RowChange[] = [];
@@ -148,7 +156,7 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
   const warn = (rowNo: number, code: string, message: string, extra: Partial<ImportIssue> = {}) => warnings.push({ rowNo, code, message, ...extra });
 
   for (const row of rows) {
-    if (seenRowNos.has(row.rowNo)) { err(row.rowNo, "duplicate_row_number", `行号 ${row.rowNo} 重复，请重新生成预览`); continue; }
+    if (seenRowNos.has(row.rowNo)) { err(row.rowNo, "duplicate_row_number", t("issue.duplicate_row_number", { row: n(row.rowNo) })); continue; }
     seenRowNos.add(row.rowNo);
     const employeeNo = row.employeeNo.replace(/\s+/g, "");
     const key = accountMatchKey(employeeNo);
@@ -165,18 +173,18 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
       let cands = seatsByCode.get(code) ?? [];
       if (floor) cands = cands.filter((s) => canonicalPersonName(s.floorName) === canonicalPersonName(floor));
       if (cands.length === 0) {
-        err(row.rowNo, "unknown_seat", floor ? `楼层「${floor}」里没有座位 ${code}` : `本办公室没有座位 ${code}`, { seatCode: code });
+        err(row.rowNo, "unknown_seat", floor ? t("issue.unknown_seat_on_floor", { floor, seat: code }) : t("issue.unknown_seat", { seat: code }), { seatCode: code });
         seatError = true;
       } else if (cands.length > 1) {
-        err(row.rowNo, "ambiguous_seat", `座位 ${code} 在多个楼层都存在（${cands.map((c) => c.floorName).join("、")}），请补充「楼层」列`, { seatCode: code });
+        err(row.rowNo, "ambiguous_seat", t("issue.ambiguous_seat", { seat: code, floors: list(cands.map((c) => c.floorName)) }), { seatCode: code });
         seatError = true;
       } else {
         target = cands[0];
         if (target.status !== "ACTIVE") {
-          err(row.rowNo, "seat_disabled", `座位 ${code} 是${target.status === "RESERVED" ? "预留" : "停用"}状态，不能分配`, { seatCode: code });
+          err(row.rowNo, "seat_disabled", t(target.status === "RESERVED" ? "issue.seat_reserved" : "issue.seat_disabled", { seat: code }), { seatCode: code });
           seatError = true;
         } else if (seatClaims.has(target.id)) {
-          err(row.rowNo, "duplicate_seat", `座位 ${code} 在第 ${seatClaims.get(target.id)} 行已经出现`, { seatCode: code });
+          err(row.rowNo, "duplicate_seat", t("issue.duplicate_seat", { seat: code, row: n(seatClaims.get(target.id)) }), { seatCode: code });
           seatError = true;
         } else seatClaims.set(target.id, row.rowNo);
       }
@@ -190,16 +198,16 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
           if (occ) unassigns.push({ seatId: target.id, code: target.code, floorName: target.floorName, employeeId: occ.id, employeeNo: occ.employeeNo, name: occ.name, reason: "empty_seat" });
         }
       } else if (!code) {
-        err(row.rowNo, "missing_employee_no", "缺少工号");
+        err(row.rowNo, "missing_employee_no", t("issue.missing_employee_no"));
       }
       continue;
     }
     if (!key) {
-      err(row.rowNo, "missing_employee_no", `「${name}」缺少工号`, { seatCode: code || undefined });
+      err(row.rowNo, "missing_employee_no", t("issue.missing_employee_no_named", { name }), { seatCode: code || undefined });
       continue;
     }
     if (seenKeys.has(key)) {
-      err(row.rowNo, "duplicate_employee", `工号 ${employeeNo} 在第 ${seenKeys.get(key)} 行已经出现`, { employeeNo });
+      err(row.rowNo, "duplicate_employee", t("issue.duplicate_employee", { no: employeeNo, row: n(seenKeys.get(key)) }), { employeeNo });
       continue;
     }
     seenKeys.set(key, row.rowNo);
@@ -207,21 +215,21 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
     // ── 员工 ──────────────────────────────────────────────────────────────
     const emp = empByKey.get(key);
     let employee: EmployeeAction = "none";
-    const fields: string[] = [];
+    const fields: SeatRowField[] = [];
     if (row.department && !knownDepts.has(row.department)) newDepartments.add(row.department);
     if (!emp) {
       if (!name) {
-        err(row.rowNo, "missing_name", `工号 ${employeeNo} 是新员工，缺少姓名`, { employeeNo });
+        err(row.rowNo, "missing_name", t("issue.missing_name", { no: employeeNo }), { employeeNo });
         continue;
       }
       employee = departure ? "none" : "create";
-      if (departure) warn(row.rowNo, "departure_unknown", `工号 ${employeeNo} 不在花名册中，离职行已忽略`, { employeeNo });
+      if (departure) warn(row.rowNo, "departure_unknown", t("issue.departure_unknown", { no: employeeNo }), { employeeNo });
     } else {
       if (departure) {
         employee = emp.isActive ? "deactivate" : "unchanged";
         deactivatedKeys.add(key);
       } else {
-        const compare: [string, string, string][] = [
+        const compare: [SeatRowField, string, string][] = [
           ["name", name, emp.name],
           ["department", row.department, emp.departmentName ?? ""],
           ["team", row.team, emp.team],
@@ -230,13 +238,13 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
           ["phone", row.phone, emp.phone],
           ["note", row.note, emp.note],
         ];
-        for (const [f, next, cur] of compare) if (next && next !== cur) fields.push(FIELD_LABELS[f]);
+        for (const [f, next, cur] of compare) if (next && next !== cur) fields.push(f);
         if (name && canonicalPersonName(name) !== canonicalPersonName(emp.name)) {
-          warn(row.rowNo, "name_changed", `工号 ${employeeNo} 的姓名将由「${emp.name}」改为「${name}」`, { employeeNo });
+          warn(row.rowNo, "name_changed", t("issue.name_changed", { no: employeeNo, from: emp.name, to: name }), { employeeNo });
         }
         if (!emp.isActive) {
           employee = "reactivate";
-          warn(row.rowNo, "reactivated", `${emp.name}（${employeeNo}）已离职，将恢复为在职`, { employeeNo });
+          warn(row.rowNo, "reactivated", t("issue.reactivated", { name: emp.name, no: employeeNo }), { employeeNo });
         } else employee = fields.length ? "update" : "unchanged";
       }
     }
@@ -259,10 +267,10 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
         if (cur) {
           const crossOffice = cur.officeId !== snapshot.officeId;
           if (crossOffice && !actorIsAdmin) {
-            err(row.rowNo, "cross_office_move_forbidden", `${emp!.name} 目前在其他办公室（${cur.floorName} ${cur.code}），跨办公室移动需要管理员`, { employeeNo });
+            err(row.rowNo, "cross_office_move_forbidden", t("issue.cross_office_move_forbidden", { name: emp!.name, floor: cur.floorName, seat: cur.code }), { employeeNo });
             continue;
           }
-          if (crossOffice) warn(row.rowNo, "cross_office_move", `${emp!.name} 将从其他办公室（${cur.floorName} ${cur.code}）移过来`, { employeeNo });
+          if (crossOffice) warn(row.rowNo, "cross_office_move", t("issue.cross_office_move", { name: emp!.name, floor: cur.floorName, seat: cur.code }), { employeeNo });
           from = { seatId: cur.id, code: cur.code, floorName: cur.floorName, crossOffice };
           seat = "move";
         } else seat = "assign";
@@ -288,7 +296,7 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
       ch.displaced = null; // 对方在表里另有安排
       continue;
     }
-    warn(ch.rowNo, "displaced", `座位 ${ch.seatCode} 目前是 ${ch.displaced.name}（${ch.displaced.employeeNo}）的，导入后 TA 将变为未落座`, { seatCode: ch.seatCode ?? undefined });
+    warn(ch.rowNo, "displaced", t("issue.displaced", { seat: ch.seatCode ?? "", name: ch.displaced.name, no: ch.displaced.employeeNo }), { seatCode: ch.seatCode ?? undefined });
     if (occ) unassigns.push({ seatId: ch.seatId!, code: ch.seatCode!, floorName: "", employeeId: occ.id, employeeNo: occ.employeeNo, name: occ.name, reason: "displaced" });
   }
 
@@ -315,7 +323,7 @@ export function computeImportDiff(input: { rows: ParsedSeatRow[]; mode: ImportMo
     unchanged: changes.filter((c) => c.employee === "unchanged" && (c.seat === "unchanged" || c.seat === "none")).length,
     newDepartments: Array.from(newDepartments).sort(),
   };
-  for (const d of summary.newDepartments) warnings.push({ rowNo: 0, code: "new_department", message: `将新建部门「${d}」` });
+  for (const d of summary.newDepartments) warnings.push({ rowNo: 0, code: "new_department", message: t("issue.new_department", { name: d }) });
 
   const hash = stableHash(
     JSON.stringify({

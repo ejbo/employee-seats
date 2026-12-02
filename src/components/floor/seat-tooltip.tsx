@@ -2,7 +2,7 @@
 
 import type { DepartmentSummary, EmployeeSummary, SeatEl } from "@/lib/map/types";
 import { seatState } from "@/lib/map/types";
-import { SEAT_STATE_LABELS } from "@/lib/labels";
+import { useT } from "@/i18n/client";
 
 export function SeatTooltip({
   seat,
@@ -20,6 +20,7 @@ export function SeatTooltip({
   top: number;
   containerWidth: number;
 }) {
+  const t = useT();
   const left = rawLeft + 14;
   const top = rawTop + 14;
   const state = seatState(seat);
@@ -32,7 +33,7 @@ export function SeatTooltip({
     >
       <div className="flex items-center gap-2">
         <span className="font-mono text-[11px] text-muted-foreground">{seat.code}</span>
-        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{SEAT_STATE_LABELS[state]}</span>
+        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{t(`labels.seatState.${state}`)}</span>
       </div>
       {employee ? (
         <>
@@ -52,7 +53,7 @@ export function SeatTooltip({
           )}
         </>
       ) : (
-        <div className="mt-1 text-sm text-muted-foreground">{seat.note || "无人"}</div>
+        <div className="mt-1 text-sm text-muted-foreground">{seat.note || t("floor.seat.nobody")}</div>
       )}
     </div>
   );

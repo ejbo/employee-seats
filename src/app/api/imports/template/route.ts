@@ -4,7 +4,7 @@ import { gateApi } from "@/lib/auth/guards";
 import { ApiError, apiError, parseQuery } from "@/lib/api";
 import { buildImportTemplate } from "@/lib/import/template";
 import { compareSeatCodes } from "@/lib/employee-key";
-import { SEAT_STATUS_LABELS } from "@/lib/labels";
+import { getT } from "@/i18n/server";
 
 export const runtime = "nodejs";
 
@@ -20,14 +20,18 @@ export async function GET(req: Request) {
       select: { code: true, status: true, floor: { select: { name: true, sortOrder: true } }, employee: { select: { name: true } } },
     });
     seats.sort((a, b) => a.floor.sortOrder - b.floor.sortOrder || compareSeatCodes(a.code, b.code));
+    // The template speaks the request's language (headers, sheet names, instructions); either language parses back.
+    const t = await getT();
+    const tImport = await getT("import");
     const buffer = await buildImportTemplate(
       office,
-      seats.map((s) => ({ code: s.code, floorName: s.floor.name, status: SEAT_STATUS_LABELS[s.status], occupant: s.employee?.name ?? null })),
+      seats.map((s) => ({ code: s.code, floorName: s.floor.name, status: t(`labels.seatStatus.${s.status}`), occupant: s.employee?.name ?? null })),
+      { t: tImport, creator: t("common.appName") },
     );
     return new Response(new Uint8Array(buffer), {
       headers: {
         "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${office.name}-导入模板.xlsx`)}`,
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(tImport("template.filename", { office: office.name }))}`,
       },
     });
   } catch (e) {

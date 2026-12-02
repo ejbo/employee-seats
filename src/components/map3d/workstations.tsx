@@ -16,6 +16,7 @@ import { labelTexture } from "@/lib/map3d/label-texture";
 import type { Palette3D } from "@/lib/map3d/palette";
 import { mixColor, ProceduralInstances, type InstanceItem } from "./procedural-object";
 import { useInstanceFrames } from "./grow-in";
+import { useT } from "@/i18n/client";
 
 const M = 0.01;
 const DESK_H = 0.74;
@@ -135,16 +136,17 @@ export function Workstations({ interactive = true, seats, employees, departments
 
 function NamePlate({ seat, employee, department, p, dimmed, lifted }: { seat: SeatEl; employee: EmployeeSummary | null; department: DepartmentSummary | null; p: Palette3D; dimmed: boolean; lifted: boolean }) {
   const state = seatState(seat);
+  const stateLabel = useT("labels.seatState");
   const occupied = state === "occupied" && employee;
   const label = useMemo(
     () =>
-      labelTexture(occupied ? shortName(employee.name) : seat.code, occupied ? `${seat.code} · ${employee.employeeNo}` : state === "free" ? "" : state === "reserved" ? "预留" : "停用", {
+      labelTexture(occupied ? shortName(employee.name) : seat.code, occupied ? `${seat.code} · ${employee.employeeNo}` : state === "free" ? "" : stateLabel(state), {
         fg: p.text,
         sub: p.sub,
         bg: p.surface,
         accent: occupied ? (department?.color ?? null) : null,
       }),
-    [department?.color, employee, occupied, p.sub, p.surface, p.text, seat.code, state],
+    [department?.color, employee, occupied, p.sub, p.surface, p.text, seat.code, state, stateLabel],
   );
   useEffect(() => () => label.dispose(), [label]);
   const { plate } = seatLayout(seat.style, seat.w, seat.h);

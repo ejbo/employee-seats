@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { useT } from "@/i18n/client";
 import { computeLayoutOps, type LayoutSnapshot } from "@/lib/map/diff";
 import { snapshotFromScene, useEditorStore } from "@/stores/editor-store";
 import type { FloorPagePayload } from "@/components/floor/floor-workspace";
@@ -15,6 +15,7 @@ const DEBOUNCE_MS = 1500;
  * 409 版本冲突时交给调用方展示对话框（重新加载 / 强制覆盖）。
  */
 export function useAutosave({ floorId, enabled, onSaved }: { floorId: string; enabled: boolean; onSaved: (p: FloorPagePayload) => void }) {
+  const t = useT();
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
@@ -54,14 +55,14 @@ export function useAutosave({ floorId, enabled, onSaved }: { floorId: string; en
           setConflict({ currentVersion: Number(err.body?.currentVersion ?? 0) });
         } else {
           cur.setSaveStatus("error");
-          toast.error(err instanceof ApiClientError ? errorMessage(err.code, "保存失败") : "保存失败");
+          toast.error(t.error(err, t("common.saveFailed")));
         }
         return false;
       } finally {
         inFlightRef.current = false;
       }
     },
-    [floorId],
+    [floorId, t],
   );
 
   // 脏了就排队
@@ -102,16 +103,16 @@ export function useAutosave({ floorId, enabled, onSaved }: { floorId: string; en
     useEditorStore.getState().restoreFromServer(payload.scene);
     onSavedRef.current(payload);
     setConflict(null);
-    toast.success("已加载最新布局");
-  }, [floorId]);
+    toast.success(t("floor.autosave.reloaded"));
+  }, [floorId, t]);
 
   /** 冲突：以本地为准覆盖服务器版本（按服务器当前状态重新计算差异） */
   const force = useCallback(async () => {
     const payload = await api<FloorPagePayload>(`/api/floors/${floorId}`);
     const serverSnap = snapshotFromScene(payload.scene);
     const ok = await save({ base: serverSnap, baseVersion: payload.scene.floor.version });
-    if (ok) toast.success("已覆盖为本地版本");
-  }, [floorId, save]);
+    if (ok) toast.success(t("floor.autosave.overwritten"));
+  }, [floorId, save, t]);
 
   return { saveNow: () => save(), conflict, reload, force };
 }

@@ -5,8 +5,8 @@ import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Loader2, Pencil, Search, UserMinus, UserPlus } from "lucide-react";
-import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api, fetcher } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import type { EmployeeListItem } from "@/lib/employees/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,8 @@ type ListResponse = { items: EmployeeListItem[]; total: number; page: number; pa
 const PAGE_SIZE = 50;
 
 export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; departments: Dept[] }) {
+  const t = useT("employees");
+  const tAll = useT();
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [departmentId, setDepartmentId] = useState("all");
@@ -33,8 +35,8 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
   const [confirm, setConfirm] = useState<EmployeeListItem | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(q.trim()), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebouncedQ(q.trim()), 250);
+    return () => clearTimeout(timer);
   }, [q]);
 
   const params = new URLSearchParams();
@@ -54,11 +56,11 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
     setPendingId(emp.id);
     try {
       await api(`/api/employees/${emp.id}/${emp.isActive ? "deactivate" : "reactivate"}`, { method: "POST" });
-      toast.success(emp.isActive ? `${emp.name} 已离职，座位已释放` : `${emp.name} 已复职`);
+      toast.success(emp.isActive ? t("deactivated", { name: emp.name }) : t("reactivated", { name: emp.name }));
       setConfirm(null);
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "操作失败") : "操作失败");
+      toast.error(tAll.error(err));
     } finally {
       setPendingId(null);
     }
@@ -75,7 +77,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
               setQ(e.target.value);
               setPage(1);
             }}
-            placeholder="搜索姓名 / 工号 / 邮箱"
+            placeholder={t("table.search")}
             className="pl-8"
           />
         </div>
@@ -87,10 +89,10 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
           }}
         >
           <SelectTrigger className="w-40">
-            <SelectValue placeholder="全部部门" />
+            <SelectValue placeholder={t("table.allDepartments")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">全部部门</SelectItem>
+            <SelectItem value="all">{t("table.allDepartments")}</SelectItem>
             {departments.map((d) => (
               <SelectItem key={d.id} value={d.id}>
                 <span className="mr-2 inline-block h-2 w-2 rounded-full align-middle" style={{ background: d.color }} />
@@ -110,9 +112,9 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="1">在职</SelectItem>
-            <SelectItem value="0">已离职</SelectItem>
-            <SelectItem value="all">全部</SelectItem>
+            <SelectItem value="1">{t("table.active")}</SelectItem>
+            <SelectItem value="0">{t("table.left")}</SelectItem>
+            <SelectItem value="all">{t("table.all")}</SelectItem>
           </SelectContent>
         </Select>
         <div className="flex items-center gap-2">
@@ -125,7 +127,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
             }}
           />
           <Label htmlFor="unassigned" className="text-sm font-normal text-muted-foreground">
-            只看未落座
+            {t("table.unseatedOnly")}
           </Label>
         </div>
         <div className="flex-1" />
@@ -136,13 +138,13 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>姓名</TableHead>
-              <TableHead>工号</TableHead>
-              <TableHead>部门</TableHead>
-              <TableHead>团队 / 职位</TableHead>
-              <TableHead>座位</TableHead>
-              <TableHead className="w-24">状态</TableHead>
-              {canEdit && <TableHead className="w-32 text-right">操作</TableHead>}
+              <TableHead>{t("field.name")}</TableHead>
+              <TableHead>{t("field.employeeNo")}</TableHead>
+              <TableHead>{t("field.department")}</TableHead>
+              <TableHead>{t("table.teamTitle")}</TableHead>
+              <TableHead>{t("table.seat")}</TableHead>
+              <TableHead className="w-24">{t("table.status")}</TableHead>
+              {canEdit && <TableHead className="w-32 text-right">{t("table.actions")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -173,7 +175,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
                       <span className="font-mono">{e.seat.code}</span>
                     </Link>
                   ) : (
-                    <span className="text-sm text-subtle">未落座</span>
+                    <span className="text-sm text-subtle">{t("table.unseated")}</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -184,7 +186,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
                         : "rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
                     }
                   >
-                    {e.isActive ? "在职" : "已离职"}
+                    {e.isActive ? t("table.active") : t("table.left")}
                   </span>
                 </TableCell>
                 {canEdit && (
@@ -206,7 +208,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
                         }}
                         onSaved={() => void mutate()}
                         trigger={
-                          <Button variant="ghost" size="icon-sm" aria-label="编辑">
+                          <Button variant="ghost" size="icon-sm" aria-label={tAll("common.edit")}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
                         }
@@ -214,8 +216,8 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={e.isActive ? "离职" : "复职"}
-                        title={e.isActive ? "离职并释放座位" : "复职"}
+                        aria-label={e.isActive ? t("deactivate") : t("reactivate")}
+                        title={e.isActive ? t("deactivateTitle") : t("reactivate")}
                         disabled={pendingId === e.id}
                         onClick={() => (e.isActive ? setConfirm(e) : void toggleActive(e))}
                       >
@@ -235,7 +237,7 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
             {!isLoading && data?.items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={canEdit ? 7 : 6} className="py-10 text-center text-sm text-muted-foreground">
-                  没有符合条件的员工
+                  {t("table.empty")}
                 </TableCell>
               </TableRow>
             )}
@@ -251,15 +253,15 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
       </div>
 
       <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-        <span>共 {total} 人</span>
+        <span>{t("table.total", { count: total })}</span>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="上一页">
+          <Button variant="ghost" size="icon-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label={t("table.prevPage")}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="font-mono">
             {page} / {pages}
           </span>
-          <Button variant="ghost" size="icon-sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="下一页">
+          <Button variant="ghost" size="icon-sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label={t("table.nextPage")}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -268,9 +270,9 @@ export function EmployeeTable({ canEdit, departments }: { canEdit: boolean; depa
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={confirm ? `标记 ${confirm.name} 离职？` : ""}
-        description={confirm?.seat ? `将同时释放座位 ${confirm.seat.code}。可随时复职。` : "可随时复职。"}
-        confirmLabel="确认离职"
+        title={confirm ? t("confirmTitle", { name: confirm.name }) : ""}
+        description={confirm?.seat ? t("confirmWithSeat", { seat: confirm.seat.code }) : t("confirmNoSeat")}
+        confirmLabel={t("confirmLabel")}
         destructive
         pending={pendingId === confirm?.id}
         onConfirm={() => {
