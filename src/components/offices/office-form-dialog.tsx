@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
-import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,7 @@ export function OfficeFormDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const t = useT();
   const [values, setValues] = useState<OfficeFormValues>(office ?? EMPTY);
   const [pending, setPending] = useState(false);
 
@@ -50,17 +51,17 @@ export function OfficeFormDialog({
     try {
       if (mode === "create") {
         const { office: created } = await api<{ office: { id: string } }>("/api/offices", { method: "POST", json: values });
-        toast.success("已创建办公室");
+        toast.success(t("offices.officeForm.created"));
         setOpen(false);
         router.push(`/offices/${created.id}`);
       } else if (office) {
         await api(`/api/offices/${office.id}`, { method: "PATCH", json: values });
-        toast.success("已保存");
+        toast.success(t("common.saved"));
         setOpen(false);
       }
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "保存失败") : "保存失败");
+      toast.error(t.error(err, t("common.saveFailed")));
     } finally {
       setPending(false);
     }
@@ -72,45 +73,45 @@ export function OfficeFormDialog({
         {trigger ?? (
           <Button>
             <Plus className="h-4 w-4" />
-            新建办公室
+            {t("offices.officeForm.create")}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{mode === "create" ? "新建办公室" : "编辑办公室"}</DialogTitle>
-          <DialogDescription>区域（可选）、城市和名称用于在侧栏分组展示；地址会显示在办公室页面。</DialogDescription>
+          <DialogTitle>{mode === "create" ? t("offices.officeForm.create") : t("offices.officeForm.edit")}</DialogTitle>
+          <DialogDescription>{t("offices.officeForm.description")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="office-region">区域</Label>
-              <Input id="office-region" value={values.region} onChange={set("region")} placeholder="可选，如 华东" />
+              <Label htmlFor="office-region">{t("offices.officeForm.region")}</Label>
+              <Input id="office-region" value={values.region} onChange={set("region")} placeholder={t("offices.officeForm.regionPlaceholder")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="office-city">城市</Label>
-              <Input id="office-city" value={values.city} onChange={set("city")} placeholder="如 上海" required />
+              <Label htmlFor="office-city">{t("offices.officeForm.city")}</Label>
+              <Input id="office-city" value={values.city} onChange={set("city")} placeholder={t("offices.officeForm.cityPlaceholder")} required />
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="office-name">办公室名称</Label>
-            <Input id="office-name" value={values.name} onChange={set("name")} placeholder="如 总部 A 座" required />
+            <Label htmlFor="office-name">{t("offices.officeForm.name")}</Label>
+            <Input id="office-name" value={values.name} onChange={set("name")} placeholder={t("offices.officeForm.namePlaceholder")} required />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="office-address">地址</Label>
-            <Input id="office-address" value={values.address} onChange={set("address")} placeholder="详细地址（可选）" />
+            <Label htmlFor="office-address">{t("offices.officeForm.address")}</Label>
+            <Input id="office-address" value={values.address} onChange={set("address")} placeholder={t("offices.officeForm.addressPlaceholder")} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="office-description">备注</Label>
-            <Textarea id="office-description" value={values.description} onChange={set("description")} rows={2} placeholder="可选" />
+            <Label htmlFor="office-description">{t("offices.officeForm.note")}</Label>
+            <Textarea id="office-description" value={values.description} onChange={set("description")} rows={2} placeholder={t("offices.officeForm.notePlaceholder")} />
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-              取消
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {mode === "create" ? "创建" : "保存"}
+              {mode === "create" ? t("common.create") : t("common.save")}
             </Button>
           </div>
         </form>

@@ -2,11 +2,11 @@
 
 # 座位图（employee-seats）— 项目备忘
 
-可自托管的开源办公室座位图：Next.js 16 / React 19.2（锁定 <19.3，R3F 要求）/ Tailwind v4 / Prisma 7 + Postgres（schema `employee_seats`）/ Auth.js v5（本地账号 / 通用 OIDC / 开发登录）。中文 UI，无 i18n。部署见 `docs/deploy.md`。
+可自托管的开源办公室座位图：Next.js 16 / React 19.2（锁定 <19.3，R3F 要求）/ Tailwind v4 / Prisma 7 + Postgres（schema `employee_seats`）/ Auth.js v5（本地账号 / 通用 OIDC / 开发登录）。中 / 英双语界面（`src/i18n`，见下文「i18n」）。部署见 `docs/deploy.md`。
 
 ## 常用命令
 
-`pnpm dev` · `pnpm typecheck` · `pnpm lint` · `pnpm test` · `pnpm db:migrate` / `db:seed` / `db:deploy` · `pnpm preflight` · `NEXT_BASE_PATH=/seats pnpm build`
+`pnpm dev` · `pnpm typecheck` · `pnpm lint` · `pnpm test` · `pnpm db:migrate` / `db:seed` / `db:deploy` · `pnpm preflight` · `pnpm i18n:check` · `NEXT_BASE_PATH=/seats pnpm build`
 
 本地：`.env.local` 里 `ENABLE_DEV_LOGIN=true SUPER_ADMIN_EMAILS=admin@example.com`，登录页「开发登录」用 `admin@example.com` 即超管；空库（种子不建账号）首次打开会进 `/auth/setup` 建超级管理员。迁移只有一个 `init`（历史已压缩），改库后 `prisma migrate reset` + `pnpm db:seed`。
 
@@ -40,9 +40,21 @@
 - 运行时不拉任何 CDN 资源（离线环境也能用）：字体用 `geist` 包，3D 标签用 canvas 纹理（别用 drei `<Text>` 默认字体）。
 - `src/lib/env.ts` 在 `next build`（`NEXT_PHASE=phase-production-build`）时校验失败也放行占位值，构建不需要密钥；运行时严格校验。
 
+## i18n（中 / EN）
+
+- 文件：`src/i18n/` —— `config.ts`（`zh` / `en`、cookie `seats-locale`、`negotiateLocale`）、`core.ts`（`createTranslator` 与键 / 参数类型）、`format.ts`（`createFormat`）、`server.ts`（server-only：`getLocale()` / `getT(ns?)` / `getFormat()` / `messagesFor`）、`client.tsx`（`I18nProvider` / `useT(ns?)` / `useFormat()` / `useLocale()` / `useSetLocale()`）、`messages/{zh,en}/<ns>.ts`。
+- 语言：不加 URL 前缀；cookie 优先，没有就按 Accept-Language（支持的语言里最靠前的：`en*` → 英文，`zh*` → 中文，都没有 → 中文）。根布局设 `<html lang>`，把**当前语言**整本词典交给 `I18nProvider`（另一种语言不下发）。切换 = `useSetLocale()`：写 cookie（path = basePath）+ `router.refresh()`，URL 与客户端状态都保留。开关是 `components/shell/locale-toggle.tsx`（顶栏主题按钮旁、登录 / 出错页右上角）。
+- 加一条文案：先在 `messages/zh/<ns>.ts` 加键（中文是真源，`as const`），再在 `messages/en/<ns>.ts` 加同名键（缺键 / 多键 typecheck 直接报错，`tests/i18n.test.ts` 再查占位符、标签、英文里不许有中文）。客户端 `const t = useT("ns")` → `t("key")` / `t("key", { name })`；服务端组件、`generateMetadata`（页面标题都用它，不再写 `export const metadata`）、路由处理器 `const t = await getT("ns")`。`ns` 可以是子路径（`useT("admin.users")`）；不传 = 全路径键。把 t 传给普通函数时参数类型写 `TranslatorFor<"ns">`（全量是 `Translator`）。键里不能有点号。
+- 写法：`{name}` 插值（数字按语言加千分位，要原样就传字符串）；英文复数写 `{ one: "{count} seat", other: "{count} seats" }`（按 `count` 选；`zero` = 恰好 0），中文只写字符串；一句里两个数各自复数就拆成两条再拼（`common.officeCount` / `floorCount`）。带标记用 `t.rich("key", { code: <b>{x}</b>, link: (chunks) => <a>{chunks}</a> })`（消息里写 `{code}`、`<link>…</link>`，普通 `t` 会去掉标签只留文字）。运行时才知道的键（审计动作、外部码）用 `t.maybe(key) ?? 原值`。枚举：`t(\`labels.role.${role}\`)` / `labels.officeRole` / `labels.seatStatus` / `labels.seatState`。API 错误：`toast.error(t.error(err, t("common.saveFailed")))`（`ApiClientError` 或错误码 → `errors.code.<code>`，未知码 →「兜底（code）」，其他异常 → 兜底）。日期 / 数字 / 列表用 `useFormat()` / `getFormat()` 的 `dateTime` / `date` / `number` / `percent` / `relative` / `list`，别再写 `toLocaleString("zh-CN")`、`.join("、")`；日期在客户端组件里格式化（浏览器时区），服务端非要渲染就传 `timeZone`。
+- 命名空间：`common`（只放真正通用的词）、`errors`、`labels`、`shell`、`auth`、`overview`、`offices`、`admin`、`guide`；已为下一批注册好（文件已建、目前为空或只有标题）：`floor`（楼层页、2D 地图、分配、详情面板、座位提示）、`editor`（编辑器含户型图向导）、`map3d`、`import`（花名册导入与模板）、`employees`、`objects`（物件库、物件编辑器、`/admin/objects`）、`ai`（AI 设置）、`assistant`（助手窗口与 `ui/floating-window`）。新命名空间 = `zh/`、`en/` 各加一个文件 + 两个 `index.ts` 各加一行。
+- 不翻译的：办公室 / 楼层 / 房间 / 员工 / 部门等用户数据原样显示；审计 `summary` 是写入时生成并存库的中文（暂不翻译，只翻动作标签）。导入继续同时认中英文表头（`lib/import/columns.ts` 的别名）；下载的模板要用当前语言的表头（转换 import 时在 `api/imports/template` 里用 `getT("import")`，目前仍是中文）。
+- `src/lib/labels.ts` 只剩中文过渡垫片（`errorMessage` / `*_LABELS`，`@deprecated`，文字来自 zh 词典）；改完最后一个调用方就删掉。
+- 防回退：`pnpm i18n:check`（`scripts/i18n-check.ts`，`tests/i18n-ratchet.test.ts` 同一套）用 TS AST 数 `src/`（除 `src/i18n/`）里含中文的字符串字面量 / 模板 / JSX 文本（注释不算），按目录对比 `src/i18n/cjk-baseline.json`：某目录变多 → 失败；变少也失败，提示跑 `pnpm i18n:check --update` 把基线降下来，和代码一起提交。`pnpm i18n:check --list <目录或文件>` 列出剩下的。不是界面文案的数据（导入表头别名、示例数据、解析用的单位词、发给模型的提示词）在该行或上一行注释 `// i18n-exempt: 原因`，整文件 `/* i18n-exempt-file: 原因 */`。基线文件合并冲突时任取一边再跑 `--update`。
+- 英文文案短而自然，不逐字直译；不加没必要的副标题。
+
 ## 测试与验证
 
-- vitest：`tests/`（导入解析 / 差异、工号键、权限、演示模式门禁 / 限速、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、工位识别 / 分块合并、物件规格、物件库（规格 / 尺寸 / 2D 符号 / 安放规则 / 工位装饰，`catalog-props`）、楼梯电梯构件、3D 建造、助手预览 / 执行 / 权限、MCP 传输（真实 SDK，`pnpm mcp:token` 生成的 env 凭据）、AI 预设 / key 识别 / 加密 / 库优先于 env、AI 设置路由（访客拒绝、非管理员只读）、访客自带 key（`ai-routes.test.ts`：SSRF 防护、key 不进库 / 审计 / 日志 / 响应、服务器模型不给访客、限次、全站并发上限）、`DEMO_AI=off`（`ai-demo-off.test.ts`：每个 AI 路由与 MCP 拒绝访客、不读 key 与请求体）、唯一入口（`ai-entry.test.ts`：`/admin/ai` 只重定向、没有别的入口与内嵌表单、提示语都指回顶栏）、访客助手的办公室收窄、浮窗几何（`floating-window.test.ts`）。
+- vitest：`tests/`（导入解析 / 差异、工号键、权限、演示模式门禁 / 限速、布局 diff、登录（密码 / 身份映射 / 设置解析 / cookie / 回跳地址）、decor 迁移、直角多边形、墙派生、房间、吸附、批量 / 编号、填充、LLM JSON、户型图整理、工位识别 / 分块合并、物件规格、物件库（规格 / 尺寸 / 2D 符号 / 安放规则 / 工位装饰，`catalog-props`）、楼梯电梯构件、3D 建造、助手预览 / 执行 / 权限、MCP 传输（真实 SDK，`pnpm mcp:token` 生成的 env 凭据）、AI 预设 / key 识别 / 加密 / 库优先于 env、AI 设置路由（访客拒绝、非管理员只读）、访客自带 key（`ai-routes.test.ts`：SSRF 防护、key 不进库 / 审计 / 日志 / 响应、服务器模型不给访客、限次、全站并发上限）、`DEMO_AI=off`（`ai-demo-off.test.ts`：每个 AI 路由与 MCP 拒绝访客、不读 key 与请求体）、唯一入口（`ai-entry.test.ts`：`/admin/ai` 只重定向、没有别的入口与内嵌表单、提示语都指回顶栏）、访客助手的办公室收窄、浮窗几何（`floating-window.test.ts`）、i18n（`i18n.test.ts`：中英键一致、占位符、复数、rich、错误码、语言协商、格式化；`i18n-ratchet.test.ts`：中文字面量按目录不增）。
 - 本地验证 MCP：`pnpm mcp:token -- --user admin@example.com` 生成令牌，把打印的 `MCP_CREDENTIALS` 写进 `.env.local`，用 SDK 的 `Client` + `StreamableHTTPClientTransport` 连 `/api/mcp`（initialize → `tools/list` → `list_offices`）。
 - 浏览器验证用 Claude in Chrome：**WebGL（3D 视图）在后台标签页不会绘制，截图会超时 —— 不是代码问题**；验证 3D 需要标签页在前台。后台标签页久了会被 Chrome 节流（rAF/RO 不触发、定时器一分钟一次），出现「页面无响应」先开新标签页再判断。
 - 内置 React Compiler lint 规则：effect 里不要同步 setState（用派生值或 `useSyncExternalStore`），渲染期间不要读 `ref.current`。

@@ -3,13 +3,14 @@
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n/client";
 
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
-  confirmLabel = "确定",
+  confirmLabel,
   destructive = false,
   pending = false,
   onConfirm,
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   pending?: boolean;
   onConfirm: () => void | Promise<void>;
 }) {
+  const t = useT("common");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -32,11 +34,11 @@ export function ConfirmDialog({
         </DialogHeader>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
-            取消
+            {t("cancel")}
           </Button>
           <Button variant={destructive ? "destructive" : "default"} onClick={() => void onConfirm()} disabled={pending}>
             {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {confirmLabel}
+            {confirmLabel ?? t("confirm")}
           </Button>
         </div>
       </DialogContent>

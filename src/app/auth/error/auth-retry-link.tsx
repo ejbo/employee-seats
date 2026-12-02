@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { loginHref } from "@/lib/auth/callback-path";
 import { readAuthDest } from "@/lib/auth/pending-dest";
+import { useT } from "@/i18n/client";
 
 const noopSubscribe = () => () => {};
 
@@ -13,10 +14,11 @@ const noopSubscribe = () => () => {};
  */
 export function AuthRetryLink({ callbackUrl, className }: { callbackUrl?: string; className?: string }) {
   const remembered = useSyncExternalStore(noopSubscribe, readAuthDest, () => null);
+  const t = useT("auth.error");
   const href = loginHref(callbackUrl ?? remembered ?? null);
   return (
     <Link href={href} className={className}>
-      重新登录
+      {t("retry")}
     </Link>
   );
 }

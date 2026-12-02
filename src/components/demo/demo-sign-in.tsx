@@ -7,6 +7,7 @@ import { ExternalLink, Loader2, MapPinned, RotateCw } from "lucide-react";
 import { sanitizeCallbackPath } from "@/lib/auth/callback-path";
 import { withBasePath } from "@/lib/base-path";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 
 /** Mirrors DEMO_LOGIN_PROVIDER_ID (src/lib/demo/mode.ts) without pulling the sample dataset into the client bundle. */
 const DEMO_PROVIDER = "demo";
@@ -33,6 +34,7 @@ async function enter(): Promise<Failure | null> {
  */
 export function DemoSignIn({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
+  const t = useT();
   const dest = sanitizeCallbackPath(callbackUrl, process.env.NEXT_PUBLIC_BASE_PATH ?? "");
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -56,17 +58,17 @@ export function DemoSignIn({ callbackUrl }: { callbackUrl?: string }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4">
       {!failure ? (
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="正在进入" />
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label={t("auth.demo.entering")} />
       ) : (
         <div className="animate-rise w-full max-w-xs text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lift">
             <MapPinned className="h-6 w-6" />
           </div>
-          <p className="text-sm font-medium">{failure === "cookies_blocked" ? "浏览器拦截了嵌入页面的 Cookie" : "暂时无法进入，请稍后重试"}</p>
+          <p className="text-sm font-medium">{failure === "cookies_blocked" ? t("auth.embedded.cookiesBlocked") : t("auth.demo.unavailable")}</p>
           {failure === "cookies_blocked" ? (
             <Button className="mt-5" onClick={() => window.open(new URL(withBasePath(dest), window.location.origin).toString(), "_blank", "noopener")}>
               <ExternalLink className="h-4 w-4" />
-              在新窗口打开
+              {t("common.openInNewWindow")}
             </Button>
           ) : (
             <Button
@@ -77,7 +79,7 @@ export function DemoSignIn({ callbackUrl }: { callbackUrl?: string }) {
               }}
             >
               <RotateCw className="h-4 w-4" />
-              重试
+              {t("common.retry")}
             </Button>
           )}
         </div>

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
-import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage, OFFICE_ROLE_LABELS, ROLE_LABELS } from "@/lib/labels";
+import { api, fetcher } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import type { GlobalRole, OfficeCapabilities, OfficeRole } from "@/lib/permissions";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
@@ -40,10 +40,12 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
   const [role, setRole] = useState<OfficeRole>("EDITOR");
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<Grant | null>(null);
+  const t = useT();
+  const tp = useT("offices.permissions");
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 200);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebounced(query.trim()), 200);
+    return () => clearTimeout(timer);
   }, [query]);
   const { data: found } = useSWR<{ users: Candidate[] }>(
     debounced && !picked ? `/api/offices/${officeId}/permissions/candidates?q=${encodeURIComponent(debounced)}` : null,
@@ -65,12 +67,12 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
     setBusy(true);
     try {
       await api(`/api/offices/${officeId}/permissions`, { method: "PUT", json: picked ? { userId: picked.id, role } : { email, role } });
-      toast.success("已授权");
+      toast.success(tp("granted"));
       setQuery("");
       setPicked(null);
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "授权失败") : "授权失败");
+      toast.error(t.error(err, tp("grantFailed")));
     } finally {
       setBusy(false);
     }
@@ -81,11 +83,11 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
     setBusy(true);
     try {
       await api(`/api/offices/${officeId}/permissions/${target.userId}`, { method: "DELETE" });
-      toast.success("已撤销");
+      toast.success(tp("revoked"));
       setTarget(null);
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "撤销失败") : "撤销失败");
+      toast.error(t.error(err, tp("revokeFailed")));
     } finally {
       setBusy(false);
     }
@@ -95,7 +97,7 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
     <section className="mt-10">
       <h2 className="flex items-center gap-2 text-sm font-semibold tracking-wide text-muted-foreground">
         <ShieldCheck className="h-4 w-4" />
-        权限
+        {tp("title")}
       </h2>
       <form onSubmit={grant} className="mt-3 flex flex-wrap items-center gap-2">
         <div className="relative w-80 max-w-full">
@@ -107,8 +109,8 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
             }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder="姓名或邮箱"
-            aria-label="授权给"
+            placeholder={tp("searchPlaceholder")}
+            aria-label={tp("grantTo")}
             autoComplete="off"
           />
           {focused && candidates.length > 0 && (
@@ -139,13 +141,13 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="EDITOR">{OFFICE_ROLE_LABELS.EDITOR}</SelectItem>
-            {caps.canManageOffice && <SelectItem value="MANAGER">{OFFICE_ROLE_LABELS.MANAGER}</SelectItem>}
+            <SelectItem value="EDITOR">{t("labels.officeRole.EDITOR")}</SelectItem>
+            {caps.canManageOffice && <SelectItem value="MANAGER">{t("labels.officeRole.MANAGER")}</SelectItem>}
           </SelectContent>
         </Select>
         <Button type="submit" disabled={busy || !canSubmit}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-          授权
+          {tp("grant")}
         </Button>
       </form>
 
@@ -155,7 +157,7 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
             <Loader2 className="mx-auto h-4 w-4 animate-spin" />
           </div>
         )}
-        {data?.grants.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">还没有授权任何人</div>}
+        {data?.grants.length === 0 && <div className="p-6 text-center text-sm text-muted-foreground">{tp("empty")}</div>}
         {data?.grants.map((g) => (
           <div key={g.userId} className="flex items-center gap-3 border-b border-border px-4 py-2.5 text-sm last:border-0">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold">{g.user.name.slice(0, 1)}</span>
@@ -163,17 +165,16 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
               <div className="flex items-center gap-2">
                 <span className="font-medium">{g.user.name}</span>
                 {g.user.email && <span className="truncate text-xs text-muted-foreground">{g.user.email}</span>}
-                {g.user.role !== "USER" && <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground">{ROLE_LABELS[g.user.role]}</span>}
-                {!g.user.lastLoginAt && <span className="text-[10px] text-subtle">尚未登录</span>}
+                {g.user.role !== "USER" && <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] text-accent-foreground">{t(`labels.role.${g.user.role}`)}</span>}
+                {!g.user.lastLoginAt && <span className="text-[10px] text-subtle">{tp("neverSignedIn")}</span>}
               </div>
               <div className="text-xs text-muted-foreground">
-                {g.user.employee?.department?.name ? `${g.user.employee.department.name} · ` : ""}
-                {g.grantedBy ? `由 ${g.grantedBy.name} 授权` : ""}
+                {[g.user.employee?.department?.name, g.grantedBy ? tp("grantedBy", { name: g.grantedBy.name }) : null].filter(Boolean).join(" · ")}
               </div>
             </div>
-            <span className={cn("rounded-full px-2 py-0.5 text-xs", g.role === "MANAGER" ? "bg-info/10 text-info" : "bg-muted text-muted-foreground")}>{OFFICE_ROLE_LABELS[g.role]}</span>
+            <span className={cn("rounded-full px-2 py-0.5 text-xs", g.role === "MANAGER" ? "bg-info/10 text-info" : "bg-muted text-muted-foreground")}>{t(`labels.officeRole.${g.role}`)}</span>
             {(g.role === "EDITOR" || caps.canManageOffice) && (
-              <Button variant="ghost" size="icon-sm" aria-label="撤销" className="text-danger hover:text-danger" onClick={() => setTarget(g)}>
+              <Button variant="ghost" size="icon-sm" aria-label={tp("revoke")} className="text-danger hover:text-danger" onClick={() => setTarget(g)}>
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             )}
@@ -183,8 +184,8 @@ export function OfficePermissions({ officeId, caps }: { officeId: string; caps: 
       <ConfirmDialog
         open={target !== null}
         onOpenChange={(o) => !o && setTarget(null)}
-        title={target ? `撤销 ${target.user.name} 的「${OFFICE_ROLE_LABELS[target.role]}」？` : ""}
-        confirmLabel="撤销"
+        title={target ? tp("revokeTitle", { name: target.user.name, role: t(`labels.officeRole.${target.role}`) }) : ""}
+        confirmLabel={tp("revoke")}
         destructive
         pending={busy}
         onConfirm={revoke}

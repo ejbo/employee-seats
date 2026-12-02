@@ -4,8 +4,8 @@ import { useState } from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Check, Loader2, Plus, Trash2 } from "lucide-react";
-import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api, fetcher } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { DEPARTMENT_PALETTE } from "@/lib/map/colors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,8 @@ export function DepartmentManager() {
   const [creating, setCreating] = useState(false);
   const [target, setTarget] = useState<Dept | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const t = useT();
+  const td = useT("admin.departments");
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -36,10 +38,10 @@ export function DepartmentManager() {
     try {
       await api("/api/departments", { method: "POST", json: { name: newName.trim() } });
       setNewName("");
-      toast.success("已新建部门");
+      toast.success(td("created"));
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "创建失败") : "创建失败");
+      toast.error(t.error(err, t("common.createFailed")));
     } finally {
       setCreating(false);
     }
@@ -50,7 +52,7 @@ export function DepartmentManager() {
       await api(`/api/departments/${id}`, { method: "PATCH", json: body });
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "保存失败") : "保存失败");
+      toast.error(t.error(err, t("common.saveFailed")));
     }
   }
 
@@ -59,11 +61,11 @@ export function DepartmentManager() {
     setDeleting(true);
     try {
       await api(`/api/departments/${target.id}`, { method: "DELETE" });
-      toast.success("已删除部门");
+      toast.success(td("deleted"));
       setTarget(null);
       await mutate();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "删除失败") : "删除失败");
+      toast.error(t.error(err, t("common.deleteFailed")));
     } finally {
       setDeleting(false);
     }
@@ -72,10 +74,10 @@ export function DepartmentManager() {
   return (
     <div className="mt-6 space-y-4">
       <form onSubmit={create} className="flex items-center gap-2">
-        <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="新部门名称" className="max-w-xs" />
+        <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={td("newPlaceholder")} className="max-w-xs" />
         <Button type="submit" disabled={creating || !newName.trim()}>
           {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-          新建
+          {td("create")}
         </Button>
       </form>
 
@@ -88,19 +90,19 @@ export function DepartmentManager() {
         {data?.departments.map((d) => (
           <DepartmentRow key={d.id} dept={d} onPatch={(body) => patch(d.id, body)} onDelete={() => setTarget(d)} />
         ))}
-        {data?.departments.length === 0 && <div className="p-8 text-center text-sm text-muted-foreground">还没有部门</div>}
+        {data?.departments.length === 0 && <div className="p-8 text-center text-sm text-muted-foreground">{td("empty")}</div>}
       </div>
 
       <ConfirmDialog
         open={target !== null}
         onOpenChange={(o) => !o && setTarget(null)}
-        title={target ? `删除部门「${target.name}」？` : ""}
+        title={target ? td("deleteTitle", { name: target.name }) : ""}
         description={
           target
-            ? `${target.employeeCount} 名在职员工将变为无部门，${target.zoneCount} 个区域将失去部门关联。`
+            ? td("deleteDescription", { people: td("activePeople", { count: target.employeeCount }), zones: td("zoneCount", { count: target.zoneCount }) })
             : undefined
         }
-        confirmLabel="删除"
+        confirmLabel={t("common.delete")}
         destructive
         pending={deleting}
         onConfirm={remove}
@@ -119,6 +121,8 @@ function DepartmentRow({
   onDelete: () => void;
 }) {
   const [name, setName] = useState(dept.name);
+  const t = useT();
+  const td = useT("admin.departments");
   const dirty = name.trim() !== dept.name && name.trim().length > 0;
   return (
     <div className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-0">
@@ -136,14 +140,14 @@ function DepartmentRow({
       {dirty && (
         <Button variant="outline" size="sm" onClick={() => void onPatch({ name: name.trim() })}>
           <Check className="h-3.5 w-3.5" />
-          保存
+          {t("common.save")}
         </Button>
       )}
       <span className="ml-auto text-xs text-muted-foreground">
-        {dept.employeeCount} 人 · {dept.zoneCount} 个区域
+        {td("people", { count: dept.employeeCount })} · {td("zoneCount", { count: dept.zoneCount })}
       </span>
       {!dept.locked && (
-        <Button variant="ghost" size="icon-sm" className="text-danger hover:text-danger" aria-label="删除" onClick={onDelete}>
+        <Button variant="ghost" size="icon-sm" className="text-danger hover:text-danger" aria-label={t("common.delete")} onClick={onDelete}>
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       )}
@@ -153,11 +157,12 @@ function DepartmentRow({
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   const [open, setOpen] = useState(false);
+  const td = useT("admin.departments");
   return (
     <div className="relative">
       <button
         type="button"
-        aria-label="选择颜色"
+        aria-label={td("pickColor")}
         onClick={() => setOpen((o) => !o)}
         className="h-7 w-7 rounded-full border border-border-strong shadow-sm"
         style={{ background: value }}
@@ -180,7 +185,7 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
             </button>
           ))}
           <label className="col-span-6 mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-            自定义
+            {td("custom")}
             <input
               type="color"
               value={value}

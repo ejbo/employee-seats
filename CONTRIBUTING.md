@@ -50,8 +50,10 @@ Before opening a pull request, run `pnpm typecheck && pnpm lint && pnpm test`.
 
 ## Conventions
 
-- **Language.** The UI is Chinese only and has no i18n layer; keep new strings in Chinese and consistent
-  with existing wording. Code comments are mostly Chinese too; English is fine for new ones.
+- **Language.** The UI is bilingual (Chinese and English). Never hard-code UI text: add the key to
+  `src/i18n/messages/zh/<ns>.ts` and `en/<ns>.ts` and read it with `useT()` / `getT()` — see the i18n section of
+  `CLAUDE.md`. `pnpm i18n:check` fails when a directory gains Chinese string literals. Code comments are mostly
+  Chinese; English is fine for new ones.
 - **API routes** live in `src/app/api/**/route.ts`. Every handler is
   `try { await gateApi(...); … } catch (e) { return apiError(e) }`. Permission checks belong in
   `src/lib/auth/guards.ts` and the role lattice in `src/lib/permissions.ts`.

@@ -3,13 +3,16 @@ import { notFound } from "next/navigation";
 import { requireUser, loadOfficeCapabilities } from "@/lib/auth/guards";
 import { loadFloorPageData } from "@/lib/floors/scene";
 import { FloorWorkspace } from "@/components/floor/floor-workspace";
+import { getT } from "@/i18n/server";
 
 type Params = Promise<{ officeId: string; floorId: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { floorId } = await params;
   const data = await loadFloorPageData(floorId);
-  return { title: data ? `${data.office.name} ${data.scene.floor.name}` : "楼层" };
+  if (data) return { title: `${data.office.name} ${data.scene.floor.name}` };
+  const t = await getT("offices");
+  return { title: t("floorTitle") };
 }
 
 export default async function FloorPage({ params }: { params: Params }) {

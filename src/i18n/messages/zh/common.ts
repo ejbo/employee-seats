@@ -1,0 +1,22 @@
+/** Words shared across the app. Keep this small: copy that belongs to one screen goes in that screen's namespace. */
+export default {
+  appName: "座位图",
+  appDescription: "办公室座位图：查看与维护员工座位",
+  cancel: "取消",
+  save: "保存",
+  create: "创建",
+  edit: "编辑",
+  delete: "删除",
+  confirm: "确定",
+  close: "关闭",
+  retry: "重试",
+  back: "返回",
+  saved: "已保存",
+  saveFailed: "保存失败",
+  createFailed: "创建失败",
+  deleteFailed: "删除失败",
+  optional: "可选",
+  openInNewWindow: "在新窗口打开",
+  officeCount: "{count} 个办公室",
+  floorCount: "{count} 个楼层",
+} as const;

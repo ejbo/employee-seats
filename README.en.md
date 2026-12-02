@@ -6,7 +6,7 @@ An open-source, self-hosted office seat map. Every floor is an editable blueprin
 import your roster and drag people onto seats. The same data powers a 2D floor plan and a 3D view, and
 anyone who signs in can search for a colleague and see where they sit.
 
-The user interface is in Chinese.
+The interface is in Chinese and English.
 
 ![Overview](docs/screenshots/overview.png)
 
@@ -60,6 +60,8 @@ The user interface is in Chinese.
 - **Demo offices and a short guide**: load four sample offices (7 floors, 100+ rooms, almost 900 pieces of
   furniture, 300+ people: a lobby with a logo wall, a café with a kitchen island, game rooms, a reading corner,
   focus pods) in one click; first-time users get a few pointers on the floor page, which they can replay from the user menu.
+- **中 / EN**: switch languages from the top bar or the sign-in page; the choice is remembered per browser, and
+  the first visit follows the browser's language. Office, employee and department names show as entered.
 - **Roles and audit**: super admin → admin → office manager → seat editor → employee; every change is
   logged.
 - **Works offline**: fonts ship with the app, 3D furniture is procedural and nothing is loaded from a CDN.

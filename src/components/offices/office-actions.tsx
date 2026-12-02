@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
 import type { OfficeSummary } from "@/lib/offices/queries";
 import type { OfficeCapabilities } from "@/lib/permissions";
-import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { OfficeFormDialog } from "./office-form-dialog";
@@ -17,6 +17,7 @@ import { ImportWizard } from "@/components/import/import-wizard";
 export function OfficeActions({ office, caps }: { office: OfficeSummary; caps: OfficeCapabilities }) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const t = useT();
   const [deleting, setDeleting] = useState(false);
 
   if (!caps.canEditLayout && !caps.canManageOffice) return null;
@@ -25,12 +26,12 @@ export function OfficeActions({ office, caps }: { office: OfficeSummary; caps: O
     setDeleting(true);
     try {
       await api(`/api/offices/${office.id}`, { method: "DELETE" });
-      toast.success("已删除办公室");
+      toast.success(t("offices.deleted"));
       setConfirmOpen(false);
       router.push("/");
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "删除失败") : "删除失败");
+      toast.error(t.error(err, t("common.deleteFailed")));
     } finally {
       setDeleting(false);
     }
@@ -47,7 +48,7 @@ export function OfficeActions({ office, caps }: { office: OfficeSummary; caps: O
           trigger={
             <Button variant="outline">
               <Pencil className="h-4 w-4" />
-              编辑
+              {t("common.edit")}
             </Button>
           }
         />
@@ -55,15 +56,15 @@ export function OfficeActions({ office, caps }: { office: OfficeSummary; caps: O
       {caps.canManageOffice && (
         <Button variant="ghost" className="text-danger hover:text-danger" onClick={() => setConfirmOpen(true)}>
           <Trash2 className="h-4 w-4" />
-          删除
+          {t("common.delete")}
         </Button>
       )}
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`删除办公室「${office.name}」？`}
-        description="将同时删除其所有楼层、区域和座位。仍有员工落座时无法删除。此操作不可撤销。"
-        confirmLabel="删除"
+        title={t("offices.deleteTitle", { name: office.name })}
+        description={t("offices.deleteDescription")}
+        confirmLabel={t("common.delete")}
         destructive
         pending={deleting}
         onConfirm={remove}

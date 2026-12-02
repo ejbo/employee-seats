@@ -8,6 +8,8 @@ import { needsSetup } from "@/lib/auth/accounts";
 import { isReturnableDest, sanitizeCallbackPath } from "@/lib/auth/callback-path";
 import { withBasePath } from "@/lib/base-path";
 import { JBOO_OIDC_PROVIDER_ID } from "@/lib/jboo/ids";
+import { DEFAULT_OIDC_LABEL } from "@/lib/auth/settings";
+import { getT } from "@/i18n/server";
 import { JbooEmbeddedSignIn } from "@/components/jboo/jboo-embedded-sign-in";
 import { DemoSignIn } from "@/components/demo/demo-sign-in";
 import { AuthShell, firstParam } from "../auth-shell";
@@ -15,7 +17,10 @@ import { ProviderButton } from "./provider-button";
 import { PasswordLoginForm } from "./password-login-form";
 import { DevLoginForm } from "./dev-login-form";
 
-export const metadata: Metadata = { title: "登录" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("auth.login");
+  return { title: t("title") };
+}
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -47,14 +52,18 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // Sign in with Jboo is a redirect flow: inside Jboo's frame it is hidden (the launch token signs in instead).
   const topLevelOnly = (id: string) => (id === JBOO_OIDC_PROVIDER_ID ? "jboo-top-level-only" : undefined);
   const onlyJbooButtons = buttons.length > 0 && buttons.every((m) => m.id === JBOO_OIDC_PROVIDER_ID);
+  const t = await getT("auth.login");
+  // 内置的按钮文字跟随界面语言；OIDC_DISPLAY_NAME 自定义的名字原样显示。
+  const buttonLabel = (m: (typeof buttons)[number]) =>
+    m.id === JBOO_OIDC_PROVIDER_ID ? t("jboo") : m.id === "oidc" && m.label === DEFAULT_OIDC_LABEL ? t("sso") : m.label;
 
   const page = (
-    <AuthShell title="办公室座位图">
+    <AuthShell title={t("heading")}>
       {hasReturn && (
         <p className="mb-4 flex items-start gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
           <CornerDownLeft className="mt-px h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
-            登录后将带你回到
+            {t("returnTo")}
             <span className="mt-0.5 block truncate font-mono text-[11px] text-foreground">{withBasePath(returnTo)}</span>
           </span>
         </p>
@@ -64,10 +73,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="mb-4 rounded-xl border border-danger/30 bg-danger/5 p-4 text-sm">
           <p className="flex items-center gap-2 font-medium text-danger">
             <TriangleAlert className="h-4 w-4 shrink-0" />
-            登录未完成
+            {t("notCompleted")}
           </p>
           <p className="mt-1.5 leading-relaxed text-muted-foreground">
-            请重试一次；若持续失败，请把错误码 <span className="font-mono text-foreground">{errorCode}</span> 告知管理员。
+            {t.rich("errorHint", { code: <span className="font-mono text-foreground">{errorCode}</span> })}
           </p>
         </div>
       )}
@@ -77,7 +86,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <div className="space-y-2">
             {buttons.map((m) => (
               <div key={m.id} className={topLevelOnly(m.id)}>
-                <ProviderButton providerId={m.id} label={m.label} callbackUrl={callbackUrl} />
+                <ProviderButton providerId={m.id} label={buttonLabel(m)} callbackUrl={callbackUrl} />
               </div>
             ))}
           </div>
@@ -85,7 +94,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
         {buttons.length > 0 && password && (
           <div className={`flex items-center gap-3 text-xs text-subtle ${onlyJbooButtons ? "jboo-top-level-only" : ""}`}>
-            <span className="h-px flex-1 bg-border" />或<span className="h-px flex-1 bg-border" />
+            <span className="h-px flex-1 bg-border" />
+            {t("or")}
+            <span className="h-px flex-1 bg-border" />
           </div>
         )}
 
@@ -97,7 +108,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 href={callbackUrl ? `/auth/signup?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/auth/signup"}
                 className="mt-4 block text-center text-sm text-muted-foreground hover:text-foreground"
               >
-                注册账号
+                {t("signUp")}
               </Link>
             )}
           </div>
@@ -105,12 +116,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
         {dev && (
           <div className="rounded-2xl border border-dashed border-warning/60 bg-warning/5 p-5">
-            <div className="mb-3 text-sm font-semibold">开发登录</div>
+            <div className="mb-3 text-sm font-semibold">{t("devLogin")}</div>
             <DevLoginForm callbackUrl={callbackUrl} />
           </div>
         )}
 
-        {methods.length === 0 && <p className="text-center text-sm text-danger">未配置任何登录方式，请检查环境变量。</p>}
+        {methods.length === 0 && <p className="text-center text-sm text-danger">{t("noMethods")}</p>}
       </div>
     </AuthShell>
   );

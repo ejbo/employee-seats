@@ -7,11 +7,13 @@ import { Building2, MapPin, Search, User } from "lucide-react";
 import { fetcher } from "@/lib/api-client";
 import type { SearchOffice, SearchPerson, SearchSeat } from "@/lib/search";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
+import type { TranslatorFor } from "@/i18n/core";
 
 type Results = { people: SearchPerson[]; seats: SearchSeat[]; offices: SearchOffice[] };
 type Item = { key: string; href: string; primary: string; secondary: string; icon: typeof User; color?: string };
 
-function toItems(r: Results | undefined): Item[] {
+function toItems(r: Results | undefined, t: TranslatorFor<"shell.search">): Item[] {
   if (!r) return [];
   const items: Item[] = [];
   for (const p of r.people) {
@@ -19,7 +21,7 @@ function toItems(r: Results | undefined): Item[] {
       key: `p-${p.id}`,
       href: p.seat ? `/offices/${p.seat.officeId}/floors/${p.seat.floorId}?seat=${encodeURIComponent(p.seat.code)}` : `/employees?q=${encodeURIComponent(p.employeeNo)}`,
       primary: p.name,
-      secondary: `${p.employeeNo}${p.department ? ` · ${p.department.name}` : ""}${p.seat ? ` · ${p.seat.officeName} ${p.seat.floorName} ${p.seat.code}` : " · 未落座"}`,
+      secondary: [p.employeeNo, p.department?.name, p.seat ? `${p.seat.officeName} ${p.seat.floorName} ${p.seat.code}` : t("unseated")].filter(Boolean).join(" · "),
       icon: User,
       color: p.department?.color,
     });
@@ -28,8 +30,8 @@ function toItems(r: Results | undefined): Item[] {
     items.push({
       key: `s-${s.id}`,
       href: `/offices/${s.officeId}/floors/${s.floorId}?seat=${encodeURIComponent(s.code)}`,
-      primary: `座位 ${s.code}`,
-      secondary: `${s.officeName} ${s.floorName}${s.occupant ? ` · ${s.occupant}` : " · 空闲"}`,
+      primary: t("seat", { code: s.code }),
+      secondary: `${s.officeName} ${s.floorName} · ${s.occupant ?? t("free")}`,
       icon: MapPin,
     });
   }
@@ -42,6 +44,7 @@ function toItems(r: Results | undefined): Item[] {
 export function GlobalSearch() {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const t = useT("shell.search");
   const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -49,14 +52,14 @@ export function GlobalSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 180);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebounced(q.trim()), 180);
+    return () => clearTimeout(timer);
   }, [q]);
 
   const { data, isLoading } = useSWR<Results>(debounced ? `/api/search?q=${encodeURIComponent(debounced)}` : null, fetcher, {
     keepPreviousData: true,
   });
-  const items = toItems(debounced ? data : undefined);
+  const items = toItems(debounced ? data : undefined, t);
 
   // 点击外部关闭；⌘K / "/" 聚焦
   useEffect(() => {
@@ -117,7 +120,7 @@ export function GlobalSearch() {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        placeholder="搜索姓名、工号、座位号…"
+        placeholder={t("placeholder")}
         className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-12 text-sm outline-none transition placeholder:text-subtle focus:border-border-strong focus:ring-2 focus:ring-(--ring)"
       />
       <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:block">
@@ -126,7 +129,7 @@ export function GlobalSearch() {
       {showPanel && (
         <div className="absolute left-0 right-0 top-11 z-40 overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
           {items.length === 0 ? (
-            <div className="px-3 py-4 text-center text-xs text-muted-foreground">{isLoading ? "搜索中…" : "没有匹配结果"}</div>
+            <div className="px-3 py-4 text-center text-xs text-muted-foreground">{isLoading ? t("searching") : t("noResults")}</div>
           ) : (
             <ul className="max-h-96 overflow-y-auto py-1">
               {items.map((it, i) => (

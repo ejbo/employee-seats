@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/guards";
 import { DepartmentManager } from "@/components/admin/department-manager";
+import { getT } from "@/i18n/server";
 
-export const metadata: Metadata = { title: "部门与颜色" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("admin.departments");
+  return { title: t("title") };
+}
 
 export default async function AdminDepartmentsPage() {
   await requireRole("ADMIN", "/admin/departments");
+  const t = await getT("admin.departments");
   return (
     <div className="mx-auto max-w-4xl px-6 pb-24 pt-8">
-      <h1 className="text-xl font-semibold tracking-tight">部门与颜色</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        颜色用于地图上的区域淡色与座位色条。导入花名册时遇到新部门会自动创建并分配颜色。
-      </p>
+      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{t("description")}</p>
       <DepartmentManager />
     </div>
   );

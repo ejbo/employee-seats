@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
-import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,7 @@ export function FloorFormDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const t = useT();
   const [values, setValues] = useState<FloorFormValues>(floor ?? DEFAULTS);
   const [pending, setPending] = useState(false);
 
@@ -57,17 +58,17 @@ export function FloorFormDialog({
           method: "POST",
           json: payload,
         });
-        toast.success("已创建楼层");
+        toast.success(t("offices.floorForm.created"));
         setOpen(false);
         router.push(`/offices/${officeId}/floors/${created.id}`);
       } else if (floor) {
         await api(`/api/floors/${floor.id}`, { method: "PATCH", json: payload });
-        toast.success("已保存");
+        toast.success(t("common.saved"));
         setOpen(false);
       }
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "保存失败") : "保存失败");
+      toast.error(t.error(err, t("common.saveFailed")));
     } finally {
       setPending(false);
     }
@@ -82,41 +83,41 @@ export function FloorFormDialog({
         {trigger ?? (
           <Button variant={mode === "create" ? "default" : "outline"}>
             {mode === "create" && <Plus className="h-4 w-4" />}
-            {mode === "create" ? "新建楼层" : "编辑楼层"}
+            {mode === "create" ? t("offices.floorForm.create") : t("offices.floorForm.edit")}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{mode === "create" ? "新建楼层" : "编辑楼层"}</DialogTitle>
-          <DialogDescription>画布尺寸按实际办公区域估算即可，之后可以在编辑器里调整。</DialogDescription>
+          <DialogTitle>{mode === "create" ? t("offices.floorForm.create") : t("offices.floorForm.edit")}</DialogTitle>
+          <DialogDescription>{t("offices.floorForm.description")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
           <div className="space-y-1.5">
-            <Label htmlFor="floor-name">楼层名称</Label>
-            <Input id="floor-name" value={values.name} onChange={(e) => setValues((v) => ({ ...v, name: e.target.value }))} placeholder="如 3F 或 A 栋 2 层" required />
+            <Label htmlFor="floor-name">{t("offices.floorForm.name")}</Label>
+            <Input id="floor-name" value={values.name} onChange={(e) => setValues((v) => ({ ...v, name: e.target.value }))} placeholder={t("offices.floorForm.namePlaceholder")} required />
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="floor-w">宽（米）</Label>
+              <Label htmlFor="floor-w">{t("offices.floorForm.width")}</Label>
               <Input id="floor-w" type="number" min={5} max={500} step={1} value={values.widthM} onChange={num("widthM")} required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="floor-h">高（米）</Label>
+              <Label htmlFor="floor-h">{t("offices.floorForm.height")}</Label>
               <Input id="floor-h" type="number" min={5} max={500} step={1} value={values.heightM} onChange={num("heightM")} required />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="floor-grid">网格（厘米）</Label>
+              <Label htmlFor="floor-grid">{t("offices.floorForm.grid")}</Label>
               <Input id="floor-grid" type="number" min={5} max={200} step={5} value={values.gridSize} onChange={num("gridSize")} required />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-              取消
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {mode === "create" ? "创建" : "保存"}
+              {mode === "create" ? t("common.create") : t("common.save")}
             </Button>
           </div>
         </form>

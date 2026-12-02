@@ -3,21 +3,26 @@ import { prisma } from "@/lib/db";
 import { canManageEmployees, requireUser } from "@/lib/auth/guards";
 import { EmployeeTable } from "@/components/employees/employee-table";
 import { ImportRefresher } from "@/components/import/import-refresher";
+import { getT } from "@/i18n/server";
 
-export const metadata: Metadata = { title: "员工" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("employees");
+  return { title: t("title") };
+}
 
 export default async function EmployeesPage() {
   const actor = await requireUser("/employees");
-  const [canEdit, departments] = await Promise.all([
+  const [canEdit, departments, t] = await Promise.all([
     canManageEmployees(actor),
     prisma.department.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, color: true } }),
+    getT("employees"),
   ]);
   return (
     <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">员工</h1>
-          <p className="mt-1 text-sm text-muted-foreground">花名册与座位归属。按姓名或工号搜索。</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t("description")}</p>
         </div>
         {canEdit && <ImportRefresher />}
       </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
 import { useGuideStore } from "./guide-store";
 import { findAnchor } from "./dom";
 import { placeCard, resolveCurrent, spotlightBox, visibleSteps, type GuideStep } from "./steps";
@@ -37,6 +38,7 @@ function GuideTour({ steps, onClose }: { steps: GuideStep[]; onClose: () => void
   const stepRef = useRef<GuideStep | null>(null);
   const closeRef = useRef(onClose);
   const textId = useId();
+  const t = useT("guide");
 
   useEffect(() => {
     stepRef.current = step;
@@ -172,17 +174,17 @@ function GuideTour({ steps, onClose }: { steps: GuideStep[]; onClose: () => void
           ref={cardRef}
           role="dialog"
           aria-modal="true"
-          aria-label="使用指引"
+          aria-label={t("label")}
           aria-describedby={textId}
           className="fixed left-0 top-0 rounded-xl border border-border bg-surface p-3 dark:border-border-strong dark:bg-surface-2 text-foreground opacity-0 shadow-pop data-ready:opacity-100 motion-safe:data-ready:transition-[transform,opacity] motion-safe:data-ready:duration-200 motion-safe:data-ready:ease-out"
           style={{ width: CARD_W }}
         >
           <p id={textId} aria-live="polite" className="text-sm font-medium leading-snug">
-            {step.text}
+            {t(`steps.${step.id}`)}
           </p>
           <div className="mt-3 flex items-center gap-2">
             {count > 1 && (
-              <div className="flex items-center gap-1" role="img" aria-label={`第 ${index + 1} 步，共 ${count} 步`}>
+              <div className="flex items-center gap-1" role="img" aria-label={t("stepOf", { current: index + 1, count })}>
                 {visibleIds?.map((id) => (
                   <span
                     key={id}
@@ -194,16 +196,16 @@ function GuideTour({ steps, onClose }: { steps: GuideStep[]; onClose: () => void
             <div className="ml-auto flex items-center gap-1">
               {!last && (
                 <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>
-                  跳过
+                  {t("skip")}
                 </Button>
               )}
               {index > 0 && (
                 <Button variant="outline" size="sm" className="h-7 px-2.5" onClick={() => go(-1)}>
-                  上一步
+                  {t("prev")}
                 </Button>
               )}
               <Button ref={primaryRef} size="sm" className="h-7 px-3" onClick={() => go(1, true)}>
-                {last ? "完成" : "下一步"}
+                {last ? t("done") : t("next")}
               </Button>
             </div>
           </div>

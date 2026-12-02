@@ -6,19 +6,22 @@ import { useState } from "react";
 import { Building2, ChevronRight, LayoutDashboard, Layers, ShieldCheck, Users } from "lucide-react";
 import type { OfficeGroup } from "@/lib/offices/queries";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
 
 const NAV = [
-  { href: "/", label: "总览", icon: LayoutDashboard },
-  { href: "/employees", label: "员工", icon: Users },
-];
+  { href: "/", key: "overview", icon: LayoutDashboard },
+  { href: "/employees", key: "employees", icon: Users },
+] as const;
+const ADMIN_NAV = { href: "/admin", key: "admin", icon: ShieldCheck } as const;
 
 export function SidebarNav({ groups, admin }: { groups: OfficeGroup[]; admin: boolean }) {
   const pathname = usePathname();
-  const items = admin ? [...NAV, { href: "/admin", label: "管理", icon: ShieldCheck }] : NAV;
+  const t = useT("shell.nav");
+  const items = admin ? [...NAV, ADMIN_NAV] : NAV;
   return (
     <nav className="flex flex-col gap-4 p-3">
       <div className="flex flex-col gap-0.5">
-        {items.map(({ href, label, icon: Icon }) => {
+        {items.map(({ href, key, icon: Icon }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link
@@ -30,7 +33,7 @@ export function SidebarNav({ groups, admin }: { groups: OfficeGroup[]; admin: bo
               )}
             >
               <Icon className="h-4 w-4" />
-              {label}
+              {t(key)}
             </Link>
           );
         })}
@@ -39,9 +42,9 @@ export function SidebarNav({ groups, admin }: { groups: OfficeGroup[]; admin: bo
       <div>
         <div className="flex items-center gap-2 px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">
           <Building2 className="h-3.5 w-3.5" />
-          办公室
+          {t("offices")}
         </div>
-        {groups.length === 0 && <p className="px-3 py-2 text-xs text-subtle">尚未创建办公室。</p>}
+        {groups.length === 0 && <p className="px-3 py-2 text-xs text-subtle">{t("noOffices")}</p>}
         {groups.map((g) => (
           <div key={g.region} className="mb-2">
             {g.region && <div className="px-3 py-1 text-xs font-medium text-muted-foreground">{g.region}</div>}
@@ -70,6 +73,7 @@ function OfficeItem({
   const base = `/offices/${office.id}`;
   const active = pathname === base || pathname.startsWith(`${base}/`);
   const [open, setOpen] = useState<boolean | null>(null);
+  const t = useT("shell.nav");
   const expanded = open ?? active;
   return (
     <div>
@@ -81,7 +85,7 @@ function OfficeItem({
       >
         <button
           type="button"
-          aria-label={expanded ? "收起楼层" : "展开楼层"}
+          aria-label={expanded ? t("collapseFloors") : t("expandFloors")}
           onClick={() => setOpen(!expanded)}
           className="flex h-8 w-6 items-center justify-center text-subtle hover:text-foreground"
         >

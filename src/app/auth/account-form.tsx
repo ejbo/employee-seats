@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { useT } from "@/i18n/client";
 import { sanitizeCallbackPath } from "@/lib/auth/callback-path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ export function AccountForm({
   callbackUrl?: string;
 }) {
   const router = useRouter();
+  const t = useT();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +36,7 @@ export function AccountForm({
       try {
         await api(endpoint, { method: "POST", json: { name, email, password } });
       } catch (err) {
-        setMsg(err instanceof ApiClientError ? errorMessage(err.code, "创建失败") : "创建失败");
+        setMsg(t.error(err, t("common.createFailed")));
         if (err instanceof ApiClientError && err.code === "already_setup") router.replace("/auth/login");
         return;
       }
@@ -52,22 +53,22 @@ export function AccountForm({
   return (
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-surface p-5 shadow-lift">
       <div className="space-y-1.5">
-        <Label htmlFor="acct-name">姓名</Label>
+        <Label htmlFor="acct-name">{t("auth.fields.name")}</Label>
         <Input id="acct-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus required maxLength={64} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="acct-email">邮箱</Label>
+        <Label htmlFor="acct-email">{t("auth.fields.email")}</Label>
         <Input id="acct-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="acct-password">密码</Label>
+        <Label htmlFor="acct-password">{t("auth.fields.password")}</Label>
         <Input
           id="acct-password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
-          placeholder="至少 8 位"
+          placeholder={t("auth.fields.passwordHint")}
           minLength={8}
           required
         />

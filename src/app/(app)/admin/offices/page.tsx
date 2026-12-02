@@ -4,8 +4,12 @@ import { prisma } from "@/lib/db";
 import { listOfficesWithStats } from "@/lib/offices/queries";
 import { OfficeAdminTable } from "@/components/admin/office-admin-table";
 import { OfficeFormDialog } from "@/components/offices/office-form-dialog";
+import { getT } from "@/i18n/server";
 
-export const metadata: Metadata = { title: "办公室管理" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("admin.offices");
+  return { title: t("title") };
+}
 
 export default async function AdminOfficesPage() {
   const actor = await requireRole("ADMIN", "/admin/offices");
@@ -15,12 +19,13 @@ export default async function AdminOfficesPage() {
     ? new Set((await prisma.office.findMany({ where: { createdById: actor.id }, select: { id: true } })).map((o) => o.id))
     : null;
   const locked = own ? offices.filter((o) => !own.has(o.id)).map((o) => o.id) : [];
+  const t = await getT("admin.offices");
   return (
     <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">办公室管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">共 {offices.length} 个办公室。</p>
+          <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t("count", { count: offices.length })}</p>
         </div>
         <OfficeFormDialog mode="create" />
       </div>

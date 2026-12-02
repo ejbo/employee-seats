@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pencil, Trash2 } from "lucide-react";
 import type { OfficeSummary } from "@/lib/offices/queries";
-import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { api } from "@/lib/api-client";
+import { useT } from "@/i18n/client";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,17 +18,19 @@ export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSumm
   const router = useRouter();
   const [target, setTarget] = useState<OfficeSummary | null>(null);
   const [pending, setPending] = useState(false);
+  const t = useT();
+  const tc = useT("admin.offices.col");
 
   async function remove() {
     if (!target) return;
     setPending(true);
     try {
       await api(`/api/offices/${target.id}`, { method: "DELETE" });
-      toast.success("已删除办公室");
+      toast.success(t("offices.deleted"));
       setTarget(null);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? errorMessage(err.code, "删除失败") : "删除失败");
+      toast.error(t.error(err, t("common.deleteFailed")));
     } finally {
       setPending(false);
     }
@@ -39,13 +41,13 @@ export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSumm
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead>区域</TableHead>
-            <TableHead>城市</TableHead>
-            <TableHead>办公室</TableHead>
-            <TableHead>地址</TableHead>
-            <TableHead className="text-right">楼层</TableHead>
-            <TableHead className="text-right">座位（已用/总数）</TableHead>
-            <TableHead className="w-28 text-right">操作</TableHead>
+            <TableHead>{tc("region")}</TableHead>
+            <TableHead>{tc("city")}</TableHead>
+            <TableHead>{tc("office")}</TableHead>
+            <TableHead>{tc("address")}</TableHead>
+            <TableHead className="text-right">{tc("floors")}</TableHead>
+            <TableHead className="text-right">{tc("seats")}</TableHead>
+            <TableHead className="w-28 text-right">{tc("actions")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -70,12 +72,12 @@ export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSumm
                     mode="edit"
                     office={o}
                     trigger={
-                      <Button variant="ghost" size="icon-sm" aria-label="编辑">
+                      <Button variant="ghost" size="icon-sm" aria-label={t("common.edit")}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
                     }
                   />
-                  <Button variant="ghost" size="icon-sm" aria-label="删除" className="text-danger hover:text-danger" onClick={() => setTarget(o)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={t("common.delete")} className="text-danger hover:text-danger" onClick={() => setTarget(o)}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
@@ -86,7 +88,7 @@ export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSumm
           {offices.length === 0 && (
             <TableRow>
               <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
-                还没有办公室
+                {t("admin.offices.empty")}
               </TableCell>
             </TableRow>
           )}
@@ -95,9 +97,9 @@ export function OfficeAdminTable({ offices, locked = [] }: { offices: OfficeSumm
       <ConfirmDialog
         open={target !== null}
         onOpenChange={(o) => !o && setTarget(null)}
-        title={target ? `删除办公室「${target.name}」？` : ""}
-        description="将同时删除其所有楼层、区域和座位。仍有员工落座时无法删除。此操作不可撤销。"
-        confirmLabel="删除"
+        title={target ? t("offices.deleteTitle", { name: target.name }) : ""}
+        description={t("offices.deleteDescription")}
+        confirmLabel={t("common.delete")}
         destructive
         pending={pending}
         onConfirm={remove}

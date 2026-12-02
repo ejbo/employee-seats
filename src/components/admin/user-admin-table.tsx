@@ -5,9 +5,10 @@ import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Ban, KeyRound, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Shuffle } from "lucide-react";
-import { api, ApiClientError, fetcher } from "@/lib/api-client";
-import { errorMessage, OFFICE_ROLE_LABELS, ROLE_LABELS } from "@/lib/labels";
+import { api, fetcher } from "@/lib/api-client";
 import type { GlobalRole, OfficeRole } from "@/lib/permissions";
+import { useFormat, useT } from "@/i18n/client";
+import type { Translator } from "@/i18n/core";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -36,8 +37,10 @@ interface UserRow {
   grants: { role: OfficeRole; office: { id: string; name: string } }[];
 }
 
-function failed(err: unknown, fallback: string) {
-  toast.error(err instanceof ApiClientError ? errorMessage(err.code, fallback) : fallback);
+const GLOBAL_ROLES: GlobalRole[] = ["USER", "ADMIN", "SUPER_ADMIN"];
+
+function failed(t: Translator, err: unknown, fallback: string) {
+  toast.error(t.error(err, fallback));
 }
 
 export function UserAdminTable({
@@ -50,11 +53,14 @@ export function UserAdminTable({
   /** 启用了本地账号：可以设置 / 重置密码。 */
   passwordLogin: boolean;
 }) {
+  const t = useT();
+  const tu = useT("admin.users");
+  const fmt = useFormat();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebounced(q.trim()), 250);
+    return () => clearTimeout(timer);
   }, [q]);
   const { data, mutate, isLoading } = useSWR<{ items: UserRow[]; total: number }>(`/api/admin/users?q=${encodeURIComponent(debounced)}`, fetcher, { keepPreviousData: true });
   const [pending, setPending] = useState<string | null>(null);
@@ -68,10 +74,10 @@ export function UserAdminTable({
     setPending(u.id);
     try {
       await api(`/api/admin/users/${u.id}/role`, { method: "PUT", json: { role } });
-      toast.success(`${u.name} 已设为${ROLE_LABELS[role]}`);
+      toast.success(tu("roleSet", { name: u.name, role: t(`labels.role.${role}`) }));
       await mutate();
     } catch (err) {
-      failed(err, "修改失败");
+      failed(t, err, tu("changeFailed"));
     } finally {
       setPending(null);
     }
@@ -81,11 +87,11 @@ export function UserAdminTable({
     setPending(u.id);
     try {
       await api(`/api/admin/users/${u.id}`, { method: "PATCH", json: { isActive } });
-      toast.success(isActive ? `已启用 ${u.name}` : `已停用 ${u.name}`);
+      toast.success(isActive ? tu("enabled", { name: u.name }) : tu("disabled", { name: u.name }));
       setDisableFor(null);
       await mutate();
     } catch (err) {
-      failed(err, "操作失败");
+      failed(t, err, t("errors.fallback"));
     } finally {
       setPending(null);
     }
@@ -96,22 +102,22 @@ export function UserAdminTable({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索姓名 / 邮箱 / 工号" className="pl-8" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tu("searchPlaceholder")} className="pl-8" />
         </div>
         <Button onClick={() => setForm({ mode: "create" })}>
           <Plus className="h-4 w-4" />
-          新建账号
+          {tu("create")}
         </Button>
       </div>
       <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-surface">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>用户</TableHead>
-              <TableHead>部门</TableHead>
-              <TableHead>全局角色</TableHead>
-              <TableHead>办公室授权</TableHead>
-              <TableHead>最近登录</TableHead>
+              <TableHead>{tu("col.user")}</TableHead>
+              <TableHead>{tu("col.department")}</TableHead>
+              <TableHead>{tu("col.role")}</TableHead>
+              <TableHead>{tu("col.grants")}</TableHead>
+              <TableHead>{tu("col.lastLogin")}</TableHead>
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
@@ -121,7 +127,7 @@ export function UserAdminTable({
                 <TableCell>
                   <div className="flex items-center gap-2 font-medium">
                     {u.name}
-                    {!u.isActive && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">已停用</span>}
+                    {!u.isActive && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">{tu("inactive")}</span>}
                   </div>
                   <div className="text-xs text-muted-foreground">
                     {[u.email, u.employeeNo].filter(Boolean).join(" · ") || "—"}
@@ -135,15 +141,15 @@ export function UserAdminTable({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {(Object.keys(ROLE_LABELS) as GlobalRole[]).map((r) => (
+                        {GLOBAL_ROLES.map((r) => (
                           <SelectItem key={r} value={r}>
-                            {ROLE_LABELS[r]}
+                            {t(`labels.role.${r}`)}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   ) : (
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${u.role === "USER" ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}>{ROLE_LABELS[u.role]}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs ${u.role === "USER" ? "bg-muted text-muted-foreground" : "bg-accent text-accent-foreground"}`}>{t(`labels.role.${u.role}`)}</span>
                   )}
                 </TableCell>
                 <TableCell className="text-xs">
@@ -153,30 +159,30 @@ export function UserAdminTable({
                     <div className="flex flex-wrap gap-1">
                       {u.grants.map((g) => (
                         <Link key={g.office.id} href={`/offices/${g.office.id}`} className="rounded-full border border-border px-2 py-0.5 hover:bg-muted">
-                          {g.office.name} · {OFFICE_ROLE_LABELS[g.role]}
+                          {g.office.name} · {t(`labels.officeRole.${g.role}`)}
                         </Link>
                       ))}
                     </div>
                   )}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("zh-CN", { hour12: false }) : "尚未登录"}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{u.lastLoginAt ? fmt.dateTime(u.lastLoginAt, { dateStyle: "short", timeStyle: "short" }) : tu("neverSignedIn")}</TableCell>
                 <TableCell className="text-right">
                   {canManage(u) && (
                     <DropdownMenu modal={false}>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label="操作" disabled={pending === u.id}>
+                        <Button variant="ghost" size="icon-sm" aria-label={tu("actions")} disabled={pending === u.id}>
                           {pending === u.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-40">
                         <DropdownMenuItem onSelect={() => setForm({ mode: "edit", user: u })}>
                           <Pencil className="mr-2 h-4 w-4" />
-                          编辑
+                          {t("common.edit")}
                         </DropdownMenuItem>
                         {passwordLogin && u.email && (
                           <DropdownMenuItem onSelect={() => setResetFor(u)}>
                             <KeyRound className="mr-2 h-4 w-4" />
-                            {u.hasPassword ? "重置密码" : "设置密码"}
+                            {u.hasPassword ? tu("resetPassword") : tu("setPassword")}
                           </DropdownMenuItem>
                         )}
                         {u.id !== selfId && (
@@ -185,12 +191,12 @@ export function UserAdminTable({
                             {u.isActive ? (
                               <DropdownMenuItem onSelect={() => setDisableFor(u)} className="text-danger">
                                 <Ban className="mr-2 h-4 w-4" />
-                                停用
+                                {tu("disable")}
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem onSelect={() => void setActive(u, true)}>
                                 <RotateCcw className="mr-2 h-4 w-4" />
-                                启用
+                                {tu("enable")}
                               </DropdownMenuItem>
                             )}
                           </>
@@ -211,14 +217,14 @@ export function UserAdminTable({
             {data?.items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
-                  没有匹配的用户
+                  {tu("empty")}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">共 {data?.total ?? 0} 个账号</p>
+      <p className="mt-2 text-xs text-muted-foreground">{tu("total", { count: data?.total ?? 0 })}</p>
 
       {form && (
         <UserFormDialog
@@ -233,9 +239,9 @@ export function UserAdminTable({
       <ConfirmDialog
         open={disableFor !== null}
         onOpenChange={(o) => !o && setDisableFor(null)}
-        title={disableFor ? `停用 ${disableFor.name}？` : ""}
-        description="停用后无法登录，授权保留。"
-        confirmLabel="停用"
+        title={disableFor ? tu("disableTitle", { name: disableFor.name }) : ""}
+        description={tu("disableDescription")}
+        confirmLabel={tu("disable")}
         destructive
         pending={pending !== null}
         onConfirm={() => (disableFor ? setActive(disableFor, false) : undefined)}
@@ -258,6 +264,8 @@ function UserFormDialog({
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [employeeNo, setEmployeeNo] = useState(user?.employeeNo ?? "");
+  const t = useT();
+  const tu = useT("admin.users");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -270,18 +278,18 @@ function UserFormDialog({
           method: "PATCH",
           json: { name, email: email.trim() || null, employeeNo: employeeNo.trim() || null },
         });
-        toast.success("已保存");
+        toast.success(t("common.saved"));
       } else {
         await api("/api/admin/users", {
           method: "POST",
           json: { name, email, employeeNo: employeeNo.trim() || undefined, password: password || undefined },
         });
-        toast.success(`已创建 ${name || email}`);
+        toast.success(tu("created", { name: name || email }));
       }
       onSaved();
       onClose();
     } catch (err) {
-      failed(err, "保存失败");
+      failed(t, err, t("common.saveFailed"));
     } finally {
       setPending(false);
     }
@@ -291,33 +299,33 @@ function UserFormDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{user ? "编辑账号" : "新建账号"}</DialogTitle>
+          <DialogTitle>{user ? tu("editTitle") : tu("create")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="user-name">姓名</Label>
+              <Label htmlFor="user-name">{tu("name")}</Label>
               <Input id="user-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required={Boolean(user)} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="user-employee-no">工号</Label>
-              <Input id="user-employee-no" value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} maxLength={32} placeholder="可选" className="font-mono" />
+              <Label htmlFor="user-employee-no">{tu("employeeNo")}</Label>
+              <Input id="user-employee-no" value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} maxLength={32} placeholder={t("common.optional")} className="font-mono" />
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="user-email">邮箱</Label>
+            <Label htmlFor="user-email">{tu("email")}</Label>
             <Input id="user-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required={!user || user.hasPassword} />
           </div>
           {!user && passwordLogin && (
-            <PasswordField id="user-password" label="初始密码" value={password} onChange={setPassword} required={false} />
+            <PasswordField id="user-password" label={tu("initialPassword")} value={password} onChange={setPassword} required={false} />
           )}
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              取消
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {user ? "保存" : "创建"}
+              {user ? t("common.save") : t("common.create")}
             </Button>
           </div>
         </form>
@@ -329,17 +337,19 @@ function UserFormDialog({
 function ResetPasswordDialog({ user, onClose, onSaved }: { user: UserRow; onClose: () => void; onSaved: () => void }) {
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
+  const t = useT();
+  const tu = useT("admin.users");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
     try {
       await api(`/api/admin/users/${user.id}/password`, { method: "PUT", json: { password } });
-      toast.success(`已为 ${user.name} 设置新密码`);
+      toast.success(tu("passwordSet", { name: user.name }));
       onSaved();
       onClose();
     } catch (err) {
-      failed(err, "设置失败");
+      failed(t, err, tu("setFailed"));
     } finally {
       setPending(false);
     }
@@ -350,18 +360,18 @@ function ResetPasswordDialog({ user, onClose, onSaved }: { user: UserRow; onClos
       <DialogContent className="max-w-sm" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
-            {user.hasPassword ? "重置密码" : "设置密码"} · {user.name}
+            {user.hasPassword ? tu("resetPassword") : tu("setPassword")} · {user.name}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
-          <PasswordField id="reset-password" label="新密码" value={password} onChange={setPassword} required />
+          <PasswordField id="reset-password" label={tu("newPassword")} value={password} onChange={setPassword} required />
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              取消
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
               {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              保存
+              {t("common.save")}
             </Button>
           </div>
         </form>
@@ -384,6 +394,7 @@ function PasswordField({
   onChange: (v: string) => void;
   required: boolean;
 }) {
+  const tu = useT("admin.users");
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -393,12 +404,12 @@ function PasswordField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete="new-password"
-          placeholder={required ? "至少 8 位" : "可选，至少 8 位"}
+          placeholder={required ? tu("passwordRequired") : tu("passwordOptional")}
           minLength={value ? 8 : undefined}
           required={required}
           className="font-mono"
         />
-        <Button type="button" variant="outline" size="icon" aria-label="随机生成" title="随机生成" onClick={() => onChange(randomPassword())}>
+        <Button type="button" variant="outline" size="icon" aria-label={tu("generate")} title={tu("generate")} onClick={() => onChange(randomPassword())}>
           <Shuffle className="h-4 w-4" />
         </Button>
       </div>

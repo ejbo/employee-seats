@@ -5,7 +5,8 @@ map: rooms, walls, doors and furniture drawn like a blueprint, plus seats that e
 The same floor data drives a 2D SVG view, a 3D view and the editor. This document is the map of the code
 for contributors; user-facing setup lives in the [README](../README.md) and [deploy guide](deploy.md).
 
-Code comments and UI strings are in Chinese (the UI is Chinese-only, no i18n framework).
+Code comments are mostly in Chinese. The UI is bilingual (Chinese / English) through a small in-house i18n layer in
+`src/i18n` (cookie-selected locale, typed dictionaries, no URL prefixes); see the i18n section of `CLAUDE.md`.
 
 ## Stack
 

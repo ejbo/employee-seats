@@ -5,29 +5,34 @@ import { requireRole } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { isSuperAdmin } from "@/lib/permissions";
 import { demoOfficeCount } from "@/lib/demo/writer";
+import { getT } from "@/i18n/server";
 import { DemoDataAction } from "./demo-data-action";
 
-export const metadata: Metadata = { title: "管理" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT("admin");
+  return { title: t("title") };
+}
 
 const CARDS = [
-  { href: "/admin/offices", title: "办公室", desc: "新建、编辑、删除办公室与楼层", icon: Building2, ready: true },
-  { href: "/admin/departments", title: "部门与颜色", desc: "维护部门列表与地图配色", icon: Palette, ready: true },
-  { href: "/admin/users", title: "用户与权限", desc: "查看登录用户与授权，任免管理员", icon: UserCog, ready: true },
-  { href: "/admin/audit", title: "变更记录", desc: "谁在何时改了什么", icon: ClipboardList, ready: true },
-  { href: "/admin/objects", title: "自定义物件", desc: "手动搭建或照片生成的 3D 物件：新建、编辑、停用", icon: Boxes, ready: true },
-];
+  { href: "/admin/offices", key: "offices", icon: Building2, ready: true },
+  { href: "/admin/departments", key: "departments", icon: Palette, ready: true },
+  { href: "/admin/users", key: "users", icon: UserCog, ready: true },
+  { href: "/admin/audit", key: "audit", icon: ClipboardList, ready: true },
+  { href: "/admin/objects", key: "objects", icon: Boxes, ready: true },
+] as const;
 
 export default async function AdminPage() {
   const actor = await requireRole("ADMIN", "/admin");
   const demoOffices = isSuperAdmin(actor.role) ? await demoOfficeCount(prisma) : null;
+  const t = await getT("admin");
   // 演示访客看不到账号与授权管理
   const cards = actor.guest ? CARDS.filter((c) => c.href !== "/admin/users") : CARDS;
   return (
     <div className="mx-auto max-w-5xl px-6 pb-24 pt-8">
-      <h1 className="text-xl font-semibold tracking-tight">管理</h1>
-      <p className="mt-1 text-sm text-muted-foreground">仅管理员可见。</p>
+      <h1 className="text-xl font-semibold tracking-tight">{t("title")}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{t("adminOnly")}</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {cards.map(({ href, title, desc, icon: Icon, ready }) =>
+        {cards.map(({ href, key, icon: Icon, ready }) =>
           ready ? (
             <Link
               key={href}
@@ -38,8 +43,8 @@ export default async function AdminPage() {
                 <Icon className="h-5 w-5" />
               </span>
               <span>
-                <span className="block font-medium">{title}</span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">{desc}</span>
+                <span className="block font-medium">{t(`cards.${key}.title`)}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">{t(`cards.${key}.desc`)}</span>
               </span>
             </Link>
           ) : (
@@ -49,9 +54,9 @@ export default async function AdminPage() {
               </span>
               <span>
                 <span className="block font-medium">
-                  {title} <span className="ml-1 text-xs font-normal text-subtle">即将推出</span>
+                  {t(`cards.${key}.title`)} <span className="ml-1 text-xs font-normal text-subtle">{t("comingSoon")}</span>
                 </span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">{desc}</span>
+                <span className="mt-0.5 block text-sm text-muted-foreground">{t(`cards.${key}.desc`)}</span>
               </span>
             </div>
           ),

@@ -1,0 +1,63 @@
+import type zh from "../zh/offices";
+import type { Translation } from "@/i18n/core";
+
+const offices: Translation<typeof zh> = {
+  stats: {
+    total: "Seats",
+    occupied: "Occupied",
+    free: "Free",
+    reservedDisabled: "Reserved / disabled",
+  },
+  seatsOf: { one: "/ {count} seat", other: "/ {count} seats" },
+  floorCount: { one: "{count} floor", other: "{count} floors" },
+  floors: "Floors",
+  noFloors: "No floors yet",
+  floorTitle: "Floor",
+  deleted: "Office deleted",
+  deleteTitle: "Delete office “{name}”?",
+  deleteDescription: "This also deletes all its floors, zones and seats, and isn't possible while anyone is seated there. It can't be undone.",
+  officeForm: {
+    create: "New office",
+    edit: "Edit office",
+    description: "Region (optional), city and name group offices in the sidebar; the address shows on the office page.",
+    region: "Region",
+    regionPlaceholder: "Optional, e.g. East",
+    city: "City",
+    cityPlaceholder: "e.g. Shanghai",
+    name: "Office name",
+    namePlaceholder: "e.g. HQ Building A",
+    address: "Address",
+    addressPlaceholder: "Street address (optional)",
+    note: "Notes",
+    notePlaceholder: "Optional",
+    created: "Office created",
+  },
+  floorForm: {
+    create: "New floor",
+    edit: "Edit floor",
+    description: "A rough size of the office area is fine; you can change it in the editor later.",
+    name: "Floor name",
+    namePlaceholder: "e.g. 3F or Building A, L2",
+    width: "Width (m)",
+    height: "Depth (m)",
+    grid: "Grid (cm)",
+    created: "Floor created",
+  },
+  permissions: {
+    title: "Access",
+    searchPlaceholder: "Name or email",
+    grantTo: "Grant access to",
+    grant: "Grant",
+    granted: "Access granted",
+    grantFailed: "Couldn't grant access",
+    revoke: "Revoke",
+    revoked: "Access revoked",
+    revokeFailed: "Couldn't revoke access",
+    empty: "No one has access yet",
+    neverSignedIn: "Never signed in",
+    grantedBy: "Granted by {name}",
+    revokeTitle: "Revoke {role} from {name}?",
+  },
+};
+
+export default offices;

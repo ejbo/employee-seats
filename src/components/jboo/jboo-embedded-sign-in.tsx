@@ -6,6 +6,8 @@ import { ExternalLink, Loader2, MapPinned, RotateCw } from "lucide-react";
 import { sanitizeCallbackPath } from "@/lib/auth/callback-path";
 import { withBasePath } from "@/lib/base-path";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n/client";
+import type { TranslatorFor } from "@/i18n/core";
 import { EMBEDDED_ATTR, isEmbeddedWindow, signInWithLaunchToken, type JbooSignInFailure } from "./sdk";
 
 /**
@@ -24,22 +26,25 @@ const CSS = [
   `${ON} .jboo-top-level-only{display:none!important}`,
 ].join("");
 
-const REFUSALS: Record<string, string> = {
-  AccountDisabled: "该账号已停用，请联系管理员",
-  SignupClosed: "该 Jboo 账号尚未开通，请联系管理员",
-  DomainNotAllowed: "该 Jboo 账号尚未开通，请联系管理员",
-  AccountConflict: "账号冲突，请联系管理员",
-};
+const REFUSALS = {
+  AccountDisabled: "accountDisabled",
+  SignupClosed: "notProvisioned",
+  DomainNotAllowed: "notProvisioned",
+  AccountConflict: "accountConflict",
+} as const;
 
-function describe(f: JbooSignInFailure): { text: string; code?: string } {
-  if (f === "no_token") return { text: "没有收到 Jboo 的登录信息" };
-  if (f === "unreachable") return { text: "暂时连不上 Jboo" };
-  if (f === "cookies_blocked") return { text: "浏览器拦截了嵌入页面的 Cookie" };
-  return { text: REFUSALS[f.refused] ?? "Jboo 登录未通过", code: f.refused };
+function describe(f: JbooSignInFailure, t: TranslatorFor<"auth.embedded">): { text: string; code?: string } {
+  if (f === "no_token") return { text: t("noToken") };
+  if (f === "unreachable") return { text: t("unreachable") };
+  if (f === "cookies_blocked") return { text: t("cookiesBlocked") };
+  const key = Object.prototype.hasOwnProperty.call(REFUSALS, f.refused) ? REFUSALS[f.refused as keyof typeof REFUSALS] : undefined;
+  return { text: key ? t(key) : t("refused"), code: f.refused };
 }
 
 export function JbooEmbeddedSignIn({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
+  const t = useT();
+  const tEmbedded = useT("auth.embedded");
   const dest = sanitizeCallbackPath(callbackUrl, process.env.NEXT_PUBLIC_BASE_PATH ?? "");
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<JbooSignInFailure | null>(null);
@@ -61,14 +66,14 @@ export function JbooEmbeddedSignIn({ callbackUrl }: { callbackUrl?: string }) {
     };
   }, [attempt, dest, router]);
 
-  const info = failure ? describe(failure) : null;
+  const info = failure ? describe(failure, tEmbedded) : null;
 
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <main className="jboo-embedded-only flex min-h-dvh items-center justify-center bg-background px-4">
         {!info ? (
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="正在登录" />
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label={t("auth.embedded.signingIn")} />
         ) : (
           <div className="animate-rise w-full max-w-xs text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lift">
@@ -82,7 +87,7 @@ export function JbooEmbeddedSignIn({ callbackUrl }: { callbackUrl?: string }) {
                   onClick={() => window.open(new URL(withBasePath(dest), window.location.origin).toString(), "_blank", "noopener")}
                 >
                   <ExternalLink className="h-4 w-4" />
-                  在新窗口打开
+                  {t("common.openInNewWindow")}
                 </Button>
               ) : (
                 <Button
@@ -92,11 +97,11 @@ export function JbooEmbeddedSignIn({ callbackUrl }: { callbackUrl?: string }) {
                   }}
                 >
                   <RotateCw className="h-4 w-4" />
-                  重试
+                  {t("common.retry")}
                 </Button>
               )}
               <Button variant="ghost" onClick={() => document.documentElement.setAttribute(EMBEDDED_ATTR, "form")}>
-                其他方式登录
+                {t("auth.embedded.otherMethods")}
               </Button>
             </div>
           </div>

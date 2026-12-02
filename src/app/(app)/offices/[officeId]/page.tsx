@@ -7,6 +7,7 @@ import { OccupancyBar, StatPill } from "@/components/offices/occupancy";
 import { OfficeActions } from "@/components/offices/office-actions";
 import { OfficePermissions } from "@/components/offices/office-permissions";
 import { FloorFormDialog } from "@/components/offices/floor-form-dialog";
+import { getT } from "@/i18n/server";
 
 export default async function OfficePage({ params }: { params: Promise<{ officeId: string }> }) {
   const { officeId } = await params;
@@ -15,6 +16,7 @@ export default async function OfficePage({ params }: { params: Promise<{ officeI
   if (!office) notFound();
   const caps = await loadOfficeCapabilities(actor, officeId);
   const free = office.total - office.occupied - office.disabled - office.reserved;
+  const t = await getT("offices");
 
   return (
     <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
@@ -36,16 +38,16 @@ export default async function OfficePage({ params }: { params: Promise<{ officeI
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatPill label="总座位" value={office.total} />
-        <StatPill label="已用" value={office.occupied} tone="info" />
-        <StatPill label="空闲" value={Math.max(0, free)} tone="success" />
-        <StatPill label="预留 / 停用" value={`${office.reserved} / ${office.disabled}`} tone="muted" />
+        <StatPill label={t("stats.total")} value={office.total} />
+        <StatPill label={t("stats.occupied")} value={office.occupied} tone="info" />
+        <StatPill label={t("stats.free")} value={Math.max(0, free)} tone="success" />
+        <StatPill label={t("stats.reservedDisabled")} value={`${office.reserved} / ${office.disabled}`} tone="muted" />
       </div>
 
-      <h2 className="mt-10 text-sm font-semibold tracking-wide text-muted-foreground">楼层</h2>
+      <h2 className="mt-10 text-sm font-semibold tracking-wide text-muted-foreground">{t("floors")}</h2>
       {office.floors.length === 0 ? (
         <div className="mt-3 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-strong p-8 text-center text-sm text-muted-foreground">
-          还没有楼层
+          {t("noFloors")}
           {caps.canEditLayout && (
             <div data-tour="empty-create-floor">
               <FloorFormDialog mode="create" officeId={office.id} />
@@ -69,7 +71,7 @@ export default async function OfficePage({ params }: { params: Promise<{ officeI
               </div>
               <div className="mt-4">
                 <span className="font-mono text-2xl font-semibold tabular-nums">{f.occupied}</span>
-                <span className="ml-1 text-xs text-muted-foreground">/ {f.total} 座</span>
+                <span className="ml-1 text-xs text-muted-foreground">{t("seatsOf", { count: f.total })}</span>
               </div>
               <OccupancyBar total={f.total} occupied={f.occupied} disabled={f.disabled} className="mt-3" />
             </Link>

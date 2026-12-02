@@ -11,6 +11,8 @@ import {
   visibleSteps,
   type GuideStep,
 } from "@/components/guide/steps";
+import zhGuide from "@/i18n/messages/zh/guide";
+import enGuide from "@/i18n/messages/en/guide";
 
 const VIEWER = { canAssign: false, canEditLayout: false };
 const EDITOR = { canAssign: true, canEditLayout: false };
@@ -27,8 +29,8 @@ describe("stepsFor", () => {
   it("assign-only role adds the mode switch with assign copy, no import", () => {
     const steps = stepsFor("floor", EDITOR);
     expect(anchors(steps)).toEqual(["search", "mode-switch", "view-toggle", "export"]);
-    expect(steps[1].text).toContain("分配");
-    expect(steps[1].text).not.toContain("编辑");
+    expect(zhGuide.steps[steps[1].id]).toContain("分配");
+    expect(zhGuide.steps[steps[1].id]).not.toContain("编辑");
   });
 
   it("layout editors get mode switch + import, five steps max", () => {
@@ -43,8 +45,11 @@ describe("stepsFor", () => {
         const steps = stepsFor(tour, caps);
         expect(steps.length).toBeLessThanOrEqual(5);
         for (const s of steps) {
-          expect(s.text).not.toContain("\n");
-          expect(s.text.length).toBeLessThanOrEqual(18);
+          const zh = zhGuide.steps[s.id];
+          const en = enGuide.steps[s.id];
+          expect(zh).not.toContain("\n");
+          expect(zh.length).toBeLessThanOrEqual(18);
+          expect(typeof en === "string" && !en.includes("\n") && en.length <= 48).toBe(true);
         }
       }
     }

@@ -6,6 +6,7 @@ import { signOut, useSession } from "next-auth/react";
 import { useTheme } from "@/components/theme/theme-provider";
 import { loginHref } from "@/lib/auth/callback-path";
 import { jbooPlaceLabel } from "@/lib/jboo/actions";
+import { useT } from "@/i18n/client";
 import { EMBEDDED_ATTR, isEmbeddedWindow, launchToken, signInWithLaunchToken, subOfToken, whenJboo } from "./sdk";
 
 /**
@@ -15,7 +16,7 @@ import { EMBEDDED_ATTR, isEmbeddedWindow, launchToken, signInWithLaunchToken, su
  *   - the session belongs to the person Jboo says is here — a different Jboo
  *     account on the same browser (Jboo signed out, someone else signed in)
  *     must not inherit the last person's session from the iframe's cookie jar;
- *   - rich presence: 「在看 上海总部 · 3F」 while on an office or floor.
+ *   - rich presence ("Viewing Shanghai HQ · 3F", in the UI language) while on an office or floor.
  * Signing in from nothing happens on the login page (jboo-embedded-sign-in).
  * In demo mode everyone is the shared guest, so the session is left alone.
  */
@@ -83,6 +84,7 @@ function SameJbooPerson() {
 function Presence() {
   const { status } = useSession();
   const pathname = usePathname();
+  const t = useT("shell");
   const last = useRef<string | null>(null);
 
   useEffect(() => {
@@ -92,15 +94,15 @@ function Presence() {
       const label = pathname.startsWith("/offices/") ? await jbooPlaceLabel(pathname).catch(() => null) : null;
       const sdk = live ? await whenJboo() : null;
       if (!sdk || !live) return;
-      const key = label ?? "";
-      if (key === (last.current ?? "")) return;
-      last.current = key;
-      (label ? sdk.setActivity({ details: `在看 ${label}` }) : sdk.clearActivity()).catch(() => {});
+      const details = label ? t("activity", { place: label }) : "";
+      if (details === (last.current ?? "")) return;
+      last.current = details;
+      (details ? sdk.setActivity({ details }) : sdk.clearActivity()).catch(() => {});
     })();
     return () => {
       live = false;
     };
-  }, [status, pathname]);
+  }, [status, pathname, t]);
 
   return null;
 }

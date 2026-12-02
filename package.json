@@ -22,6 +22,7 @@
     "demo:reset": "tsx scripts/demo-reset.ts",
     "mcp:token": "tsx scripts/mcp-token.ts",
     "preflight": "tsx scripts/preflight.ts",
+    "i18n:check": "tsx scripts/i18n-check.ts",
     "jboo:setup": "node scripts/jboo-setup.mjs",
     "test": "vitest run",
     "test:watch": "vitest"

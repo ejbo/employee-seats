@@ -7,12 +7,13 @@ export type TourId = "floor" | "editor";
 
 export type Side = "bottom" | "top" | "right" | "left";
 
+/** 步骤 id，也是文案键：guide.steps.<id>（一行短句） */
+export type StepId = "search" | "mode-edit" | "mode-assign" | "view" | "import" | "export" | "room" | "library" | "help";
+
 export interface GuideStep {
-  id: string;
+  id: StepId;
   /** data-tour 名，按顺序取第一个在屏幕上的 */
   anchors: string[];
-  /** 一行文案 */
-  text: string;
   /** 卡片优先放在哪一侧（放不下再换） */
   side?: Side;
   /** 按角色决定是否出现 */
@@ -26,19 +27,19 @@ export interface GuideCaps {
 
 /** 楼层页：按版面从左到右、从上到下排列 */
 const FLOOR_STEPS: GuideStep[] = [
-  { id: "search", anchors: ["search"], text: "搜人或座位号，一键定位" },
-  { id: "mode-edit", anchors: ["mode-switch"], text: "分配座位、编辑布局，在这里切换", when: (c) => c.canEditLayout },
-  { id: "mode-assign", anchors: ["mode-switch"], text: "切到「分配」，把人拖到座位上", when: (c) => c.canAssign && !c.canEditLayout },
-  { id: "view", anchors: ["view-toggle"], text: "切到 3D 看立体效果" },
-  { id: "import", anchors: ["import"], text: "导入人员名单或户型图", when: (c) => c.canEditLayout },
-  { id: "export", anchors: ["export"], text: "导出平面图或座位表" },
+  { id: "search", anchors: ["search"] },
+  { id: "mode-edit", anchors: ["mode-switch"], when: (c) => c.canEditLayout },
+  { id: "mode-assign", anchors: ["mode-switch"], when: (c) => c.canAssign && !c.canEditLayout },
+  { id: "view", anchors: ["view-toggle"] },
+  { id: "import", anchors: ["import"], when: (c) => c.canEditLayout },
+  { id: "export", anchors: ["export"] },
 ];
 
 /** 第一次进编辑模式 */
 const EDITOR_STEPS: GuideStep[] = [
-  { id: "room", anchors: ["editor-room-tool"], text: "画房间，墙会自动生成", side: "right", when: (c) => c.canEditLayout },
-  { id: "library", anchors: ["editor-library-tool", "object-library"], text: "工位和家具从物件库拖进来", side: "right", when: (c) => c.canEditLayout },
-  { id: "help", anchors: ["editor-help"], text: "按 ? 随时查看全部快捷键", side: "right", when: (c) => c.canEditLayout },
+  { id: "room", anchors: ["editor-room-tool"], side: "right", when: (c) => c.canEditLayout },
+  { id: "library", anchors: ["editor-library-tool", "object-library"], side: "right", when: (c) => c.canEditLayout },
+  { id: "help", anchors: ["editor-help"], side: "right", when: (c) => c.canEditLayout },
 ];
 
 const TOURS: Record<TourId, GuideStep[]> = { floor: FLOOR_STEPS, editor: EDITOR_STEPS };
@@ -61,7 +62,7 @@ export function resolveCurrent(all: GuideStep[], visibleIds: string[], currentId
   if (visibleIds.length === 0) return null;
   if (currentId === null) return visibleIds[0];
   if (visibleIds.includes(currentId)) return currentId;
-  const order = all.map((s) => s.id);
+  const order: string[] = all.map((s) => s.id);
   const at = order.indexOf(currentId);
   if (at < 0) return visibleIds[0];
   for (let i = at + 1; i < order.length; i++) if (visibleIds.includes(order[i])) return order[i];
