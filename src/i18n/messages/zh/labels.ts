@@ -1,4 +1,4 @@
-/** Enum labels (roles, seat status) — `t(`labels.role.${role}`)`. Replaces the constants in src/lib/labels.ts. */
+/** Enum labels (roles, office roles, seat status / state, map room types, floor finishes, workstation and display styles) — `t(`labels.role.${role}`)`. */
 export default {
   role: {
     USER: "员工",
