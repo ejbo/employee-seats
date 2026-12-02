@@ -18,9 +18,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const form = await req.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) throw new ApiError(400, "invalid_input", { message: "缺少文件" });
+    if (!(file instanceof File)) throw new ApiError(400, "file_required");
     const ext = IMAGE_TYPES[file.type];
-    if (!ext) throw new ApiError(400, "unsupported_file", { message: "仅支持 PNG / JPG / WebP" });
+    if (!ext) throw new ApiError(400, "unsupported_file");
     const maxBytes = fileLimits.maxUploadMb * 1024 * 1024;
     if (file.size > maxBytes) throw new ApiError(413, "file_too_large", { maxMb: fileLimits.maxUploadMb });
     const buffer = Buffer.from(await file.arrayBuffer());

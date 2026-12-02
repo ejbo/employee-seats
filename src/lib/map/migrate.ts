@@ -26,17 +26,9 @@ const ROOMISH: Partial<Record<FurnitureTypeV1, RoomType>> = {
   reception: "reception",
 };
 
-const V1_LABEL: Record<FurnitureTypeV1, string> = {
-  meeting: "会议室",
-  pantry: "茶水间",
-  printer: "打印机",
-  elevator: "电梯厅",
-  stairs: "楼梯",
-  restroom: "卫生间",
-  storage: "储物间",
-  reception: "前台",
-  custom: "自定义",
-};
+/** Names given to unnamed v1 furniture when it becomes a v2 room (written into the floor's data, legacy format only). */
+// i18n-exempt: stored room names for migrated v1 floors (data, not UI copy)
+const V1_LABEL: Record<FurnitureTypeV1, string> = { meeting: "会议室", pantry: "茶水间", printer: "打印机", elevator: "电梯厅", stairs: "楼梯", restroom: "卫生间", storage: "储物间", reception: "前台", custom: "自定义" };
 
 /** 把一扇自由门锚到最近的边；没有则合成墙。 */
 export function anchorFreeDoor(door: DoorV1, elements: DecorElement[], maxDist = 100): { door: DoorEl; wall?: WallEl } {

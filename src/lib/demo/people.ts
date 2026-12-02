@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample dataset — office, room, department and people names are user data (stored as loaded, not translated) */
 /**
  * 示例人员：虚构的部门、团队、职位、姓名（附拼音生成邮箱）。确定性伪随机，每次生成完全一致。
  */

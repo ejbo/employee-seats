@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample dataset — office, room, department and people names are user data (stored as loaded, not translated) */
 /**
  * 上海 · 总部大厦：44 × 28 m 的塔楼标准层，核心筒（电梯 / 楼梯 / 卫生间）靠北居中。
  *   1F 大堂与会议中心 · 2F 研发 · 3F 管理与职能

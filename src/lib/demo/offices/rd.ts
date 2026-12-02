@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample dataset — office, room, department and people names are user data (stored as loaded, not translated) */
 /**
  * 杭州 · 研发中心：L 形楼体（主楼 40 × 18 m + 西南侧翼 16 × 12 m），核心筒在东北角。
  *   5F 平台 / 数据 / 测试 · 6F 移动 / 测试 / 客户成功（竖排工位组）

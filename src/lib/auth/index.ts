@@ -54,7 +54,7 @@ const USE_SECURE_COOKIES = RAW_AUTH_URL
 /** 接入 Jboo 时 cookie 要能活在 Jboo 网页版的跨站 iframe 里（SameSite=None; Secure; Partitioned，见 cookies.ts）。 */
 const EMBEDDABLE_COOKIES = embeddableCookies({ jboo: Boolean(jbooSettings), authUrl: RAW_AUTH_URL });
 if (jbooSettings && !EMBEDDABLE_COOKIES) {
-  console.warn("[auth] 已接入 Jboo，但 AUTH_URL 不是 https：Jboo 网页版的 iframe 里保不住登录（桌面版不受影响）。");
+  console.warn("[auth] Jboo is on but AUTH_URL is not https: sign-in can't survive inside the Jboo web app's iframe (the desktop app is fine).");
 }
 
 const CLAIMS_SELECT = { id: true, name: true, email: true, role: true, isActive: true } as const;

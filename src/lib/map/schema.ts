@@ -27,7 +27,7 @@ export const roomSchema = z.object({
   points: z.array(point).min(4).max(200),
   floorStyle: floorStyleSchema.nullable().default(null),
   wallHeight: num.min(0).max(1000).nullable().default(null),
-}).refine((r) => isRectilinear(r.points, 1), { message: "房间必须是直角多边形", path: ["points"] });
+}).refine((r) => isRectilinear(r.points, 1), { message: "room must be rectilinear (every edge horizontal or vertical)", path: ["points"] });
 
 export const wallSchema = z.object({
   kind: z.literal("wall"),
@@ -92,7 +92,7 @@ export const floorDecorSchema = z
     d.elements.forEach((e, i) => {
       if (e.kind === "door") {
         const target = e.anchor.kind === "room" ? e.anchor.roomId : e.anchor.wallId;
-        if (!ids.has(target)) ctx.addIssue({ code: "custom", path: ["elements", i, "anchor"], message: "门的宿主不存在" });
+        if (!ids.has(target)) ctx.addIssue({ code: "custom", path: ["elements", i, "anchor"], message: "door host not found" });
       }
     });
   });

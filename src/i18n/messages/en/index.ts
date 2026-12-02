@@ -9,10 +9,12 @@ import common from "./common";
 import editor from "./editor";
 import employees from "./employees";
 import errors from "./errors";
+import exportNs from "./export";
 import floor from "./floor";
 import guide from "./guide";
 import importNs from "./import";
 import labels from "./labels";
+import map from "./map";
 import map3d from "./map3d";
 import objects from "./objects";
 import offices from "./offices";
@@ -28,10 +30,12 @@ export const en: Translation<Messages> = {
   editor,
   employees,
   errors,
+  export: exportNs,
   floor,
   guide,
   import: importNs,
   labels,
+  map,
   map3d,
   objects,
   offices,

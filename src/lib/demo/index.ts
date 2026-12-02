@@ -44,7 +44,7 @@ export function buildDemoDataset(): DemoDataset {
 
   const hire = (department: string, overseas: boolean, title?: string): DemoEmployee => {
     const dept = DEPARTMENT_BY_NAME[department];
-    if (!dept) throw new Error(`未知部门 ${department}`);
+    if (!dept) throw new Error(`unknown sample department ${department}`);
     const person = overseas && book.float() < 0.55 ? book.english() : book.chinese();
     const employeeNo = `${DEMO_EMPLOYEE_NO_PREFIX}${String(1 + serial++).padStart(5, "0")}`;
     const e: DemoEmployee = {
@@ -73,6 +73,7 @@ export function buildDemoDataset(): DemoDataset {
       }
     }
   }
+  // i18n-exempt: sample department names (user data)
   const pool = ["平台研发部", "移动开发部", "数据智能部", "产品设计部", "销售部", "客户成功部", "市场部"];
   for (let i = 0; i < UNSEATED; i++) hire(pool[i % pool.length], false);
 

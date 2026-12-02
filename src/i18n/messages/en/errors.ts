@@ -54,6 +54,11 @@ const errors: Translation<typeof zh> = {
     ai_failed: "The model call failed",
     ai_key_unreadable: "The saved API key can't be decrypted. Enter it again.",
     byok_invalid: "Invalid API key or model",
+    seat_code_required: "Seat code can't be empty",
+    seat_wrong_floor: "That seat isn't on this floor",
+    zone_wrong_floor: "That zone isn't on this floor",
+    file_required: "Choose a file",
+    unknown_object_type: "A custom object is missing or turned off. Refresh and try again.",
   },
 };
 

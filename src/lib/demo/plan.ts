@@ -89,7 +89,7 @@ export function poly(x: number, y: number, moves: number[]): Pt[] {
     else cy += d;
     pts.push([cx, cy]);
   });
-  if (cx !== x && cy !== y) throw new Error(`poly: 闭合边不是水平 / 垂直（${cx},${cy} → ${x},${y}）`);
+  if (cx !== x && cy !== y) throw new Error(`poly: the closing edge is neither horizontal nor vertical (${cx},${cy} → ${x},${y})`);
   return pts;
 }
 
@@ -177,7 +177,7 @@ export class FloorPlan {
       if (e.horizontal) return Math.abs(p[1] - e.a[1]) < 0.5 && p[0] >= Math.min(e.a[0], e.b[0]) && p[0] <= Math.max(e.a[0], e.b[0]);
       return Math.abs(p[0] - e.a[0]) < 0.5 && p[1] >= Math.min(e.a[1], e.b[1]) && p[1] <= Math.max(e.a[1], e.b[1]);
     });
-    if (!edge) throw new Error(`[${this.key}] 门 ${at.join(",")} 不在房间「${room.name}」的边上`);
+    if (!edge) throw new Error(`[${this.key}] door ${at.join(",")} is not on an edge of room "${room.name}"`);
     const along = Math.hypot(p[0] - edge.a[0], p[1] - edge.a[1]);
     const offset = Math.round(along - w / 2);
     const distStart = offset;
@@ -191,7 +191,7 @@ export class FloorPlan {
   /** 放一个物件：(cx, cy) 是中心点；尺寸默认取物件库。 */
   item(typeKey: string, cx: number, cy: number, opts: { face?: Facing; rotation?: number; w?: number; h?: number; name?: string; flip?: boolean } = {}): FurnitureEl {
     const def = CATALOG_BY_KEY[typeKey];
-    if (!def) throw new Error(`未知物件 ${typeKey}`);
+    if (!def) throw new Error(`unknown object type ${typeKey}`);
     const w = opts.w ?? def.w;
     const h = opts.h ?? def.d;
     const [x, y] = this.w([Math.round(cx - w / 2), Math.round(cy - h / 2)]);
@@ -292,7 +292,7 @@ export class FloorPlan {
   /** 把某个编号的座位设为预留 / 停用。 */
   mark(code: string, status: SeatStatus, note: string): void {
     const s = this.seats.find((x) => x.code === code);
-    if (!s) throw new Error(`[${this.key}] 没有座位 ${code}`);
+    if (!s) throw new Error(`[${this.key}] no seat ${code}`);
     s.status = status;
     s.note = note;
   }

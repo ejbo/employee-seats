@@ -1,3 +1,4 @@
+/* i18n-exempt-file: developer checks of the bundled sample floors (test diagnostics, never shown in the app) */
 /**
  * 示例楼层的自检：应用自身的校验（decor v2 schema、座位 / 区域输入 schema、直角多边形、房间不重叠）
  * 加上「看起来合理」的约束（门在边内、门扇不撞东西、座位 / 物件不重叠也不穿墙、椅子有空间、房间都走得到）。

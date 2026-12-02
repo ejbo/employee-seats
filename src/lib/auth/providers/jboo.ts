@@ -81,7 +81,7 @@ export function jbooMethods(cfg: JbooConfig): LoginMethod[] {
   });
 
   return [
-    { id: JBOO_OIDC_PROVIDER_ID, label: "使用 Jboo 登录", ui: "button", provider: oidc },
+    { id: JBOO_OIDC_PROVIDER_ID, label: "Jboo", ui: "button", provider: oidc },
     { id: JBOO_LAUNCH_PROVIDER_ID, label: "Jboo", ui: null, provider: launch },
   ];
 }

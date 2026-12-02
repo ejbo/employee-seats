@@ -40,7 +40,8 @@ export interface AuthSettings {
   superAdminEmails: string[];
 }
 
-export const DEFAULT_OIDC_LABEL = "单点登录";
+/** Without OIDC_DISPLAY_NAME the login page shows its own translated "single sign-on" text (auth.login.sso). */
+export const DEFAULT_OIDC_LABEL = "SSO";
 export const DEFAULT_OIDC_SCOPE = "openid profile email";
 
 export function resolveAuthSettings(e: AuthEnvInput, nodeEnv: string | undefined): AuthSettings {

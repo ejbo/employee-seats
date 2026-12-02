@@ -32,7 +32,9 @@ export function UserMenu({ user }: { user: Actor }) {
     await signOut({ redirect: false });
     window.location.href = withBasePath("/auth/login");
   }
-  const initial = user.name.slice(0, 1);
+  // The shared demo guest is stored as 「访客」; show it in the current language.
+  const name = user.guest ? t("shell.user.guest") : user.name;
+  const initial = name.slice(0, 1);
   const subtitle = user.email ?? user.employeeNo;
   return (
     <>
@@ -42,12 +44,12 @@ export function UserMenu({ user }: { user: Actor }) {
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
             {initial}
           </span>
-          <span className="hidden max-w-32 truncate sm:inline">{user.name}</span>
+          <span className="hidden max-w-32 truncate sm:inline">{name}</span>
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuLabel>
-            <div className="text-sm font-medium">{user.name}</div>
+            <div className="text-sm font-medium">{name}</div>
             {!user.guest && (
               <div className="mt-0.5 truncate text-xs text-muted-foreground">
                 {subtitle ? `${subtitle} · ` : ""}

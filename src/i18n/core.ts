@@ -96,8 +96,11 @@ export function lookup(tree: unknown, path: string): unknown {
   return node;
 }
 
+const PLURAL_CATEGORIES = new Set<string>(["zero", "one", "two", "few", "many", "other"]);
+
+/** A plural message: only CLDR categories, `other` a string (an enum branch may have an `other` key too: `labels.roomType.other`). */
 function isPlural(v: unknown): v is Plural {
-  return v !== null && typeof v === "object" && typeof (v as Plural).other === "string";
+  return v !== null && typeof v === "object" && typeof (v as Plural).other === "string" && Object.keys(v).every((k) => PLURAL_CATEGORIES.has(k));
 }
 
 /** The template for a message: a string as is, a plural object by `count`. */

@@ -10,12 +10,15 @@ import { en } from "@/i18n/messages/en";
 
 type Tree = { [k: string]: unknown };
 
+const CLDR = ["zero", "one", "two", "few", "many", "other"];
+
 /** Every leaf path → value. */
 function leaves(tree: Tree, prefix = "", out = new Map<string, unknown>()): Map<string, unknown> {
   for (const [k, v] of Object.entries(tree)) {
     const path = prefix ? `${prefix}.${k}` : k;
     if (typeof v === "string") out.set(path, v);
-    else if (v && typeof v === "object" && typeof (v as { other?: unknown }).other === "string") out.set(path, v);
+    // A plural has only CLDR categories; an enum branch may have an `other` key too (labels.roomType.other).
+    else if (v && typeof v === "object" && typeof (v as { other?: unknown }).other === "string" && Object.keys(v).every((c) => CLDR.includes(c))) out.set(path, v);
     else if (v && typeof v === "object") leaves(v as Tree, path, out);
   }
   return out;

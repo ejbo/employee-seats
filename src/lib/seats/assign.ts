@@ -53,6 +53,7 @@ export async function assignSeat(actor: Actor, seatId: string, employeeId: strin
         floorId: seat.floorId,
         before: { employeeId: seat.employee.id, name: seat.employee.name, employeeNo: seat.employee.employeeNo },
         after: { employeeId: null },
+        // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
         summary: `${seat.employee.name} 被移出座位 ${seat.code}（由 ${employee.name} 接替）`,
         batchId,
       });
@@ -75,6 +76,7 @@ export async function assignSeat(actor: Actor, seatId: string, employeeId: strin
       floorId: seat.floorId,
       before: { employeeId: seat.employeeId, fromSeat: from ? { id: from.id, code: from.code, floorName: from.floor.name } : null },
       after: { employeeId: employee.id, name: employee.name, employeeNo: employee.employeeNo },
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: from ? `${employee.name} 从 ${from.floor.name} ${from.code} 移到 ${seat.floor.name} ${seat.code}` : `${employee.name} 落座 ${seat.floor.name} ${seat.code}`,
       batchId,
     });
@@ -98,6 +100,7 @@ export async function releaseSeat(actor: Actor, seatId: string) {
         floorId: seat.floorId,
         before: { employeeId: seat.employee.id, name: seat.employee.name, employeeNo: seat.employee.employeeNo },
         after: { employeeId: null },
+        // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
         summary: `${seat.employee.name} 离开座位 ${seat.floor.name} ${seat.code}`,
       },
     ]);
@@ -132,6 +135,7 @@ export async function swapSeats(actor: Actor, seatId: string, otherSeatId: strin
         floorId: b.floorId,
         before: { employeeId: b.employeeId },
         after: { employeeId: a.employee.id, name: a.employee.name, employeeNo: a.employee.employeeNo },
+        // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
         summary: `${a.employee.name} 从 ${desc(a)} ${b.employee ? "交换" : "移"}到 ${desc(b)}`,
         batchId,
       });
@@ -145,6 +149,7 @@ export async function swapSeats(actor: Actor, seatId: string, otherSeatId: strin
         floorId: a.floorId,
         before: { employeeId: a.employeeId },
         after: { employeeId: b.employee.id, name: b.employee.name, employeeNo: b.employee.employeeNo },
+        // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
         summary: `${b.employee.name} 从 ${desc(b)} ${a.employee ? "交换" : "移"}到 ${desc(a)}`,
         batchId,
       });

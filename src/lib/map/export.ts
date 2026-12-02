@@ -77,7 +77,7 @@ export async function svgToPngBlob(svgText: string, targetWidth = 2400): Promise
     img.decoding = "async";
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error("SVG 渲染失败"));
+      img.onerror = () => reject(new Error("map export: the SVG could not be rendered"));
       img.src = url;
     });
     const ratio = img.naturalHeight / Math.max(1, img.naturalWidth);
@@ -85,10 +85,10 @@ export async function svgToPngBlob(svgText: string, targetWidth = 2400): Promise
     canvas.width = targetWidth;
     canvas.height = Math.round(targetWidth * ratio);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas 不可用");
+    if (!ctx) throw new Error("map export: no 2D canvas context");
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("PNG 编码失败"))), "image/png"),
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("map export: PNG encoding failed"))), "image/png"),
     );
   } finally {
     URL.revokeObjectURL(url);

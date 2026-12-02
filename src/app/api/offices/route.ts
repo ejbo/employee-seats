@@ -31,6 +31,7 @@ export async function POST(req: Request) {
       targetId: office.id,
       officeId: office.id,
       after: input,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `新建办公室 ${[input.region, input.city, input.name].filter(Boolean).join(" / ")}`,
     });
     return NextResponse.json({ office }, { status: 201 });

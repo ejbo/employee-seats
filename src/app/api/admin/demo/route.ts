@@ -26,6 +26,7 @@ export async function POST() {
       action: "demo.load",
       targetType: "demo",
       after: result,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `加载示例数据：${result.offices} 个办公室、${result.floors} 个楼层、${result.seats} 个座位、${result.employees} 名员工`,
     });
     return NextResponse.json(result);
@@ -44,6 +45,7 @@ export async function DELETE() {
       action: "demo.remove",
       targetType: "demo",
       before: result,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `移除示例数据：${result.offices} 个办公室、${result.employees} 名员工、${result.departments} 个部门`,
     });
     return NextResponse.json(result);

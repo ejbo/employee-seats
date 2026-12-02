@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample dataset — office, room, department and people names are user data (stored as loaded, not translated) */
 import type { DemoFloor } from "../plan";
 import { hq1F, hq2F, hq3F } from "./hq";
 import { rd5F, rd6F } from "./rd";

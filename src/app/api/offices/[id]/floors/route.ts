@@ -31,6 +31,7 @@ export async function POST(req: Request, { params }: Ctx) {
       officeId,
       floorId: floor.id,
       after: input,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `新建楼层 ${office.name} / ${input.name}`,
     });
     return NextResponse.json({ floor }, { status: 201 });

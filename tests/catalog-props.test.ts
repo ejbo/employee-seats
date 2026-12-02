@@ -10,7 +10,7 @@ import { cleanSpec } from "../src/lib/map/object-builder";
 import { storedSpecSchema } from "../src/lib/objects/schema";
 import { OBJECT_CATEGORIES, projectTopDown } from "../src/lib/ai/object-spec-schema";
 import { byDrawLayer, mayOverlap, solidRects, surfaceElevation } from "../src/lib/map/mount";
-import { placementIssue } from "../src/lib/map/build";
+import { placementProblem } from "../src/lib/map/build";
 import { dressSeat, dressingSpec } from "../src/lib/map/workstation-dressing";
 import { seatLayout } from "../src/lib/map/object-specs";
 import { yawPitch } from "../src/lib/map/spec-kit";
@@ -139,10 +139,10 @@ describe("mounting rules", () => {
     const area = parts.reduce((s, r) => s + r.w * r.h, 0);
     expect(area).toBeLessThan(sofa.w * sofa.h * 0.75);
     // 3D 编辑器的放置检查：缺角里放圆茶几可以，压在沙发上不行
-    expect(placementIssue(item("coffee-table-round", 30, 110), [sofa], { width: 2000, height: 2000 })).toBeNull();
-    expect(placementIssue(item("coffee-table-round", 150, 20), [sofa], { width: 2000, height: 2000 })).toContain("重叠");
-    expect(placementIssue(item("desk-lamp", 50, 40), [item("dining-table", 0, 0)], { width: 2000, height: 2000 })).toBeNull();
-    expect(placementIssue(item("rug", 0, 0), [item("dining-table", 20, 20)], { width: 2000, height: 2000 })).toBeNull();
+    expect(placementProblem(item("coffee-table-round", 30, 110), [sofa], { width: 2000, height: 2000 })).toBeNull();
+    expect(placementProblem(item("coffee-table-round", 150, 20), [sofa], { width: 2000, height: 2000 })).toBe("itemOverlap");
+    expect(placementProblem(item("desk-lamp", 50, 40), [item("dining-table", 0, 0)], { width: 2000, height: 2000 })).toBeNull();
+    expect(placementProblem(item("rug", 0, 0), [item("dining-table", 20, 20)], { width: 2000, height: 2000 })).toBeNull();
   });
 
   it("draws rugs first and pendants last in 2D, keeping editor order inside a layer", () => {

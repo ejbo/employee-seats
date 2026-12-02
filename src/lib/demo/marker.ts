@@ -5,6 +5,7 @@
  *   - 部门：示例部门名，且移除示例数据后已经没有员工 / 区域引用。
  * 只有带标记的数据会被「加载 / 移除示例数据」改动；同名但不带标记的真实办公室 / 员工一律跳过。
  */
+// i18n-exempt: stored marker in Office.description that identifies sample offices; must never change
 export const DEMO_OFFICE_MARKER = "示例数据";
 export const DEMO_EMAIL_DOMAIN = "example.com";
 /** 示例员工的工号号段：7 位、以 91 开头 */

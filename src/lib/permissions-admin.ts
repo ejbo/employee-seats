@@ -5,7 +5,8 @@ import { writeAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/guards";
 import { findOrCreateUserByEmail } from "@/lib/auth/accounts";
 import { isAdmin, type GlobalRole, type OfficeRole } from "@/lib/permissions";
-import { OFFICE_ROLE_LABELS, ROLE_LABELS } from "@/lib/labels";
+// Audit summaries are stored in Chinese (CLAUDE.md › i18n), so they use the Chinese role names.
+import zhLabels from "@/i18n/messages/zh/labels";
 
 export const grantSelect = {
   userId: true,
@@ -51,6 +52,7 @@ export async function searchGrantCandidates(q: string) {
   });
 }
 
+// i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
 const who = (u: { name: string; email: string | null }) => (u.email ? `${u.name}（${u.email}）` : u.name);
 
 export async function grantOfficeRole(actor: Actor, officeId: string, target: GrantTarget, role: OfficeRole) {
@@ -72,7 +74,8 @@ export async function grantOfficeRole(actor: Actor, officeId: string, target: Gr
     officeId,
     before: before ? { role: before.role } : null,
     after: { role },
-    summary: `授予 ${who(user)} ${office.name} 的「${OFFICE_ROLE_LABELS[role]}」`,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
+    summary: `授予 ${who(user)} ${office.name} 的「${zhLabels.officeRole[role]}」`,
   });
   return grant;
 }
@@ -88,7 +91,8 @@ export async function revokeOfficeRole(actor: Actor, officeId: string, userId: s
     targetId: userId,
     officeId,
     before: { role: existing.role },
-    summary: `撤销 ${who(existing.user)} 的「${OFFICE_ROLE_LABELS[existing.role]}」`,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
+    summary: `撤销 ${who(existing.user)} 的「${zhLabels.officeRole[existing.role]}」`,
   });
 }
 
@@ -107,7 +111,8 @@ export async function setGlobalRole(actor: Actor, userId: string, role: GlobalRo
     targetId: userId,
     before: { role: target.role },
     after: { role },
-    summary: `${who(target)} 角色由「${ROLE_LABELS[target.role]}」改为「${ROLE_LABELS[role]}」`,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
+    summary: `${who(target)} 角色由「${zhLabels.role[target.role]}」改为「${zhLabels.role[role]}」`,
   });
   return user;
 }

@@ -48,6 +48,7 @@ export async function POST(req: Request) {
       targetType: "department",
       targetId: department.id,
       after: input,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `新建部门 ${input.name}`,
     });
     return NextResponse.json({ department }, { status: 201 });

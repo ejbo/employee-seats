@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample dataset — office, room, department and people names are user data (stored as loaded, not translated) */
 /**
  * 小办公室：深圳 · 销售中心（单层 28 × 18 m）与新加坡办公室（单层 24 × 15 m）。
  * 都是写字楼里的租户层：入口在南侧外墙，进门是前台。

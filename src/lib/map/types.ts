@@ -6,6 +6,7 @@
  * 墙由房间边界派生（src/lib/map/walls.ts），WallEl 只用于独立墙 / 斜墙。
  */
 import type { ObjectSpec } from "./object-spec";
+import zhLabels from "@/i18n/messages/zh/labels";
 
 export type Id = string;
 
@@ -65,20 +66,16 @@ export interface RoomEl {
   wallHeight: number | null;
 }
 
-export const ROOM_TYPE_LABELS: Record<RoomType, string> = {
-  office: "办公区",
-  meeting: "会议室",
-  pantry: "茶水间",
-  restroom: "卫生间",
-  elevator: "电梯厅",
-  stairs: "楼梯",
-  storage: "储物间",
-  reception: "前台",
-  corridor: "走廊",
-  other: "其他",
-};
+/** Every room type, in menu order — label: `t(`labels.roomType.${type}`)`. */
+export const ROOM_TYPE_KEYS: RoomType[] = ["office", "meeting", "pantry", "restroom", "elevator", "stairs", "storage", "reception", "corridor", "other"];
+/** Every floor finish — label: `t(`labels.floorStyle.${style}`)`. */
+export const FLOOR_STYLE_KEYS: FloorStyle[] = ["plain", "tile", "wood", "carpet"];
 
-export const FLOOR_STYLE_LABELS: Record<FloorStyle, string> = { plain: "素色", tile: "瓷砖", wood: "木地板", carpet: "地毯" };
+/** @deprecated Chinese only — use `ROOM_TYPE_KEYS` + `t(`labels.roomType.${type}`)`. */
+export const ROOM_TYPE_LABELS: Record<RoomType, string> = zhLabels.roomType;
+
+/** @deprecated Chinese only — use `FLOOR_STYLE_KEYS` + `t(`labels.floorStyle.${style}`)`. */
+export const FLOOR_STYLE_LABELS: Record<FloorStyle, string> = zhLabels.floorStyle;
 
 /** 房间类型默认地面 */
 export const DEFAULT_FLOOR_STYLE: Record<RoomType, FloorStyle> = {
@@ -212,12 +209,11 @@ export function seatState(seat: Pick<SeatEl, "status" | "employeeId">): SeatStat
   return seat.employeeId ? "occupied" : "free";
 }
 
-export const SEAT_STYLE_LABELS: Record<SeatStyle, string> = {
-  "desk-basic": "直桌",
-  "desk-l": "L 形桌（右）",
-  "desk-l-left": "L 形桌（左）",
-  bench: "长条工位",
-};
+/** Every workstation style, in menu order — label: `t(`labels.seatStyle.${style}`)`. */
+export const SEAT_STYLE_KEYS: SeatStyle[] = ["desk-basic", "desk-l", "desk-l-left", "bench"];
+
+/** @deprecated Chinese only — use `SEAT_STYLE_KEYS` + `t(`labels.seatStyle.${style}`)`. */
+export const SEAT_STYLE_LABELS: Record<SeatStyle, string> = zhLabels.seatStyle;
 
 export const DEFAULT_SEAT_SIZE = { w: 120, h: 60 } as const;
 export const WALL_THICKNESS = 12;

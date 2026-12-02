@@ -9,14 +9,14 @@ import type { LoginMethod } from "@/lib/auth/registry";
 export function localMethod(): LoginMethod {
   return {
     id: "local",
-    label: "账号密码",
+    label: "Password",
     ui: "password",
     provider: Credentials({
       id: "local",
-      name: "账号密码",
+      name: "Password",
       credentials: {
-        email: { label: "邮箱", type: "email" },
-        password: { label: "密码", type: "password" },
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
         const email = normalizeEmail(credentials?.email);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildRect, containingZone, doorsAfterRoomResize, footprint, footprintsOverlap, pickAt, placementIssue, roomContentsFit, roomFromRect } from "../src/lib/map/build";
+import { buildRect, containingZone, doorsAfterRoomResize, footprint, footprintsOverlap, pickAt, placementProblem, roomContentsFit, roomFromRect } from "../src/lib/map/build";
 import { rectToPoints } from "../src/lib/map/rectilinear";
 import { resolveDoor } from "../src/lib/map/doors";
 import { translateEl } from "../src/lib/map/transform";
@@ -25,9 +25,9 @@ describe("3D building geometry", () => {
   });
 
   it("allows shared room walls but rejects interior overlap and out-of-floor rooms", () => {
-    expect(placementIssue(room("next", 500, 100), [room()], floor)).toBeNull();
-    expect(placementIssue(room("next", 490, 100), [room()], floor)).toContain("房间重叠");
-    expect(placementIssue(room("next", 1900, 100), [], floor)).toContain("边界");
+    expect(placementProblem(room("next", 500, 100), [room()], floor)).toBeNull();
+    expect(placementProblem(room("next", 490, 100), [room()], floor)).toBe("roomOverlap");
+    expect(placementProblem(room("next", 1900, 100), [], floor)).toBe("outOfBounds");
   });
 
   it("uses rotated footprints instead of rejecting every intersecting bounding box", () => {
@@ -35,22 +35,22 @@ describe("3D building geometry", () => {
     const b = footprint(item("b", 130, 270, 45));
     expect(footprintsOverlap(a, b)).toBe(false);
     expect(footprintsOverlap(a, footprint(item("c", 210, 210, 45)))).toBe(true);
-    expect(placementIssue(item("b", 270, 150), [item()], floor)).toBeNull();
-    expect(placementIssue(item("b", 260, 150), [item()], floor)).toContain("重叠");
+    expect(placementProblem(item("b", 270, 150), [item()], floor)).toBeNull();
+    expect(placementProblem(item("b", 260, 150), [item()], floor)).toBe("itemOverlap");
   });
 
   it("checks the rotated boundary and ignores the original being moved", () => {
-    expect(placementIssue(item("a", 20, 0, 90), [], floor)).toContain("边界");
-    expect(placementIssue(item("a", 160, 150), [item("a")], floor)).toBeNull();
-    expect(placementIssue(item("b", 160, 150), [item("a")], floor, new Set(["a"]))).toBeNull();
+    expect(placementProblem(item("a", 20, 0, 90), [], floor)).toBe("outOfBounds");
+    expect(placementProblem(item("a", 160, 150), [item("a")], floor)).toBeNull();
+    expect(placementProblem(item("b", 160, 150), [item("a")], floor, new Set(["a"]))).toBeNull();
   });
 
   it("allows furnishings inside rooms but prevents crossing walls in either creation order", () => {
-    expect(placementIssue(item(), [room()], floor)).toBeNull();
-    expect(placementIssue(item("desk", 450, 180), [room()], floor)).toContain("墙体");
-    expect(placementIssue(room(), [item("desk", 450, 180)], floor)).toContain("墙体");
-    expect(placementIssue(item("desk", 450, 180), [{ ...room(), type: "corridor" }], floor)).toBeNull();
-    expect(placementIssue(item("desk", 450, 180), [{ kind: "wall", id: "wall", points: [[400, 100], [650, 350]], thickness: 12 }], floor)).toContain("墙体");
+    expect(placementProblem(item(), [room()], floor)).toBeNull();
+    expect(placementProblem(item("desk", 450, 180), [room()], floor)).toBe("itemCrossesWall");
+    expect(placementProblem(room(), [item("desk", 450, 180)], floor)).toBe("roomWallCrossesItem");
+    expect(placementProblem(item("desk", 450, 180), [{ ...room(), type: "corridor" }], floor)).toBeNull();
+    expect(placementProblem(item("desk", 450, 180), [{ kind: "wall", id: "wall", points: [[400, 100], [650, 350]], thickness: 12 }], floor)).toBe("itemCrossesWall");
   });
 
   it("keeps contents inside when shrinking rooms", () => {
@@ -63,10 +63,10 @@ describe("3D building geometry", () => {
     const r = room(), adjacent = room("adjacent", 100, 400, 400, 300);
     const d = door();
     const reverse: DoorEl = { ...door("reverse", 230, 0), anchor: { kind: "room", roomId: "adjacent", edgeIndex: 0 } };
-    expect(placementIssue(door("duplicate", 100), [r, d], floor)).toContain("已有门");
-    expect(placementIssue(reverse, [r, adjacent, d], floor)).toContain("已有门");
-    expect(placementIssue(door("touching", 170), [r, d], floor)).toBeNull();
-    expect(placementIssue({ ...door(), anchor: { kind: "room", roomId: "missing", edgeIndex: 0 } }, [], floor)).toContain("墙上");
+    expect(placementProblem(door("duplicate", 100), [r, d], floor)).toBe("doorTaken");
+    expect(placementProblem(reverse, [r, adjacent, d], floor)).toBe("doorTaken");
+    expect(placementProblem(door("touching", 170), [r, d], floor)).toBeNull();
+    expect(placementProblem({ ...door(), anchor: { kind: "room", roomId: "missing", edgeIndex: 0 } }, [], floor)).toBe("doorOffWall");
   });
 
   it("moves doors with resized walls and clamps offsets to fit the wall", () => {

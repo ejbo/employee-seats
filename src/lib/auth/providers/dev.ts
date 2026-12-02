@@ -11,14 +11,14 @@ import type { LoginMethod } from "@/lib/auth/registry";
 export function devMethod(): LoginMethod {
   return {
     id: "dev",
-    label: "开发登录",
+    label: "Dev sign-in",
     ui: "dev",
     provider: Credentials({
       id: "dev",
-      name: "开发登录",
+      name: "Dev sign-in",
       credentials: {
-        email: { label: "邮箱", type: "email" },
-        name: { label: "姓名", type: "text" },
+        email: { label: "Email", type: "email" },
+        name: { label: "Name", type: "text" },
       },
       async authorize(credentials) {
         const email = normalizeEmail(credentials?.email);

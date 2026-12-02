@@ -30,6 +30,8 @@ export default {
     hint: "改动每天重置",
   },
   user: {
+    /** The shared demo guest account (its stored name is Chinese; show this instead). */
+    guest: "访客",
     guide: "使用指引",
     changePassword: "修改密码",
     signOut: "退出登录",

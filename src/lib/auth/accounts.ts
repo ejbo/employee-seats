@@ -112,6 +112,7 @@ export async function createFirstAdmin(input: AccountInput): Promise<User> {
     action: "user.setup",
     targetType: "user",
     targetId: user.id,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
     summary: `初始化：创建超级管理员 ${user.name}（${email}）`,
   });
   return user;
@@ -151,6 +152,7 @@ export async function changeOwnPassword(actor: Actor, current: string, next: str
     action: "user.password",
     targetType: "user",
     targetId: actor.id,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
     summary: `${actor.name} 修改了自己的密码`,
   });
 }
@@ -163,6 +165,7 @@ function assertCanManage(actor: Actor, target: Pick<User, "id" | "role">) {
   throw new ApiError(403, "forbidden", { need: "SUPER_ADMIN" });
 }
 
+// i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
 const label = (u: Pick<User, "name" | "email" | "employeeNo">) => `${u.name}（${u.email ?? u.employeeNo ?? "无邮箱"}）`;
 
 export async function createUser(actor: Actor, input: AccountInput) {
@@ -187,6 +190,7 @@ export async function createUser(actor: Actor, input: AccountInput) {
     targetType: "user",
     targetId: user.id,
     after: { name: user.name, email, employeeNo: user.employeeNo, password: Boolean(passwordHash) },
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
     summary: `新建账号 ${label(user)}`,
   });
   return user;
@@ -239,12 +243,15 @@ export async function updateUser(actor: Actor, id: string, patch: AccountPatch) 
     before,
     after,
     summary: toggled
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       ? `${user.isActive ? "启用" : "停用"}账号 ${label(user)}`
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       : `修改账号 ${label(user)}：${Object.keys(after).map((k) => FIELD_LABELS[k] ?? k).join("、")}`,
   });
   return user;
 }
 
+// i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
 const FIELD_LABELS: Record<string, string> = { name: "姓名", email: "邮箱", employeeNo: "工号", isActive: "状态" };
 
 export async function resetPassword(actor: Actor, id: string, password: string) {
@@ -259,6 +266,7 @@ export async function resetPassword(actor: Actor, id: string, password: string) 
     action: "user.password",
     targetType: "user",
     targetId: id,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
     summary: `重置 ${label(target)} 的密码`,
   });
 }

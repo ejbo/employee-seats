@@ -7,7 +7,7 @@
 import { boundsIntersect, rotatedRectBounds, type Bounds } from "./geometry";
 import { largestInscribedRect, pointInPolygon, polygonArea, polygonBounds, polygonCentroid, type Pt } from "./rectilinear";
 import type { DoorGeom } from "./doors";
-import type { MapElement, RoomEl, SeatEl } from "./types";
+import type { MapElement, RoomEl, RoomType, SeatEl } from "./types";
 import { ROOM_TYPE_LABELS } from "./types";
 
 /** 尺寸行字号 = 名称字号 × 0.62；两行之间留 0.15 个字高 */
@@ -31,8 +31,9 @@ export function textWidth(text: string, fontSize: number): number {
   return em * fontSize;
 }
 
-export function roomDisplayName(room: RoomEl): string {
-  return room.name || ROOM_TYPE_LABELS[room.type];
+/** The room's name, or its type when unnamed — pass `(type) => t(`labels.roomType.${type}`)` (the default is Chinese only). */
+export function roomDisplayName(room: RoomEl, typeName: (type: RoomType) => string = (type) => ROOM_TYPE_LABELS[type]): string {
+  return room.name || typeName(room.type);
 }
 
 /** 「10.0×6.0 m · 60.0 m²」：外接矩形尺寸 + 实际面积。 */

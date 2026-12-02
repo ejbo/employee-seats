@@ -1,3 +1,4 @@
+/* i18n-exempt-file: sample-floor building helpers — the room and object names they write are sample data */
 /**
  * 常见房间的陈设：会议室、董事会议室、前台大堂、茶水间、咖啡中岛、休息区、游戏角、储物间、卫生间、经理室、培训室、核心筒。
  * 只用物件库里的内置物件；坐标是楼体局部坐标（与 FloorPlan 一致）。

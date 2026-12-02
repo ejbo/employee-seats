@@ -54,5 +54,10 @@ export default {
     ai_failed: "模型调用失败",
     ai_key_unreadable: "保存的 API key 无法解密，请重新输入",
     byok_invalid: "API key 或模型无效",
+    seat_code_required: "座位编号不能为空",
+    seat_wrong_floor: "座位不属于本楼层",
+    zone_wrong_floor: "区域不属于本楼层",
+    file_required: "请选择文件",
+    unknown_object_type: "自定义物件不存在或已停用，请刷新后重试",
   },
 } as const;

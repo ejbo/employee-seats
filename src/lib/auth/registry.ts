@@ -28,7 +28,7 @@ import { isDemoMode } from "@/lib/demo/guest";
 export interface LoginMethod {
   /** Auth.js provider id (callback path segment, `signIn(id)`). */
   id: string;
-  /** Button / section text on the login page. */
+  /** Auth.js provider name. The login page translates the built-in methods itself and shows only a custom OIDC_DISPLAY_NAME verbatim. */
   label: string;
   /** How /auth/login renders it; null = not shown there. */
   ui: "password" | "button" | "dev" | null;

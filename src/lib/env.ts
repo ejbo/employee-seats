@@ -132,23 +132,23 @@ const fields = z.object({
 const schema = fields.superRefine((e, ctx) => {
   if (e.OIDC_ISSUER) {
     if (!e.OIDC_CLIENT_ID) {
-      ctx.addIssue({ code: "custom", path: ["OIDC_CLIENT_ID"], message: "设置了 OIDC_ISSUER 时必须设置 OIDC_CLIENT_ID" });
+      ctx.addIssue({ code: "custom", path: ["OIDC_CLIENT_ID"], message: "OIDC_CLIENT_ID is required when OIDC_ISSUER is set" });
     }
     if (!/^https?:\/\//i.test(e.OIDC_ISSUER)) {
-      ctx.addIssue({ code: "custom", path: ["OIDC_ISSUER"], message: "OIDC_ISSUER 必须是 http(s) 地址" });
+      ctx.addIssue({ code: "custom", path: ["OIDC_ISSUER"], message: "OIDC_ISSUER must be an http(s) URL" });
     }
   }
   if (e.JBOO_URL || e.JBOO_APP_ID) {
     if (!e.JBOO_URL || !e.JBOO_APP_ID) {
-      ctx.addIssue({ code: "custom", path: [e.JBOO_URL ? "JBOO_APP_ID" : "JBOO_URL"], message: "JBOO_URL 与 JBOO_APP_ID 需同时设置" });
+      ctx.addIssue({ code: "custom", path: [e.JBOO_URL ? "JBOO_APP_ID" : "JBOO_URL"], message: "set JBOO_URL and JBOO_APP_ID together" });
     } else if (!normalizeJbooUrl(e.JBOO_URL)) {
-      ctx.addIssue({ code: "custom", path: ["JBOO_URL"], message: "JBOO_URL 必须是 http(s) 地址，不带查询串" });
+      ctx.addIssue({ code: "custom", path: ["JBOO_URL"], message: "JBOO_URL must be an http(s) URL without a query string" });
     }
   }
   // 注意：`next build` 时 NODE_ENV 也是 production（本机 .env.local 常带 ENABLE_DEV_LOGIN=true），
   // 所以这里只提醒不报错；真正的生产门槛由 auth/registry.ts 和 scripts/preflight.ts 把守。
   if (e.ENABLE_DEV_LOGIN && process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
-    console.warn("[env] ENABLE_DEV_LOGIN=true 在生产环境会被忽略；部署前请关闭。");
+    console.warn("[env] ENABLE_DEV_LOGIN=true is ignored in production; turn it off before deploying.");
   }
   // 生产环境里开发登录不算数（registry.ts 不会注册它）。
   const devLogin = e.ENABLE_DEV_LOGIN && process.env.NODE_ENV !== "production";
@@ -158,7 +158,7 @@ const schema = fields.superRefine((e, ctx) => {
       code: "custom",
       path: ["AUTH_LOCAL"],
       message:
-        "至少启用一种登录方式：AUTH_LOCAL=true（默认）、配置 OIDC_ISSUER 或 JBOO_URL + JBOO_APP_ID，或（仅开发）ENABLE_DEV_LOGIN=true",
+        "enable at least one sign-in method: AUTH_LOCAL=true (the default), OIDC_ISSUER, JBOO_URL + JBOO_APP_ID, or (development only) ENABLE_DEV_LOGIN=true",
     });
   }
 });
@@ -186,7 +186,7 @@ function loadEnv() {
     const details = parsed.error.issues
       .map((i) => `  - ${i.path.join(".") || "(root)"}: ${i.message}`)
       .join("\n");
-    throw new Error(`环境变量无效：\n${details}`);
+    throw new Error(`Invalid environment variables:\n${details}`);
   }
   return parsed.data;
 }

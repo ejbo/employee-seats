@@ -42,6 +42,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       officeId: id,
       before: Object.fromEntries(Object.keys(patch).map((k) => [k, (before as Record<string, unknown>)[k]])),
       after: patch,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `修改办公室 ${office.name}`,
     });
     return NextResponse.json({ office });
@@ -67,6 +68,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
       targetId: id,
       officeId: id,
       before: { region: office.region, city: office.city, name: office.name },
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `删除办公室 ${[office.region, office.city, office.name].filter(Boolean).join(" / ")}`,
     });
     return NextResponse.json({ ok: true });

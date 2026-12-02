@@ -5,6 +5,7 @@ import type { DoorEl, MapElement, RoomEl, ZoneEl } from "./types";
 import { hostEdges, nearestHostEdge, resolveDoor } from "./doors";
 import { pointInPolygon, roomsOverlap, type Pt } from "./rectilinear";
 import { centerOf } from "./transform";
+import zhMap from "@/i18n/messages/zh/map";
 
 /** 中心点落在房间内的座位 / 物件 / 文字（不含房间、墙、门、区域）。 */
 export function elementsInRoom(room: RoomEl, elements: Iterable<MapElement>): MapElement[] {
@@ -56,12 +57,12 @@ export function reanchorDoors(before: RoomEl, after: RoomEl, doors: DoorEl[], by
   return { doors: out, removed };
 }
 
-/** 用房间轮廓建一个部门区域。 */
-export function zoneFromRoom(room: RoomEl, sortOrder: number): ZoneEl {
+/** 用房间轮廓建一个部门区域。`fallbackName` names it when the room has no name: pass `t("map.zoneName")` (the default is Chinese). */
+export function zoneFromRoom(room: RoomEl, sortOrder: number, fallbackName: string = zhMap.zoneName): ZoneEl {
   return {
     kind: "zone",
     id: crypto.randomUUID(),
-    name: room.name || "区域",
+    name: room.name || fallbackName,
     departmentId: null,
     color: null,
     geometry: { type: "polygon", points: room.points.map((p) => [...p] as Pt) },

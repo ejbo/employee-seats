@@ -26,6 +26,7 @@ import { ROLE_RANK, type OfficeCapabilities } from "../permissions";
 /** 访客账号的身份（`User.provider` / `User.subject`）。 */
 export const GUEST_PROVIDER = "demo";
 export const GUEST_SUBJECT = "guest";
+// i18n-exempt: the guest account's stored User.name; the app shows shell.user.guest instead
 export const GUEST_NAME = "访客";
 /** 免密进入演示的 Auth.js provider id（callback 路径段）。 */
 export const DEMO_LOGIN_PROVIDER_ID = "demo";

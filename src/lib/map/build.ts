@@ -4,6 +4,7 @@ import { elementBounds, rotateVec, snap, type Bounds } from "./geometry";
 import { pointInPolygon, rectToPoints, roomsOverlap, type Pt } from "./rectilinear";
 import { hostEdges, projectOnSegment, resolveDoor } from "./doors";
 import { mayOverlap, solidRects } from "./mount";
+import zhMap from "@/i18n/messages/zh/map";
 
 export function buildRect(a: Pt, b: Pt, grid: number): Bounds {
   const [ax, ay, bx, by] = [snap(a[0], grid), snap(a[1], grid), snap(b[0], grid), snap(b[1], grid)];
@@ -48,11 +49,20 @@ function segmentCrossesFootprint(a: Pt, b: Pt, poly: Pt[]): boolean {
   });
 }
 
+/** Why an element can't go where it is — text: `t(`map.placement.${problem}`)`. */
+export type PlacementProblem = keyof typeof zhMap.placement;
+
+/** @deprecated Chinese text — use `placementProblem` + `t(`map.placement.${problem}`)`. */
 export function placementIssue(candidate: MapElement, elements: MapElement[], floor: { width: number; height: number }, ignore: Set<string> = new Set()): string | null {
+  const problem = placementProblem(candidate, elements, floor, ignore);
+  return problem && zhMap.placement[problem];
+}
+
+export function placementProblem(candidate: MapElement, elements: MapElement[], floor: { width: number; height: number }, ignore: Set<string> = new Set()): PlacementProblem | null {
   if (candidate.kind === "door") {
     const byId = (id: string) => elements.find((e) => e.id === id);
     const g = resolveDoor(candidate, byId);
-    if (!g) return "请将门放在房间边或墙上";
+    if (!g) return "doorOffWall";
     for (const e of elements) {
       if (e.kind !== "door" || e.id === candidate.id || ignore.has(e.id)) continue;
       const other = resolveDoor(e, byId);
@@ -62,15 +72,15 @@ export function placementIssue(candidate: MapElement, elements: MapElement[], fl
       if (distanceToLine(other.a) > 1 || distanceToLine(other.b) > 1) continue;
       const along = (p: Pt) => ((p[0] - g.a[0]) * dx + (p[1] - g.a[1]) * dy) / length;
       const t1 = along(other.a), t2 = along(other.b);
-      if (Math.min(length, Math.max(t1, t2)) - Math.max(0, Math.min(t1, t2)) > 1) return "这里已有门，请移动到空出的墙段";
+      if (Math.min(length, Math.max(t1, t2)) - Math.max(0, Math.min(t1, t2)) > 1) return "doorTaken";
     }
     return null;
   }
   const poly = footprint(candidate);
-  if (poly.some(([x, y]) => x < -0.1 || y < -0.1 || x > floor.width + 0.1 || y > floor.height + 0.1)) return "超出楼层边界";
+  if (poly.some(([x, y]) => x < -0.1 || y < -0.1 || x > floor.width + 0.1 || y > floor.height + 0.1)) return "outOfBounds";
   if (candidate.kind === "room") {
-    if (elements.some((el) => el.kind === "room" && el.id !== candidate.id && !ignore.has(el.id) && roomsOverlap(candidate.points, el.points))) return "房间重叠，请缩小或移动边界";
-    if (candidate.type !== "corridor" && elements.some((el) => !ignore.has(el.id) && (el.kind === "seat" || el.kind === "furniture") && hostEdges([candidate]).some((edge) => segmentCrossesFootprint(edge.a, edge.b, footprint(el))))) return "房间墙体穿过物品，请调整边界";
+    if (elements.some((el) => el.kind === "room" && el.id !== candidate.id && !ignore.has(el.id) && roomsOverlap(candidate.points, el.points))) return "roomOverlap";
+    if (candidate.type !== "corridor" && elements.some((el) => !ignore.has(el.id) && (el.kind === "seat" || el.kind === "furniture") && hostEdges([candidate]).some((edge) => segmentCrossesFootprint(edge.a, edge.b, footprint(el))))) return "roomWallCrossesItem";
   }
   if (candidate.kind === "seat" || candidate.kind === "furniture") {
     const others = elements.filter((e) => e.id !== candidate.id && !ignore.has(e.id));
@@ -85,8 +95,8 @@ export function placementIssue(candidate: MapElement, elements: MapElement[], fl
       const hit = mine.some((a) => theirs.some((b) => footprintsOverlap(a, b)));
       return hit && !mayOverlap(candidate, e, inside(poly, footprint(e)), inside(footprint(e), poly));
     });
-    if (clash) return "与现有物品重叠";
-    if (hostEdges(others.filter((e) => e.kind !== "room" || e.type !== "corridor")).some((edge) => segmentCrossesFootprint(edge.a, edge.b, poly))) return "物品不能跨过墙体";
+    if (clash) return "itemOverlap";
+    if (hostEdges(others.filter((e) => e.kind !== "room" || e.type !== "corridor")).some((edge) => segmentCrossesFootprint(edge.a, edge.b, poly))) return "itemCrossesWall";
   }
   return null;
 }

@@ -32,6 +32,7 @@ const shell: Translation<typeof zh> = {
     hint: "Changes reset daily",
   },
   user: {
+    guest: "Guest",
     guide: "Tour",
     changePassword: "Change password",
     signOut: "Sign out",

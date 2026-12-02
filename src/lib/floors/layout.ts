@@ -51,12 +51,12 @@ export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, act
     switch (op.type) {
       case "seat.upsert": {
         const code = normalizeSeatCode(op.seat.code);
-        if (!code) throw new ApiError(400, "invalid_input", { message: "座位编号不能为空" });
+        if (!code) throw new ApiError(400, "seat_code_required");
         const existing = await tx.seat.findUnique({
           where: { id: op.seat.id },
           select: { id: true, floorId: true, code: true, employeeId: true, employee: { select: { name: true, employeeNo: true } } },
         });
-        if (existing && existing.floorId !== floorId) throw new ApiError(400, "invalid_input", { message: "座位不属于本楼层" });
+        if (existing && existing.floorId !== floorId) throw new ApiError(400, "seat_wrong_floor");
         const dup = await tx.seat.findFirst({ where: { floorId, code, NOT: { id: op.seat.id } }, select: { id: true } });
         if (dup) throw new ApiError(409, "seat_code_taken", { code });
         let zoneId = op.seat.zoneId;
@@ -89,6 +89,7 @@ export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, act
               floorId,
               before: { employeeId: existing.employeeId, name: existing.employee.name, employeeNo: existing.employee.employeeNo },
               after: { employeeId: null, status: op.seat.status },
+              // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
               summary: `座位 ${code} 改为${op.seat.status === "RESERVED" ? "预留" : "停用"}，${existing.employee.name} 变为未落座`,
               batchId,
             });
@@ -109,7 +110,7 @@ export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, act
       }
       case "zone.upsert": {
         const existing = await tx.zone.findUnique({ where: { id: op.zone.id }, select: { id: true, floorId: true } });
-        if (existing && existing.floorId !== floorId) throw new ApiError(400, "invalid_input", { message: "区域不属于本楼层" });
+        if (existing && existing.floorId !== floorId) throw new ApiError(400, "zone_wrong_floor");
         const data = {
           name: op.zone.name,
           departmentId: op.zone.departmentId,
@@ -158,6 +159,7 @@ export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, act
     officeId: floor.officeId,
     floorId,
     after: counts,
+    // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
     summary: `保存楼层 ${floor.name} 布局：座位 +${counts.seatsCreated} ~${counts.seatsUpdated} -${counts.seatsDeleted}，区域 ~${counts.zonesUpserted} -${counts.zonesDeleted}${counts.decor ? "，装饰已更新" : ""}`,
     batchId,
   });

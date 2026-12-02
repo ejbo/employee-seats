@@ -30,6 +30,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       targetId: id,
       before: { name: before.name, color: before.color },
       after: patch,
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `修改部门 ${department.name}`,
     });
     return NextResponse.json({ department });
@@ -53,6 +54,7 @@ export async function DELETE(_req: Request, { params }: Ctx) {
       targetType: "department",
       targetId: id,
       before: { name: before.name },
+      // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `删除部门 ${before.name}`,
     });
     return NextResponse.json({ ok: true });
