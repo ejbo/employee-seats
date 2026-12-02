@@ -74,6 +74,7 @@ function Card({
   onPointerDown: (e: React.PointerEvent) => void;
   onEdit?: () => void;
 }) {
+  const t = useT();
   return (
     <div className="group relative">
       <button
@@ -81,7 +82,7 @@ function Card({
         className={cn("flex w-full flex-col overflow-hidden rounded-xl border text-left transition-colors", active ? "border-(--info) bg-(--info)/10" : "border-border hover:border-border-strong hover:bg-muted/60")}
         onClick={onPick}
         onPointerDown={onPointerDown}
-        title={`${name} · ${dims} cm（点击后在画布上放置，或直接拖进画布）`}
+        title={t("editor.library.cardTitle", { name, dims })}
       >
         <div className="flex h-20 items-center justify-center bg-muted/40">{thumb}</div>
         <div className="px-2 py-1">
@@ -94,8 +95,8 @@ function Card({
           type="button"
           onClick={onEdit}
           className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-surface/95 text-muted-foreground opacity-0 shadow-sm transition hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
-          aria-label={`编辑 ${name}`}
-          title="编辑"
+          aria-label={t("editor.library.editName", { name })}
+          title={t("common.edit")}
         >
           <Pencil className="h-3 w-3" />
         </button>
@@ -127,6 +128,7 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
   const [cat, setCat] = useState<ObjectCategory | "seat" | "custom" | "all">("all");
   const [studio, setStudio] = useState<StudioTarget | null>(null);
   const tObj = useT("objects");
+  const t = useT();
   const { data: customData, mutate: refetchCustom } = useSWR<{ objects: CustomRow[] }>("/api/objects", fetcher);
   const merge = useObjectTypesStore((s) => s.merge);
   useEffect(() => {
@@ -154,8 +156,8 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
   return (
     <aside data-ui data-tour="library-panel" className="absolute bottom-3 left-16 top-3 z-10 flex w-80 flex-col overflow-hidden rounded-2xl border border-border bg-surface/95 shadow-pop backdrop-blur">
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <div className="text-sm font-semibold">物件库</div>
-        <Button variant="ghost" size="icon-sm" className="-mr-1 ml-auto h-6 w-6" onClick={onClose} aria-label="关闭">
+        <div className="text-sm font-semibold">{t("editor.tools.furniture")}</div>
+        <Button variant="ghost" size="icon-sm" className="-mr-1 ml-auto h-6 w-6" onClick={onClose} aria-label={t("common.close")}>
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
@@ -163,16 +165,16 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
         <div className="grid grid-cols-2 gap-1.5">
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "photo" })} data-tour="library-photo">
             <Sparkles className="h-3.5 w-3.5" />
-            从照片生成
+            {t("editor.library.fromPhoto")}
           </Button>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "parts" })} data-tour="library-custom">
             <Plus className="h-3.5 w-3.5" />
-            自定义物件
+            {t("editor.library.newCustom")}
           </Button>
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索物件…" className="h-8 pl-7 text-xs" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("editor.library.search")} className="h-8 pl-7 text-xs" />
         </div>
         <div className="flex flex-wrap gap-1">
           {(["all", ...CATS] as const).map((c) => (
@@ -182,7 +184,7 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
               onClick={() => setCat(c)}
               className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px]", cat === c ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:bg-muted")}
             >
-              {c === "all" ? "全部" : categoryName(c, tObj)}
+              {c === "all" ? t("editor.library.all") : categoryName(c, tObj)}
             </button>
           ))}
         </div>
@@ -209,11 +211,11 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
         )}
         {cat === "custom" && customs.length === 0 && (
           <div className="py-6 text-center text-xs text-muted-foreground">
-            还没有自定义物件
+            {t("editor.library.noCustom")}
             <div className="mt-2 flex justify-center gap-1.5">
               <Button size="sm" variant="outline" onClick={() => setStudio({ kind: "new", source: "parts" })}>
                 <Plus className="h-3.5 w-3.5" />
-                自定义物件
+                {t("editor.library.newCustom")}
               </Button>
             </div>
           </div>
@@ -276,7 +278,7 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
             })}
           </Section>
         ))}
-        {seats.length === 0 && objects.length === 0 && customs.length === 0 && cat !== "custom" && <div className="py-6 text-center text-xs text-muted-foreground">没有匹配的物件</div>}
+        {seats.length === 0 && objects.length === 0 && customs.length === 0 && cat !== "custom" && <div className="py-6 text-center text-xs text-muted-foreground">{t("editor.library.noMatch")}</div>}
       </div>
       <ObjectStudio target={studio} onOpenChange={(o) => !o && setStudio(null)} onSaved={onSaved} />
     </aside>

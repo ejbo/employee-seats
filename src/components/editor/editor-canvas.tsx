@@ -119,6 +119,8 @@ export interface EditorCanvasProps {
 
 export function EditorCanvas({ employees, departments, furnitureType, furnitureTypeId = null, seatStyle, showGrid, onToggleGrid, onToggleLibrary, onToggleHelp, onSaveNow, onRenumber, onFillRoom, previewSeats, svgRef, renderStyle = "standard" }: EditorCanvasProps) {
   const { theme } = useTheme();
+  const t = useT("editor");
+  const tMap = useT("map");
   const drawingOpacity = useRenderPrefs((s) => s.drawingOpacity);
   const enhance = useRenderPrefs((s) => s.enhance);
   const vp = useViewport();
@@ -180,7 +182,6 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     return customType ? { ...def, key: "custom", w: customType.w, d: customType.d, h: customType.h } : def;
   }, [customType, furnitureType]);
   const tObj = useT("objects");
-  const tMap = useT("map");
   const objectLabel = customType?.name ?? objectName(objectDef.key, tObj);
   const seatPreset = SEAT_PRESET_BY_STYLE[seatStyle];
   const roomList = useMemo(() => Object.values(elements).filter((e): e is RoomEl => e.kind === "room"), [elements]);
@@ -194,12 +195,12 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     (points: RPt[], excludeIds: Set<string>): boolean => {
       const hit = overlappingRooms(points, roomList.filter((r) => !excludeIds.has(r.id)));
       if (hit.length) {
-        toast.error("房间不能与其他房间重叠（贴边共享墙是可以的）");
+        toast.error(t("canvas.roomOverlap"));
         return true;
       }
       return false;
     },
-    [roomList],
+    [roomList, t],
   );
 
   /** 房间形状变化后提交：拉边 / 拖角时边序号不变，门跟着边走；顶点数变了（合并形状）才按世界位置重新锚定。 */
@@ -215,10 +216,10 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       patchMany([before.id, ...doors.map((d) => d.id)], (el) => (el.id === before.id ? after : (byId.get(el.id) ?? el)));
       if (removed.length) {
         remove(removed);
-        toast.message(`${removed.length} 扇门失去了所在的边，已移除`);
+        toast.message(t("canvas.doorsRemoved", { count: removed.length }));
       }
     },
-    [elements, patchMany, remove],
+    [elements, patchMany, remove, t],
   );
 
   // ── 批量操作 / 剪贴板 ──────────────────────────────────────────────────
@@ -246,10 +247,10 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     const st = useEditorStore.getState();
     if (st.selection.length === 0) return;
     const occupied = st.selection.filter((id) => st.elements[id]?.kind === "seat" && (st.elements[id] as SeatEl).employeeId);
-    if (occupied.length) toast.error(`${occupied.length} 个座位上有人，请先释放再删除`);
+    if (occupied.length) toast.error(t("canvas.occupied", { count: occupied.length }));
     const deletable = st.selection.filter((id) => !occupied.includes(id));
     if (deletable.length) st.remove(deletable);
-  }, []);
+  }, [t]);
   const duplicateSelection = useCallback(() => {
     const st = useEditorStore.getState();
     if (st.selection.length === 0) return;
@@ -257,14 +258,14 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     const codes = new Set(Object.values(st.elements).filter((e): e is SeatEl => e.kind === "seat").map((e) => e.code));
     const { items } = duplicateWithMap(els, st.meta.gridSize * 2, st.meta.gridSize * 2, codes, { byId: (id) => st.elements[id] }, (name) => tMap("copyName", { name }));
     st.addMany(items);
-  }, [withDoors, tMap]);
+  }, [tMap, withDoors]);
   const copySelection = useCallback(() => {
     const st = useEditorStore.getState();
     if (st.selection.length === 0) return;
     const els = withDoors(st.selection).map((id) => st.elements[id]).filter((e): e is MapElement => Boolean(e));
     useClipboardStore.getState().set(els, groupBounds(els.filter((e) => e.kind !== "door"), { byId: (id) => st.elements[id] }), st.floorId);
-    toast.message(`已复制 ${els.length} 项`);
-  }, [withDoors]);
+    toast.message(t("canvas.copied", { count: els.length }));
+  }, [t, withDoors]);
   const pasteClipboard = useCallback(() => {
     const clip = useClipboardStore.getState();
     if (!clip.items.length) return;
@@ -289,8 +290,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     });
     for (const el of fixed) if (el.kind === "room" && rejectIfOverlap(el.points, new Set(fixed.map((f) => f.id)))) return;
     st.addMany(fixed);
-    toast.message(`已粘贴 ${fixed.length} 项`);
-  }, [rejectIfOverlap, tMap]);
+    toast.message(t("canvas.pasted", { count: fixed.length }));
+  }, [rejectIfOverlap, t, tMap]);
   const toolbarActions = useMemo<SelectionToolbarActions>(
     () => ({
       align: (mode: AlignMode) => applyBatch(alignElements(selectedEls, mode, ctx)),
@@ -411,7 +412,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       if (tool === "door") {
         const c = overlay.door;
         if (!c) {
-          toast.message("把门放到房间边或墙上", { description: "移动到房间的边或墙段附近，再点击放置" });
+          toast.message(t("canvas.doorNeedsHost"), { description: t("canvas.doorNeedsHostHint") });
           return;
         }
         add({ kind: "door", id: crypto.randomUUID(), anchor: c.anchor, offset: c.offset, w: DEFAULT_DOOR_WIDTH, swing: "in", hinge: "start" });
@@ -419,7 +420,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       }
       if (tool === "label") {
         const p = snapPt(world, e.altKey);
-        add({ kind: "label", id: crypto.randomUUID(), x: p.x, y: p.y, rotation: 0, text: "文字", fontSize: 28, color: null });
+        add({ kind: "label", id: crypto.randomUUID(), x: p.x, y: p.y, rotation: 0, text: t("newLabel"), fontSize: 28, color: null });
         setTool("select");
         return;
       }
@@ -434,7 +435,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       }
       if (tool === "zone" || tool === "room" || tool === "room-add") {
         if (tool === "room-add" && !selectedRoom) {
-          toast.message("先选中一个房间，再在它上面拖出要并入的矩形");
+          toast.message(t("canvas.selectRoomToAdd"));
           setTool("select");
           return;
         }
@@ -446,7 +447,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
         return;
       }
     },
-    [add, beginPan, collect, ctx, customType, elements, grid, objectDef, overlay.door, screenToWorld, seatCodes, seatPreset, select, selectedRoom, selection, setTool, snapPlace, snapPt, snapThreshold, tool],
+    [add, beginPan, collect, ctx, customType, elements, grid, objectDef, overlay.door, screenToWorld, seatCodes, seatPreset, select, selectedRoom, selection, setTool, snapPlace, snapPt, snapThreshold, t, tool],
   );
 
   const onPointerMove = useCallback(
@@ -632,27 +633,27 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
           if (g.kind === "zone") {
             if (rect.w < grid || rect.h < grid) return;
             const zoneCount = Object.values(elements).filter((el) => el.kind === "zone").length;
-            const zone: ZoneEl = { kind: "zone", id: crypto.randomUUID(), name: `区域 ${zoneCount + 1}`, departmentId: null, color: null, geometry: { type: "rect", ...rect }, sortOrder: zoneCount };
+            const zone: ZoneEl = { kind: "zone", id: crypto.randomUUID(), name: t("newZone", { n: String(zoneCount + 1) }), departmentId: null, color: null, geometry: { type: "rect", ...rect }, sortOrder: zoneCount };
             add(zone);
           } else if (g.kind === "room-add") {
             if (!selectedRoom) return;
             if (rect.w < grid || rect.h < grid) return;
             const merged = unionRectilinear(selectedRoom.points, rectToPoints(rect.x, rect.y, rect.w, rect.h));
             if (!merged) {
-              toast.error("新形状必须与房间相连，且合并后不能出现洞");
+              toast.error(t("canvas.shapeMustConnect"));
               return;
             }
             if (rejectIfOverlap(merged, new Set([selectedRoom.id]))) return;
             commitRoomShape(selectedRoom, { ...selectedRoom, points: merged });
           } else {
             if (rect.w < MIN_ROOM || rect.h < MIN_ROOM) {
-              if (rect.w > grid || rect.h > grid) toast.message("房间至少 1 × 1 m");
+              if (rect.w > grid || rect.h > grid) toast.message(t("canvas.roomTooSmall"));
               return;
             }
             const points = rectToPoints(rect.x, rect.y, rect.w, rect.h);
             if (rejectIfOverlap(points, new Set())) return;
             const roomCount = roomList.length;
-            const room: RoomEl = { kind: "room", id: crypto.randomUUID(), name: `房间 ${roomCount + 1}`, type: "office", points, floorStyle: null, wallHeight: null };
+            const room: RoomEl = { kind: "room", id: crypto.randomUUID(), name: t("newRoom", { n: String(roomCount + 1) }), type: "office", points, floorStyle: null, wallHeight: null };
             add(room);
           }
           setTool("select");
@@ -660,7 +661,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
         }
       }
     },
-    [add, commitRoomShape, doorGeoms, elements, grid, k, overlay.overrides, patchMany, rejectIfOverlap, roomList, screenToWorld, select, selectedRoom, selection, setTool],
+    [add, commitRoomShape, doorGeoms, elements, grid, k, overlay.overrides, patchMany, rejectIfOverlap, roomList, screenToWorld, select, selectedRoom, selection, setTool, t],
   );
 
   const finishWall = useCallback(() => {
@@ -673,8 +674,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   // ── 键盘 ────────────────────────────────────────────────────────────────
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       const st = useEditorStore.getState();
@@ -778,7 +779,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
         if (key === "a") {
           const sel = st.selection.length === 1 ? st.elements[st.selection[0]] : undefined;
           if (sel?.kind !== "room") {
-            toast.message("先选中一个房间，再按 A 添加形状");
+            toast.message(t("canvas.selectRoomForShape"));
             return;
           }
         }
@@ -795,7 +796,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [copySelection, duplicateSelection, finishWall, onSaveNow, onToggleGrid, onToggleHelp, onToggleLibrary, pasteClipboard, removeSelection, wallDraft.length]);
+  }, [copySelection, duplicateSelection, finishWall, onSaveNow, onToggleGrid, onToggleHelp, onToggleLibrary, pasteClipboard, removeSelection, t, wallDraft.length]);
 
   // 右键菜单：点别处关闭
   useEffect(() => {
@@ -1209,27 +1210,27 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
 
       {renderStyle === "drawing" && <DrawingControls hasDrawing={Boolean(meta.backgroundKey && meta.background)} allowVectorToggle={false} className="top-14" />}
       <div data-ui className="absolute bottom-3 left-3 flex flex-col gap-1 rounded-xl border border-border bg-surface/90 p-1 shadow-lift backdrop-blur">
-        <Button variant="ghost" size="icon-sm" aria-label="放大" onClick={() => zoomBy(1.4)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("canvas.zoomIn")} onClick={() => zoomBy(1.4)}>
           <Plus className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="缩小" onClick={() => zoomBy(1 / 1.4)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("canvas.zoomOut")} onClick={() => zoomBy(1 / 1.4)}>
           <Minus className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="适应窗口" onClick={() => fitToBounds(floorBounds, 32, true, EDITOR_INSET)}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("canvas.fit")} onClick={() => fitToBounds(floorBounds, 32, true, EDITOR_INSET)}>
           <Maximize2 className="h-4 w-4" />
         </Button>
       </div>
       <div data-ui className="pointer-events-none absolute bottom-3 left-14 rounded-md bg-surface/80 px-2 py-1 font-mono text-[10px] text-muted-foreground backdrop-blur">
         {Math.round(k * 100)}% · {Math.round(meta.width / 100)}×{Math.round(meta.height / 100)} m
-        {tool === "pan" && <span className="ml-2 text-info">按住左键拖动平移画布 · 滚轮缩放 · V 回到选择</span>}
-        {tool === "wall" && <span className="ml-2 text-info">墙体：逐点点击，回车 / 双击结束，Esc 取消</span>}
-        {tool === "room" && <span className="ml-2 text-info">拖出房间范围（至少 1 × 1 m）· 房间之间可以贴边但不能重叠</span>}
-        {tool === "room-add" && <span className="ml-2 text-info">在「{selectedRoom?.name || "房间"}」上再拖一个矩形并入（可做 L 形 / 凹形）</span>}
-        {tool === "door" && <span className="ml-2 text-info">移到房间边或墙上点击放置 · 选中后 X 换开向、⇧X 换铰链</span>}
-        {tool === "furniture" && <span className="ml-2 text-info">点击放置：{objectLabel}（按住 ⇧ 连续放置 · F 打开物件库）</span>}
-        {tool === "seat" && <span className="ml-2 text-info">点击放置：{seatPresetName(seatPreset.style, tObj)}（F 打开物件库换桌型）</span>}
-        {tool === "zone" && <span className="ml-2 text-info">拖出区域范围</span>}
-        {tool === "select" && selection.length > 0 && <span className="ml-2">拖动时自动吸附 · ⌥ 关闭吸附 · ⇧ 锁定方向</span>}
+        {tool === "pan" && <span className="ml-2 text-info">{t("canvas.hints.pan")}</span>}
+        {tool === "wall" && <span className="ml-2 text-info">{t("canvas.hints.wall")}</span>}
+        {tool === "room" && <span className="ml-2 text-info">{t("canvas.hints.room")}</span>}
+        {tool === "room-add" && <span className="ml-2 text-info">{t("canvas.hints.roomAdd", { name: selectedRoom?.name || t("room") })}</span>}
+        {tool === "door" && <span className="ml-2 text-info">{t("canvas.hints.door")}</span>}
+        {tool === "furniture" && <span className="ml-2 text-info">{t("canvas.hints.furniture", { name: objectLabel })}</span>}
+        {tool === "seat" && <span className="ml-2 text-info">{t("canvas.hints.seat", { name: seatPresetName(seatPreset.style, tObj) })}</span>}
+        {tool === "zone" && <span className="ml-2 text-info">{t("canvas.hints.zone")}</span>}
+        {tool === "select" && selection.length > 0 && <span className="ml-2">{t("canvas.hints.select")}</span>}
       </div>
     </div>
   );
@@ -1283,33 +1284,34 @@ function ContextMenu({
   onReorder: (dir: "front" | "back") => void;
   onClose: () => void;
 }) {
+  const t = useT("editor");
   return (
     <div data-ui data-context-menu className="absolute z-30 w-48 rounded-lg border border-border bg-surface/98 p-1 shadow-pop backdrop-blur" style={{ left: x, top: y }}>
-      <MenuItem label="复制" hint="⌘C" onClick={onCopy} disabled={!hasSelection} onClose={onClose} />
-      <MenuItem label="粘贴" hint="⌘V" onClick={onPaste} disabled={!hasClipboard} onClose={onClose} />
-      <MenuItem label="复制一份" hint="⌘D" onClick={actions.duplicate} disabled={!hasSelection} onClose={onClose} />
+      <MenuItem label={t("selection.copy")} hint="⌘C" onClick={onCopy} disabled={!hasSelection} onClose={onClose} />
+      <MenuItem label={t("selection.paste")} hint="⌘V" onClick={onPaste} disabled={!hasClipboard} onClose={onClose} />
+      <MenuItem label={t("selection.duplicate")} hint="⌘D" onClick={actions.duplicate} disabled={!hasSelection} onClose={onClose} />
       {hasSelection && (
         <>
           <MenuSep />
-          <MenuItem label="顺时针转 90°" hint="⇧R" onClick={() => actions.rotate(90)} onClose={onClose} />
-          <MenuItem label="左右镜像" onClick={() => actions.flip("x")} onClose={onClose} />
-          {seatCount > 1 && <MenuItem label="重新编号…" onClick={actions.renumber} onClose={onClose} />}
+          <MenuItem label={t("selection.rotateCw")} hint="⇧R" onClick={() => actions.rotate(90)} onClose={onClose} />
+          <MenuItem label={t("selection.flipX")} onClick={() => actions.flip("x")} onClose={onClose} />
+          {seatCount > 1 && <MenuItem label={t("selection.renumber")} onClick={actions.renumber} onClose={onClose} />}
           {roomSelected && (
             <>
-              <MenuItem label="填充工位…" onClick={actions.fillRoom} onClose={onClose} />
-              <MenuItem label="选中房间内的元素" onClick={actions.selectRoomContents} onClose={onClose} />
-              <MenuItem label="添加形状" hint="A" onClick={actions.addShape} onClose={onClose} />
+              <MenuItem label={t("selection.fillRoom")} onClick={actions.fillRoom} onClose={onClose} />
+              <MenuItem label={t("selection.selectRoomContents")} onClick={actions.selectRoomContents} onClose={onClose} />
+              <MenuItem label={t("selection.addShape")} hint="A" onClick={actions.addShape} onClose={onClose} />
             </>
           )}
           {decorSelected && (
             <>
               <MenuSep />
-              <MenuItem label="置顶" onClick={() => onReorder("front")} onClose={onClose} />
-              <MenuItem label="置底" onClick={() => onReorder("back")} onClose={onClose} />
+              <MenuItem label={t("selection.bringToFront")} onClick={() => onReorder("front")} onClose={onClose} />
+              <MenuItem label={t("selection.sendToBack")} onClick={() => onReorder("back")} onClose={onClose} />
             </>
           )}
           <MenuSep />
-          <MenuItem label="删除" hint="⌫" onClick={actions.remove} danger onClose={onClose} />
+          <MenuItem label={t("shortcuts.delete")} hint="⌫" onClick={actions.remove} danger onClose={onClose} />
         </>
       )}
     </div>

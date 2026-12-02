@@ -22,11 +22,16 @@ import { FloorplanWizard } from "./floorplan-import/floorplan-wizard";
 import { useEditorUiStore } from "@/stores/editor-ui-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import type { RoomEl, SeatEl } from "@/lib/map/types";
-import { useT } from "@/i18n/client";
 import { polygonArea } from "@/lib/map/rectilinear";
 import type { RenderStyle } from "@/lib/map/render-style";
+import { useT } from "@/i18n/client";
 
-const Editor3D = dynamic(() => import("./editor-3d").then((m) => m.Editor3D), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-sm text-muted-foreground">载入 3D 建造工具…</div> });
+function Loading3D() {
+  const t = useT("editor");
+  return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">{t("loading3d")}</div>;
+}
+
+const Editor3D = dynamic(() => import("./editor-3d").then((m) => m.Editor3D), { ssr: false, loading: () => <Loading3D /> });
 
 export function FloorEditor({
   payload,
@@ -59,6 +64,7 @@ export function FloorEditor({
   const wizardOpen = useEditorUiStore((s) => s.floorplanWizardOpen);
   const setWizardOpen = useEditorUiStore((s) => s.setFloorplanWizardOpen);
   const ready = hydratedFloorId === floorId;
+  const t = useT("editor");
 
   useEffect(() => {
     if (view === "3d" && tool === "image") useEditorStore.getState().setTool("select");
@@ -94,7 +100,7 @@ export function FloorEditor({
     return (
       <div className="flex h-full items-center justify-center bg-map-canvas text-sm text-muted-foreground">
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-        载入编辑器…
+        {t("loading")}
       </div>
     );
   }
@@ -156,17 +162,15 @@ export function FloorEditor({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-warning" />
-              他人已修改这一层
+              {t("save.conflictTitle")}
             </DialogTitle>
-            <DialogDescription>
-              你的改动基于旧版本。可以放弃本地改动加载最新布局，或以本地为准覆盖服务器版本（会丢掉对方的改动）。
-            </DialogDescription>
+            <DialogDescription>{t("save.conflictBody")}</DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => void force()}>
-              强制覆盖
+              {t("save.force")}
             </Button>
-            <Button onClick={() => void reload()}>重新加载</Button>
+            <Button onClick={() => void reload()}>{t("save.reload")}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -181,12 +185,13 @@ export function FloorEditor({
  * 只在选择工具、没有选中东西时出现，不挡正在进行的操作。
  */
 function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string) => void; onArray: () => void }) {
-  const tl = useT("labels");
   const elements = useEditorStore((s) => s.elements);
   const hasBackground = useEditorStore((s) => Boolean(s.meta.backgroundKey));
   const tool = useEditorStore((s) => s.tool);
   const selectionCount = useEditorStore((s) => s.selection.length);
   const wizardOpen = useEditorUiStore((s) => s.floorplanWizardOpen);
+  const t = useT("editor");
+  const roomTypeLabel = useT("labels.roomType");
   const { count, rooms, seatCount } = useMemo(() => {
     const all = Object.values(elements);
     const rooms = all.filter((e): e is RoomEl => e.kind === "room").sort((a, b) => polygonArea(b.points) - polygonArea(a.points));
@@ -197,13 +202,13 @@ function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string
   if (count === 0 && !hasBackground) {
     return (
       <EmptyStateCard
-        title="从这里开始"
+        title={t("empty.title")}
         tour="editor-empty"
         actions={[
-          { key: "floorplan", label: "导入户型图", icon: Wand2, primary: true, onClick: () => useEditorUiStore.getState().setFloorplanWizardOpen(true) },
-          { key: "room", label: "画房间", icon: Square, onClick: () => useEditorStore.getState().setTool("room") },
-          { key: "array", label: "批量放工位", icon: LayoutGrid, onClick: onArray },
-          { key: "library", label: "物件库", icon: Sofa, onClick: () => useEditorUiStore.getState().setLibraryOpen(true) },
+          { key: "floorplan", label: t("props.importFloorplan"), icon: Wand2, primary: true, onClick: () => useEditorUiStore.getState().setFloorplanWizardOpen(true) },
+          { key: "room", label: t("empty.drawRoom"), icon: Square, onClick: () => useEditorStore.getState().setTool("room") },
+          { key: "array", label: t("empty.placeSeats"), icon: LayoutGrid, onClick: onArray },
+          { key: "library", label: t("tools.furniture"), icon: Sofa, onClick: () => useEditorUiStore.getState().setLibraryOpen(true) },
         ]}
       />
     );
@@ -216,14 +221,14 @@ function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string
           <DropdownMenuTrigger asChild>
             <Button data-ui data-tour="fill-room" className="pointer-events-auto shadow-pop">
               <LayoutGrid className="h-4 w-4" />
-              按房间填充工位
+              {t("empty.fillByRoom")}
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center" side="top" className="max-h-72 w-56 overflow-y-auto">
             {rooms.map((r) => (
               <DropdownMenuItem key={r.id} onSelect={() => onFillRoom(r.id)}>
-                <span className="truncate">{r.name || tl(`roomType.${r.type}`)}</span>
+                <span className="truncate">{r.name || roomTypeLabel(r.type)}</span>
                 <span className="ml-auto pl-2 font-mono text-[10px] text-muted-foreground">{(polygonArea(r.points) / 10000).toFixed(0)} m²</span>
               </DropdownMenuItem>
             ))}
@@ -237,12 +242,13 @@ function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string
 
 function SaveStatusPill({ onSaveNow }: { onSaveNow: () => void }) {
   const status = useEditorStore((s) => s.saveStatus);
+  const t = useT();
   const map = {
-    saved: { icon: Check, text: "已保存", cls: "text-success" },
-    dirty: { icon: Loader2, text: "有未保存的改动", cls: "text-muted-foreground" },
-    saving: { icon: Loader2, text: "保存中…", cls: "text-info" },
-    conflict: { icon: AlertTriangle, text: "版本冲突", cls: "text-warning" },
-    error: { icon: CloudOff, text: "保存失败，点击重试", cls: "text-danger" },
+    saved: { icon: Check, text: t("common.saved"), cls: "text-success" },
+    dirty: { icon: Loader2, text: t("editor.save.dirty"), cls: "text-muted-foreground" },
+    saving: { icon: Loader2, text: t("editor.save.saving"), cls: "text-info" },
+    conflict: { icon: AlertTriangle, text: t("editor.save.conflict"), cls: "text-warning" },
+    error: { icon: CloudOff, text: t("editor.save.error"), cls: "text-danger" },
   } as const;
   const m = map[status];
   const Icon = m.icon;
@@ -252,7 +258,7 @@ function SaveStatusPill({ onSaveNow }: { onSaveNow: () => void }) {
       data-ui
       onClick={onSaveNow}
       className={`absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3 py-1 text-xs shadow-lift backdrop-blur ${m.cls}`}
-      title="⌘S 立即保存"
+      title={t("editor.save.shortcut")}
     >
       <Icon className={`h-3.5 w-3.5 ${status === "saving" ? "animate-spin" : ""}`} />
       {m.text}

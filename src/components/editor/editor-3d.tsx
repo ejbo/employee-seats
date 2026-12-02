@@ -15,7 +15,7 @@ import { catalogDef, objectName, SEAT_PRESET_BY_STYLE, seatPresetName, specFor }
 import { useT } from "@/i18n/client";
 import { CHAIR, deskSpec, MONITOR, seatLayout } from "@/lib/map/object-specs";
 import { surfaceElevation } from "@/lib/map/mount";
-import { buildRect, containingZone, doorsAfterRoomResize, footprint, pickAt, placementProblem, roomContentsFit, roomFromRect, type PlacementProblem } from "@/lib/map/build";
+import { buildRect, containingZone, doorsAfterRoomResize, footprint, pickAt, placementProblem, roomContentsFit, roomFromRect } from "@/lib/map/build";
 import { elementBounds, nextSeatCode, snap } from "@/lib/map/geometry";
 import { moveRoomVertex, polygonArea, rectToPoints, unionRectilinear, type Pt } from "@/lib/map/rectilinear";
 import { hostEdges, nearestHostEdge, resolveDoor } from "@/lib/map/doors";
@@ -23,13 +23,14 @@ import { elementsInRoom, reanchorDoors } from "@/lib/map/rooms";
 import { collectCandidates, snapMove, type Guide } from "@/lib/map/snap";
 import { groupBounds, translateEl, withRotation, rotationOf } from "@/lib/map/transform";
 import { decorOf, seatsOf, zonesOf } from "@/lib/map/diff";
-import type { DoorEl, FloorScene, FurnitureEl, MapElement, RoomType, SeatEl } from "@/lib/map/types";
+import { type DoorEl, type FloorScene, type FurnitureEl, type MapElement, type RoomType, type SeatEl } from "@/lib/map/types";
 import { redo, undo, useEditorStore, type Tool } from "@/stores/editor-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { useLibraryDragStore, type LibraryPayload } from "@/stores/library-drag-store";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { RenderStyle } from "@/lib/map/render-style";
+import type { TranslatorFor } from "@/i18n/core";
 
 interface Editor3DProps {
   scene: FloorScene;
@@ -63,14 +64,14 @@ function makeItem(payload: LibraryPayload, point: Pt, rotation: number, grid: nu
   return { kind: "furniture", id: "preview", typeKey: payload.typeKey, typeId: payload.typeId ?? null, name: "", x: snap(point[0] - w / 2, grid), y: snap(point[1] - h / 2, grid), w, h, rotation, flip: false };
 }
 
-function rotateSelected(problemText: (problem: PlacementProblem) => string) {
+function rotateSelected(tMap: TranslatorFor<"map">) {
   const st = useEditorStore.getState(), all = Object.values(st.elements);
   const next = st.selection.flatMap((id) => {
     const el = st.elements[id], r = el && rotationOf(el);
     return el && r !== null ? [withRotation(el, (r + 90) % 360)] : [];
   });
-  const issue = next.map((el) => placementProblem(el, all, st.meta, new Set(st.selection))).find(Boolean);
-  if (issue) toast.error(problemText(issue));
+  const problem = next.map((el) => placementProblem(el, all, st.meta, new Set(st.selection))).find(Boolean);
+  if (problem) toast.error(tMap(`placement.${problem}`));
   else if (next.length) st.patchMany(next.map((e) => e.id), (el) => next.find((e) => e.id === el.id)!);
 }
 
@@ -79,8 +80,9 @@ export function Editor3D(props: Editor3DProps) {
   const selection = useEditorStore((s) => s.selection), tool = useEditorStore((s) => s.tool);
   const objectTypes = useObjectTypesStore((s) => s.types);
   const tObj = useT("objects");
-  const tl = useT("labels");
   const tMap = useT("map");
+  const t = useT("editor");
+  const roomTypeLabel = useT("labels.roomType");
   const [roomType, setRoomType] = useState<RoomType>("office");
   const [autoDoor, setAutoDoor] = useState(true);
   const [continuous, setContinuous] = useState(true);
@@ -103,7 +105,9 @@ export function Editor3D(props: Editor3DProps) {
     setRotation(single.rotation);
     useEditorStore.getState().setTool(single.kind);
   };
-  const name = copyItem ? "复制摆放" : tool === "seat" ? seatPresetName(props.placement.kind === "seat" ? props.placement.style : "desk-basic", tObj) : props.placement.kind === "object" ? (props.placement.typeId ? objectTypes[props.placement.typeId]?.name : objectName(props.placement.typeKey, tObj)) : "物品";
+  const name = (copyItem ? t("build3d.duplicating") : tool === "seat" ? seatPresetName(props.placement.kind === "seat" ? props.placement.style : "desk-basic", tObj) : props.placement.kind === "object" ? (props.placement.typeId ? objectTypes[props.placement.typeId]?.name : objectName(props.placement.typeKey, tObj)) : null) ?? t("build3d.item");
+  const title = drawing ? t(tool === "zone" ? "build3d.mode.zone" : tool === "room-add" ? "build3d.mode.roomAdd" : "build3d.mode.room") : placing ? t("build3d.mode.placing", { name }) : tool === "pan" ? t("build3d.mode.pan") : tool === "door" ? t("build3d.mode.door") : tool === "wall" ? t("build3d.mode.wall") : tool === "label" ? t("build3d.mode.label") : t("build3d.mode.idle");
+  const hint = t(drawing ? "build3d.hint.drawing" : placing ? "build3d.hint.placing" : tool === "pan" ? "build3d.hint.pan" : tool === "door" ? "build3d.hint.door" : tool === "wall" ? "build3d.hint.wall" : "build3d.hint.select");
   return (
     <>
       <Scene3D scene={scene} editing panMode={tool === "pan"} showGrid={props.showGrid} renderStyle={props.renderStyle}>
@@ -114,22 +118,22 @@ export function Editor3D(props: Editor3DProps) {
       <div data-ui className={cn("absolute top-14 z-10 max-w-[calc(100%-23rem)] rounded-xl border border-border bg-surface/95 p-3 shadow-lift backdrop-blur", props.libraryOpen ? "left-[21rem]" : "left-16")}>
         <div className="flex items-center gap-3">
           <div className="h-2 w-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-semibold">{drawing ? tool === "zone" ? "划分部门区域" : tool === "room-add" ? "扩建房间" : "建造房间" : placing ? `摆放 · ${name}` : tool === "pan" ? "平移视图" : tool === "door" ? "安装门" : tool === "wall" ? "绘制墙体" : tool === "label" ? "放置文字" : "3D 建造"}</span>
-          {tool !== "select" && <button type="button" aria-label="结束建造" onClick={cancel} className="ml-auto rounded p-1 hover:bg-muted"><X className="h-3.5 w-3.5" /></button>}
+          <span className="text-xs font-semibold">{title}</span>
+          {tool !== "select" && <button type="button" aria-label={t("build3d.finish")} onClick={cancel} className="ml-auto rounded p-1 hover:bg-muted"><X className="h-3.5 w-3.5" /></button>}
         </div>
-        {tool === "room" && <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="房间类型">{ROOM_TYPES.map((t) => <button key={t} type="button" aria-pressed={roomType === t} onClick={() => setRoomType(t)} className={cn("rounded-md px-2 py-1.5 text-xs transition-colors", roomType === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>{tl(`roomType.${t}`)}</button>)}</div>}
-        {tool === "room" && roomType !== "corridor" && <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={autoDoor} onChange={(e) => setAutoDoor(e.target.checked)} className="accent-(--primary)" />自动添加入口</label>}
-        {placing && <div className="mt-3 flex flex-wrap items-center gap-3"><Button size="sm" variant="outline" onClick={() => setRotation((v) => (v + 90) % 360)}><RotateCw className="h-3.5 w-3.5" />旋转 {rotation}°</Button><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} />连续摆放</label></div>}
-        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{drawing ? "按住左键拖出范围，松开完成 · 吸附网格 · Esc 取消" : placing ? "点击落位 · R 旋转 · Alt 自由摆放 · Esc 结束" : tool === "pan" ? "按住左键拖动平移 · 右键旋转 · 滚轮缩放 · V 回到选择" : tool === "door" ? "靠近墙边预览，点击安装 · X 切换开门方向" : tool === "wall" ? "拖动绘制一段墙 · Shift 锁定水平 / 垂直" : "点击选择 · 拖动移动 · 拖角调整大小 · Alt 点选区域 · 方向键平移"}</p>
+        {tool === "room" && <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label={t("build3d.roomType")}>{ROOM_TYPES.map((rt) => <button key={rt} type="button" aria-pressed={roomType === rt} onClick={() => setRoomType(rt)} className={cn("rounded-md px-2 py-1.5 text-xs transition-colors", roomType === rt ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>{roomTypeLabel(rt)}</button>)}</div>}
+        {tool === "room" && roomType !== "corridor" && <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={autoDoor} onChange={(e) => setAutoDoor(e.target.checked)} className="accent-(--primary)" />{t("build3d.autoDoor")}</label>}
+        {placing && <div className="mt-3 flex flex-wrap items-center gap-3"><Button size="sm" variant="outline" onClick={() => setRotation((v) => (v + 90) % 360)}><RotateCw className="h-3.5 w-3.5" />{t("build3d.rotate", { deg: rotation })}</Button><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} />{t("build3d.continuous")}</label></div>}
+        <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{hint}</p>
       </div>
       {single && tool === "select" && <div data-ui className="absolute bottom-14 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border bg-surface/95 p-1.5 shadow-lift backdrop-blur">
-        <span className="max-w-36 truncate px-2 text-xs font-medium">{single.kind === "seat" ? single.code : single.kind === "furniture" ? single.name || (single.typeId ? objectTypes[single.typeId]?.name : objectName(single.typeKey, tObj)) : "name" in single ? single.name : single.kind === "door" ? "门" : "已选中"}</span>
-        {(single.kind === "seat" || single.kind === "furniture") && <><Button variant="ghost" size="icon-sm" aria-label="旋转物品" onClick={() => rotateSelected((p) => tMap(`placement.${p}`))}><RotateCw className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label="复制并连续摆放" onClick={duplicate}><Copy className="h-4 w-4" /></Button></>}
-        {single.kind === "room" && <><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("room-add")}>扩建</Button><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("door")}><DoorOpen className="h-4 w-4" />加门</Button><Button size="sm" variant="ghost" onClick={() => props.onFillRoom(single.id)}>填充工位</Button></>}
-        <Button variant="ghost" size="icon-sm" aria-label="删除所选" onClick={() => useEditorStore.getState().remove(selection)}><Trash2 className="h-4 w-4 text-danger" /></Button>
+        <span className="max-w-36 truncate px-2 text-xs font-medium">{single.kind === "seat" ? single.code : single.kind === "furniture" ? single.name || (single.typeId ? objectTypes[single.typeId]?.name : objectName(single.typeKey, tObj)) : "name" in single ? single.name : single.kind === "door" ? t("build3d.door") : t("build3d.selected")}</span>
+        {(single.kind === "seat" || single.kind === "furniture") && <><Button variant="ghost" size="icon-sm" aria-label={t("build3d.rotateItem")} onClick={() => rotateSelected(tMap)}><RotateCw className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label={t("build3d.duplicate")} onClick={duplicate}><Copy className="h-4 w-4" /></Button></>}
+        {single.kind === "room" && <><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("room-add")}>{t("build3d.extend")}</Button><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("door")}><DoorOpen className="h-4 w-4" />{t("build3d.addDoor")}</Button><Button size="sm" variant="ghost" onClick={() => props.onFillRoom(single.id)}>{t("build3d.fillRoom")}</Button></>}
+        <Button variant="ghost" size="icon-sm" aria-label={t("build3d.deleteSelected")} onClick={() => useEditorStore.getState().remove(selection)}><Trash2 className="h-4 w-4 text-danger" /></Button>
       </div>}
       <div data-ui role="status" className={cn("pointer-events-none absolute bottom-14 left-16 max-w-md rounded-lg px-3 py-2 text-xs shadow-sm", preview.issue ? "bg-red-950 text-red-50" : "bg-surface/95 text-foreground")}>
-        {preview.issue ?? (preview.label || "选择工具开始建造，2D / 3D 的修改会自动同步")}
+        {preview.issue ?? (preview.label || t("build3d.idle"))}
       </div>
     </>
   );
@@ -152,10 +156,11 @@ function BuildInteraction(props: InteractionProps) {
   const elements = useEditorStore((s) => s.elements);
   const tool = useEditorStore((s) => s.tool);
   const libraryDrag = useLibraryDragStore((s) => s.drag);
-  const tl = useT("labels");
+  const t = useT("editor");
   const tMap = useT("map");
+  const roomTypeLabel = useT("labels.roomType");
 
-  const project =(e: { clientX: number; clientY: number }): Pt | null => {
+  const project = (e: { clientX: number; clientY: number }): Pt | null => {
     const rect = gl.domElement.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
     const hit = raycaster.ray.intersectPlane(plane, new THREE.Vector3());
@@ -196,7 +201,7 @@ function BuildInteraction(props: InteractionProps) {
         if (el.kind === "door" && g.originals.some((host) => host.id === (el.anchor.kind === "room" ? el.anchor.roomId : el.anchor.wallId))) return el;
         return translateEl(el, dx, dy, { byId: (id) => st.elements[id] });
       });
-      show(moved, `移动 ${Math.abs(dx / 100).toFixed(1)} × ${Math.abs(dy / 100).toFixed(1)} m`, null, shift ? [] : guides);
+      show(moved, t("build3d.moving", { dx: Math.abs(dx / 100).toFixed(1), dy: Math.abs(dy / 100).toFixed(1) }), null, shift ? [] : guides);
       return;
     }
     if (g?.kind === "resize") {
@@ -210,7 +215,7 @@ function BuildInteraction(props: InteractionProps) {
         if (rect.w >= 50 && rect.h >= 50) resized = { ...el, geometry: { type: "rect", ...rect } };
       }
       const b = elementBounds(resized);
-      const issue = el.kind === "room" && resized.kind === "room" && !roomContentsFit(el, resized, all) ? "请先移动房间内的物品，再缩小房间" : null;
+      const issue = el.kind === "room" && resized.kind === "room" && !roomContentsFit(el, resized, all) ? t("build3d.shrinkBlocked") : null;
       show([resized], `${(b.w / 100).toFixed(1)} × ${(b.h / 100).toFixed(1)} m`, issue);
       return;
     }
@@ -219,17 +224,17 @@ function BuildInteraction(props: InteractionProps) {
       if (g.tool === "wall") {
         const end: Pt = [...p];
         if (shift) { if (Math.abs(end[0] - g.start[0]) > Math.abs(end[1] - g.start[1])) end[1] = g.start[1]; else end[0] = g.start[0]; }
-        show([{ kind: "wall", id: "preview", points: [g.start, end], thickness: 12 }], `墙长 ${(Math.hypot(end[0] - g.start[0], end[1] - g.start[1]) / 100).toFixed(1)} m`, Math.hypot(end[0] - g.start[0], end[1] - g.start[1]) < 50 ? "继续拖动，墙长至少 0.5 m" : null);
+        show([{ kind: "wall", id: "preview", points: [g.start, end], thickness: 12 }], t("build3d.wallLength", { length: (Math.hypot(end[0] - g.start[0], end[1] - g.start[1]) / 100).toFixed(1) }), Math.hypot(end[0] - g.start[0], end[1] - g.start[1]) < 50 ? t("build3d.wallTooShort") : null);
         return;
       }
       const min = g.tool === "zone" ? 50 : 100;
-      const tooSmall = rect.w < min || rect.h < min ? `继续拖动，最小边长 ${min / 100} m` : null;
+      const tooSmall = rect.w < min || rect.h < min ? t("build3d.tooSmall", { min: String(min / 100) }) : null;
       const label = `${(rect.w / 100).toFixed(1)} × ${(rect.h / 100).toFixed(1)} m · ${(rect.w * rect.h / 10000).toFixed(1)} m²`;
-      if (g.tool === "zone") show([{ kind: "zone", id: "preview", name: `区域 ${all.filter((e) => e.kind === "zone").length + 1}`, departmentId: null, color: null, sortOrder: all.filter((e) => e.kind === "zone").length, geometry: { type: "rect", ...rect } }], label, tooSmall);
+      if (g.tool === "zone") show([{ kind: "zone", id: "preview", name: t("newZone", { n: String(all.filter((e) => e.kind === "zone").length + 1) }), departmentId: null, color: null, sortOrder: all.filter((e) => e.kind === "zone").length, geometry: { type: "rect", ...rect } }], label, tooSmall);
       else if (g.tool === "room-add" && g.originals[0]?.kind === "room") {
         const room = g.originals[0], points = unionRectilinear(room.points, rectToPoints(rect.x, rect.y, rect.w, rect.h));
-        show([{ ...room, points: points ?? room.points }], label, tooSmall ?? (!points ? "请拖出与原房间相连的形状" : null));
-      } else show([{ ...roomFromRect(rect, props.roomType, `${tl(`roomType.${props.roomType}`)} ${all.filter((e) => e.kind === "room" && e.type === props.roomType).length + 1}`), id: "preview" }], label, tooSmall);
+        show([{ ...room, points: points ?? room.points }], label, tooSmall ?? (!points ? t("build3d.mustConnect") : null));
+      } else show([{ ...roomFromRect(rect, props.roomType, t("build3d.newRoom", { type: roomTypeLabel(props.roomType), n: String(all.filter((e) => e.kind === "room" && e.type === props.roomType).length + 1) })), id: "preview" }], label, tooSmall);
       return;
     }
     const payload = useLibraryDragStore.getState().drag ?? (st.tool === "seat" ? { kind: "seat" as const, style: props.placement.kind === "seat" ? props.placement.style : "desk-basic" as const } : st.tool === "furniture" ? props.placement.kind === "object" ? props.placement : { kind: "object" as const, typeKey: "desk-straight" } : null);
@@ -247,12 +252,12 @@ function BuildInteraction(props: InteractionProps) {
         item = translateEl(item, aligned.dx, aligned.dy);
         guides = aligned.guides;
       }
-      show([item], `${props.rotation}° · 点击放置${props.continuous ? "，可连续摆放" : ""}`, null, guides);
+      show([item], t(props.continuous ? "build3d.placeContinuous" : "build3d.place", { deg: props.rotation }), null, guides);
     } else if (st.tool === "door") {
       const hit = nearestHostEdge(point, hostEdges(all), Math.max(30, grid * 2), 90);
-      if (hit) show([{ kind: "door", id: "preview", anchor: hit.edge.anchor, offset: Math.round(hit.offset), w: 90, swing: doorSwing.current, hinge: "start" }], "点击安装入口 · X 切换开门方向");
-      else show([], "", "请靠近房间边或墙体放门");
-    } else if (st.tool === "label") show([{ kind: "label", id: "preview", x: p[0], y: p[1], rotation: 0, text: "文字", fontSize: 28, color: null }], "点击放置文字，再在属性中修改");
+      if (hit) show([{ kind: "door", id: "preview", anchor: hit.edge.anchor, offset: Math.round(hit.offset), w: 90, swing: doorSwing.current, hinge: "start" }], t("build3d.doorPlace"));
+      else show([], "", t("build3d.doorNeedsHost"));
+    } else if (st.tool === "label") show([{ kind: "label", id: "preview", x: p[0], y: p[1], rotation: 0, text: t("newLabel"), fontSize: 28, color: null }], t("build3d.labelPlace"));
     else { draft.current = EMPTY; props.onPreview(EMPTY); }
   });
 
@@ -319,10 +324,10 @@ function BuildInteraction(props: InteractionProps) {
           const doors = Object.values(st.elements).filter((el): el is DoorEl => el.kind === "door");
           const result = g.kind === "resize" ? { doors: doorsAfterRoomResize(after, doors), removed: [] } : reanchorDoors(before, after, doors, (id) => st.elements[id]);
           // Preserve entrances: shrinking past a door is rejected instead of silently deleting it.
-          if (result.removed.length) { toast.error("调整会移除已有入口，请先移动门的位置"); cancel(); return; }
+          if (result.removed.length) { toast.error(t("build3d.doorWouldGo")); cancel(); return; }
           result.doors.forEach((door) => changes.set(door.id, door));
           const next = Object.values(st.elements).map((el) => changes.get(el.id) ?? el);
-          if (result.doors.some((door) => placementProblem(door, next, st.meta))) { toast.error("调整后门的位置重叠，请先移动入口"); cancel(); return; }
+          if (result.doors.some((door) => placementProblem(door, next, st.meta))) { toast.error(t("build3d.doorOverlap")); cancel(); return; }
         }
       }
       st.patchMany([...changes.keys()], (el) => changes.get(el.id)!);
@@ -333,7 +338,7 @@ function BuildInteraction(props: InteractionProps) {
         const w = room.points[1][0] - room.points[0][0];
         const door: DoorEl = { kind: "door", id: crypto.randomUUID(), anchor: { kind: "room", roomId: room.id, edgeIndex: 2 }, offset: Math.max(0, Math.round((w - 90) / 2)), w: 90, swing: "in", hinge: "start" };
         if (!placementProblem(door, [...Object.values(st.elements), room], st.meta)) created.push(door);
-        else toast.info("房间已建好，共用墙上已有入口");
+        else toast.info(t("build3d.sharedDoor"));
       }
       const keepPlacing = (st.tool === "seat" || st.tool === "furniture" || Boolean(lib)) && props.continuous;
       st.addMany(created, { select: !keepPlacing });
@@ -357,7 +362,7 @@ function BuildInteraction(props: InteractionProps) {
     else if (mod) return;
     else if (k === "delete" || k === "backspace") { cancel(); st.remove(st.selection); }
     else if (k === "r" && (st.tool === "seat" || st.tool === "furniture")) props.setRotation((v) => (v + 90) % 360);
-    else if (k === "r" && e.shiftKey) rotateSelected((p) => tMap(`placement.${p}`));
+    else if (k === "r" && e.shiftKey) rotateSelected(tMap);
     else if (k === "x" && st.tool === "door") { doorSwing.current = doorSwing.current === "in" ? "out" : "in"; if (last.current) refresh(last.current); }
     else if (k === "g") props.onToggleGrid();
     else if (k === "f") props.onToggleLibrary();
@@ -438,6 +443,7 @@ function GhostObject({ el }: { el: MapElement }) {
 
 function BuildOverlay({ preview, selected }: { preview: Preview; selected: MapElement[] }) {
   const all = useEditorStore((s) => s.elements);
+  const t = useT("editor.build3d");
   const outline = (el: MapElement, color: string, draft: boolean) => {
     let points = footprint(el);
     if (el.kind === "door") { const g = resolveDoor(el, (id) => all[id]); if (!g) return null; points = [g.a, g.b]; }
@@ -449,7 +455,7 @@ function BuildOverlay({ preview, selected }: { preview: Preview; selected: MapEl
       <Line points={line} color={color} lineWidth={draft ? 3 : 2} depthTest={false} />
       {draft && <GhostObject el={el} />}
       {draft && el.kind === "room" && points.map(([x, y], i) => { const next = points[(i + 1) % points.length]; const dx = next[0] - x, dy = next[1] - y; return <mesh key={i} position={[(x + next[0]) / 200, 0.32, (y + next[1]) / 200]} rotation={[0, -Math.atan2(dy, dx), 0]}><boxGeometry args={[Math.hypot(dx, dy) / 100, 0.6, 0.1]} /><meshStandardMaterial color={color} transparent opacity={0.3} depthWrite={false} /></mesh>; })}
-      {draft && (el.kind === "room" || el.kind === "zone") && <Html center position={[(bounds.x + bounds.w / 2) / 100, 0.8, (bounds.y + bounds.h / 2) / 100]} style={{ pointerEvents: "none" }}><div className="whitespace-nowrap rounded-lg bg-slate-950/90 px-3 py-2 text-center text-xs font-medium text-white shadow-lg"><div>{(bounds.w / 100).toFixed(1)} × {(bounds.h / 100).toFixed(1)} m</div><div className="mt-1 text-[10px] text-slate-300">{(polygonArea(points) / 10000).toFixed(1)} m² · 松开完成</div></div></Html>}
+      {draft && (el.kind === "room" || el.kind === "zone") && <Html center position={[(bounds.x + bounds.w / 2) / 100, 0.8, (bounds.y + bounds.h / 2) / 100]} style={{ pointerEvents: "none" }}><div className="whitespace-nowrap rounded-lg bg-slate-950/90 px-3 py-2 text-center text-xs font-medium text-white shadow-lg"><div>{(bounds.w / 100).toFixed(1)} × {(bounds.h / 100).toFixed(1)} m</div><div className="mt-1 text-[10px] text-slate-300">{t("release", { area: (polygonArea(points) / 10000).toFixed(1) })}</div></div></Html>}
       {!draft && selected.length === 1 && (el.kind === "room" || el.kind === "zone" && el.geometry.type === "rect" && !el.geometry.rotation) && points.map(([x, y], i) => <mesh key={i} position={[x / 100, 0.07, y / 100]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.12, 20]} /><meshBasicMaterial color={color} depthTest={false} /></mesh>)}
     </group>;
   };

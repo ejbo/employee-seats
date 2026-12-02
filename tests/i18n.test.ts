@@ -140,6 +140,13 @@ describe("translator", () => {
     expect(t("common.nope")).toBe("common.nope");
   });
 
+  it("an enum with an `other` value is a branch, not a plural", () => {
+    expect(tEn("labels.roomType.other")).toBe("Other");
+    expect(tEn("labels.roomType.meeting")).toBe("Meeting room");
+    expect(tZh("labels.roomType.other")).toBe("其他");
+    expect(createTranslator("en", en, "labels.roomType").maybe("pantry")).toBe("Pantry");
+  });
+
   it("every dictionary resolves the same message shape at runtime", () => {
     expect(typeof lookup(en, "errors.code.forbidden")).toBe("string");
     expect(lookup(en, "errors.code.forbidden.x")).toBeUndefined();

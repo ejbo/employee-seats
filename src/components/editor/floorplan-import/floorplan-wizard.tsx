@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DoorOpen, Download, FileSpreadsheet, ImagePlus, Loader2, MousePointer2, PenLine, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
 import { computeEdgeMap, downscaleImage, workstationCrops, snapToEdge, type DownscaledImage, type EdgeMap } from "@/lib/image/downscale";
 import { normalizeRecognized, rectilinearize, scaleHintMeters, ROOM_TYPES, toFloorElements, type Recognized } from "@/lib/ai/floorplan";
 import { mergeWorkstations } from "@/lib/ai/workstations";
@@ -18,7 +17,6 @@ import { WorkstationReview } from "./workstation-review";
 import { ImportWizard } from "@/components/import/import-wizard";
 import { floorplanPackageSchema } from "@/lib/ai/floorplan-package";
 import type { RoomType } from "@/lib/map/types";
-import { useT } from "@/i18n/client";
 import { useEditorStore } from "@/stores/editor-store";
 import { useAiStatus } from "@/hooks/use-ai-status";
 import { AiReminder } from "@/components/ai-settings/ai-reminder";
@@ -29,21 +27,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Steps } from "@/components/ui/steps";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
+import type { Translator } from "@/i18n/core";
 
 type Step = "upload" | "recognize" | "review" | "seats" | "calibrate" | "done";
 type Pt = [number, number];
 
 const EMPTY: Recognized = { rooms: [], walls: [], doors: [], scaleHints: [] };
-const BAR_STEPS: { key: Exclude<Step, "recognize">; label: string }[] = [
-  { key: "upload", label: "上传" },
-  { key: "review", label: "房间" },
-  { key: "seats", label: "工位" },
-  { key: "calibrate", label: "比例与生成" },
-  { key: "done", label: "员工落座" },
-];
+const BAR_STEPS: Exclude<Step, "recognize">[] = ["upload", "review", "seats", "calibrate", "done"];
+const GENERATED_KIND = { rooms: "room", walls: "wall", doors: "door", seats: "seat", zones: "zone" } as const;
 
-function describeError(e: unknown): string {
-  if (e instanceof ApiClientError) return typeof e.body?.message === "string" ? e.body.message : errorMessage(e.code);
+function describeError(t: Translator, e: unknown): string {
+  if (e instanceof ApiClientError) return typeof e.body?.message === "string" ? e.body.message : t.error(e);
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -70,6 +65,10 @@ export function FloorplanWizard({
   initialHints?: string;
 }) {
   const { ai, vision: aiReady, headers: aiHeaders } = useAiStatus(open);
+  const tAll = useT();
+  const t = useT("editor.wizard");
+  const listSep = tAll("editor.listSep");
+  const steps = useMemo(() => BAR_STEPS.map((key) => ({ key, label: t(`steps.${key}`) })), [t]);
   const [step, setStep] = useState<Step>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [img, setImg] = useState<DownscaledImage | null>(null);
@@ -106,7 +105,7 @@ export function FloorplanWizard({
   const pick = useCallback(async (f: File) => {
     try {
       setBusy(true);
-      if (f.size > 20 * 1024 * 1024) throw new Error("文件不能超过 20 MB");
+      if (f.size > 20 * 1024 * 1024) throw new Error(t("tooLarge"));
       if (f.name.endsWith(".json")) {
         const pack = floorplanPackageSchema.parse(JSON.parse(await f.text()));
         const bytes = Uint8Array.from(atob(pack.image.dataUrl.split(",")[1]), (c) => c.charCodeAt(0));
@@ -121,11 +120,11 @@ export function FloorplanWizard({
       setImg(d);
       setEdge(await computeEdgeMap(d.dataUrl));
     } catch (e) {
-      toast.error(`读取图片失败：${describeError(e)}`);
+      toast.error(t("readFailed", { error: describeError(tAll, e) }));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [t, tAll]);
 
   // Decode the attachment handed off by the assistant when this dialog mounts.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -138,7 +137,7 @@ export function FloorplanWizard({
     setStep("recognize");
     controller.current?.abort();
     const abort = new AbortController(); controller.current = abort;
-    setProgress("读取完整户型、房间和工位区…");
+    setProgress(t("reading"));
     try {
       const res = await api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", headers: aiHeaders(), json: { floorId, image: { mime: img.mime, base64: img.base64 }, hints: hints || undefined }, signal: abort.signal });
       if (abort.signal.aborted) return;
@@ -148,14 +147,14 @@ export function FloorplanWizard({
         const crops = await workstationCrops(file);
         for (let start = 0; start < crops.length; start += 2) {
           if (abort.signal.aborted) return;
-          setProgress(`精读工位编号 ${start + 1}–${Math.min(start + 2, crops.length)}/${crops.length} · 已找到 ${next.workstations?.length ?? 0} 个工位`);
+          setProgress(t("deepScanProgress", { from: start + 1, to: Math.min(start + 2, crops.length), total: crops.length, found: next.workstations?.length ?? 0 }));
           const batch = crops.slice(start, start + 2);
           const responses = await Promise.allSettled(batch.map((crop) => api<{ result: Recognized }>("/api/ai/floorplan/recognize", { method: "POST", headers: aiHeaders(), signal: abort.signal, json: { floorId, image: crop.image, pass: "workstations", hints: hints || undefined } })));
           if (abort.signal.aborted) return;
           responses.forEach((response, i) => {
             if (response.status === "fulfilled") {
               next = { ...next, workstations: mergeWorkstations(next.workstations ?? [], response.value.result.workstations ?? [], batch[i].box) };
-            } else toast.message(`第 ${start + i + 1} 块精读未完成，保留已有结果：${describeError(response.reason)}`);
+            } else toast.message(t("chunkFailed", { n: start + i + 1, error: describeError(tAll, response.reason) }));
           });
           setResult(next);
         }
@@ -165,11 +164,11 @@ export function FloorplanWizard({
       setStep("review");
     } catch (e) {
       if (abort.signal.aborted) return;
-      setError(describeError(e));
+      setError(describeError(tAll, e));
     } finally {
       if (controller.current === abort) setBusy(false);
     }
-  }, [aiHeaders, deepScan, file, floorId, hints, img]);
+  }, [aiHeaders, deepScan, file, floorId, hints, img, t, tAll]);
 
   const aspect = img ? img.height / img.width : 1;
   const cmPerUnit = useMemo(() => {
@@ -206,13 +205,13 @@ export function FloorplanWizard({
         const res = await api<{ backgroundKey: string }>(`/api/floors/${floorId}/background`, { method: "POST", body: fd });
         backgroundKey = res.backgroundKey;
       } catch (e) {
-        toast.message(`底图上传失败（不影响生成）：${describeError(e)}`);
+        toast.message(t("backgroundFailed", { error: describeError(tAll, e) }));
       }
       const elements = { ...st.elements };
       if (replace) for (const [id, el] of Object.entries(elements)) if (el.kind !== "seat" && el.kind !== "zone") delete elements[id];
       const existingCodes = new Set(Object.values(elements).flatMap((e) => (e.kind === "seat" ? [e.code.toUpperCase()] : [])));
       const duplicates = generated.elements.filter((e) => e.kind === "seat" && existingCodes.has(e.code.toUpperCase()));
-      if (duplicates.length) throw new Error(`${duplicates.length} 个编号已存在于本楼层，请返回校对，避免重复导入`);
+      if (duplicates.length) throw new Error(t("duplicateCodes", { count: duplicates.length }));
       for (const el of generated.elements) elements[el.id] = el;
       const bgW = Math.round(1000 * cmPerUnit);
       const bgH = Math.round(bgW * aspect);
@@ -231,21 +230,22 @@ export function FloorplanWizard({
       const doors = generated.elements.filter((e) => e.kind === "door").length;
       const walls = generated.elements.filter((e) => e.kind === "wall").length;
       if (generated.elements.length === 0) {
-        toast.success("底图已按比例铺好，用左侧「房间」工具描房间");
+        toast.success(t("backgroundReady"));
         onOpenChange(false);
         reset();
         return;
       }
       const seats = generated.elements.filter((e) => e.kind === "seat").length;
-      toast.success(`已生成 ${rooms} 个房间、${walls} 段墙、${doors} 扇门、${seats} 个工位${generated.skippedDoors ? `（${generated.skippedDoors} 扇门找不到所在的边，已跳过）` : ""}`);
+      const list = [t("counts.rooms", { count: rooms }), t("counts.walls", { count: walls }), t("counts.doors", { count: doors }), t("counts.seats", { count: seats })].join(listSep);
+      toast.success(t("generated", { list }) + (generated.skippedDoors ? t("skippedDoors", { count: generated.skippedDoors }) : ""));
       setStep("done");
-      if (!(await onSave())) toast.error("布局已放入编辑器，但保存未完成。请先重试保存，再匹配花名册。");
+      if (!(await onSave())) toast.error(t("saveIncomplete"));
     } catch (e) {
-      toast.error(describeError(e));
+      toast.error(describeError(tAll, e));
     } finally {
       setBusy(false);
     }
-  }, [aspect, cmPerUnit, file, floorId, generated, onOpenChange, onSave, replace, reset]);
+  }, [aspect, cmPerUnit, file, floorId, generated, listSep, onOpenChange, onSave, replace, reset, t, tAll]);
 
   const saveStatus = useEditorStore((s) => s.saveStatus);
   /** 导入包：底图 + 识别 / 校对结果 + 比例（不含员工与数据库 ID），换电脑 / 楼层可继续 */
@@ -275,12 +275,12 @@ export function FloorplanWizard({
         <DialogHeader className="gap-3 space-y-0">
           <DialogTitle className="flex items-center gap-2">
             <Wand2 className="h-4 w-4" />
-            导入户型图
+            {t("title")}
           </DialogTitle>
           <Steps
-            steps={BAR_STEPS}
+            steps={steps}
             current={step === "recognize" ? "review" : step}
-            done={(k) => BAR_STEPS.findIndex((s) => s.key === k) < BAR_STEPS.findIndex((s) => s.key === (step === "recognize" ? "review" : step))}
+            done={(k) => BAR_STEPS.indexOf(k) < BAR_STEPS.indexOf(step === "recognize" ? "review" : step)}
             // 生成之后不能再回去改（会重复生成）
             onSelect={step === "done" || busy ? undefined : (k) => setStep(k)}
           />
@@ -300,11 +300,11 @@ export function FloorplanWizard({
             >
               {img ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={img.dataUrl} alt="户型图" className="max-h-96 max-w-full object-contain" />
+                <img src={img.dataUrl} alt={t("imageAlt")} className="max-h-96 max-w-full object-contain" />
               ) : (
                 <div className="text-center text-sm text-muted-foreground">
                   {busy ? <Loader2 className="mx-auto mb-2 h-8 w-8 animate-spin" /> : <ImagePlus className="mx-auto mb-2 h-8 w-8" />}
-                  拖入或点击选择 PNG / JPG 户型图（或导入包 .json）
+                  {t("drop")}
                 </div>
               )}
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,.json" className="hidden" onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
@@ -312,20 +312,20 @@ export function FloorplanWizard({
             <div className="flex flex-col gap-2">
               <Button className="w-full justify-start" disabled={!img || busy} onClick={() => setStep("review")} data-tour="floorplan-trace">
                 <PenLine className="h-4 w-4" />
-                描摹房间
+                {t("trace")}
               </Button>
               {ai && (
                 <div className="space-y-1.5 rounded-xl border border-border p-2.5">
                   <Button variant="outline" className="w-full justify-start" disabled={!aiReady || !img || busy} onClick={() => void recognize()} data-tour="floorplan-ai">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    AI 识别房间与工位
+                    {t("recognize")}
                   </Button>
                   {aiReady ? (
                     <>
-                      <Input value={hints} onChange={(e) => setHints(e.target.value)} placeholder="补充说明（可选）：如 3F，灰色是走廊" className="h-8 text-xs" />
-                      <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title="另外读取 4 块重叠的高清局部，合并重复检测；多 4 次模型调用">
+                      <Input value={hints} onChange={(e) => setHints(e.target.value)} placeholder={t("hintsPlaceholder")} className="h-8 text-xs" />
+                      <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title={t("deepScanTip")}>
                         <Switch checked={deepScan} onCheckedChange={setDeepScan} />
-                        分块精读工位编号
+                        {t("deepScan")}
                       </label>
                     </>
                   ) : (
@@ -334,13 +334,13 @@ export function FloorplanWizard({
                   )}
                 </div>
               )}
-              <Button variant="ghost" className="w-full justify-start" disabled={!img || busy} onClick={() => setStep("calibrate")} title="不描摹，按比例铺成底图，之后在编辑器里画">
+              <Button variant="ghost" className="w-full justify-start" disabled={!img || busy} onClick={() => setStep("calibrate")} title={t("backgroundOnlyTip")}>
                 <ImagePlus className="h-4 w-4" />
-                只作底图
+                {t("backgroundOnly")}
               </Button>
               {img && (
                 <Button variant="link" size="sm" className="mt-auto self-start px-0" onClick={() => fileRef.current?.click()}>
-                  换一张图
+                  {t("changeImage")}
                 </Button>
               )}
             </div>
@@ -362,7 +362,7 @@ export function FloorplanWizard({
                     setStep("review");
                   }}
                 >
-                  停止，校对已有结果
+                  {t("stop")}
                 </Button>
               </>
             ) : (
@@ -370,11 +370,11 @@ export function FloorplanWizard({
                 <p className="max-w-lg text-center text-danger">{error}</p>
                 <div className="flex gap-2">
                   <Button variant="outline" onClick={() => setStep("upload")}>
-                    返回
+                    {tAll("common.back")}
                   </Button>
-                  <Button onClick={() => void recognize()}>重试</Button>
+                  <Button onClick={() => void recognize()}>{tAll("common.retry")}</Button>
                   <Button variant="ghost" onClick={() => setStep("review")}>
-                    改为手动描摹
+                    {t("traceManually")}
                   </Button>
                 </div>
               </>
@@ -390,7 +390,7 @@ export function FloorplanWizard({
 
         {step === "done" && (
           <div className="flex min-h-56 flex-col items-center justify-center gap-4 py-6 text-center text-sm">
-            <p className="font-medium">布局已生成。用名单按座位编号批量落座</p>
+            <p className="font-medium">{t("doneTitle")}</p>
             <div className="flex flex-wrap justify-center gap-2">
               {saveStatus === "saved" && !busy ? (
                 <ImportWizard
@@ -400,19 +400,19 @@ export function FloorplanWizard({
                   trigger={
                     <Button>
                       <FileSpreadsheet className="h-4 w-4" />
-                      导入名单（Excel / CSV）
+                      {t("importRoster")}
                     </Button>
                   }
                 />
               ) : (
                 <Button disabled={busy || saveStatus === "saving"} onClick={() => void onSave()}>
                   {saveStatus === "saving" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  重试保存布局
+                  {t("retrySave")}
                 </Button>
               )}
               <Button variant="outline" onClick={exportDraft}>
                 <Download className="h-4 w-4" />
-                下载导入包
+                {t("downloadPackage")}
               </Button>
               <Button
                 variant="ghost"
@@ -421,7 +421,7 @@ export function FloorplanWizard({
                   reset();
                 }}
               >
-                回到编辑器
+                {t("backToEditor")}
               </Button>
             </div>
           </div>
@@ -431,22 +431,22 @@ export function FloorplanWizard({
             <ScaleCanvas img={img} line={scaleLine} onLine={(l) => { setScaleLine(l); setScaleMode("line"); }} result={result} />
             <div className="space-y-3 text-sm">
               {result.notes && <p className="text-xs text-warning">{result.notes}</p>}
-              <p className="text-xs text-muted-foreground">用已知墙长或图上的尺寸标注校准；默认总宽只是估计。</p>
+              <p className="text-xs text-muted-foreground">{t("calibrateHint")}</p>
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2">
                   <input type="radio" checked={scaleMode === "width"} onChange={() => setScaleMode("width")} />
-                  楼层图总宽
+                  {t("totalWidth")}
                   <Input value={totalWidthM} onChange={(e) => setTotalWidthM(e.target.value)} className="h-7 w-20 text-xs" /> m
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="radio" checked={scaleMode === "line"} onChange={() => setScaleMode("line")} />
-                  在图上拉一条线，长度
+                  {t("lineLength")}
                   <Input value={scaleMeters} onChange={(e) => setScaleMeters(e.target.value)} className="h-7 w-16 text-xs" /> m
                 </label>
                 {result.scaleHints.length > 0 && (
                   <label className="flex items-center gap-2">
                     <input type="radio" checked={scaleMode === "hint"} onChange={() => setScaleMode("hint")} />
-                    用图上的尺寸标注
+                    {t("useHint")}
                     <Select value={String(hintIndex)} onValueChange={(v) => setHintIndex(Number(v))}>
                       <SelectTrigger className="h-7 w-32 text-xs">
                         <SelectValue />
@@ -454,7 +454,7 @@ export function FloorplanWizard({
                       <SelectContent>
                         {result.scaleHints.map((h, i) => (
                           <SelectItem key={i} value={String(i)}>
-                            {h.text}（{scaleHintMeters(h) ?? "单位待确认"} m）
+                            {t("hintOption", { text: h.text, meters: scaleHintMeters(h) ?? t("unitUnknown") })}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -465,25 +465,28 @@ export function FloorplanWizard({
               <div className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
                 {cmPerUnit && generated ? (
                   <>
-                    图宽 {((cmPerUnit * 1000) / 100).toFixed(1)} m × {((cmPerUnit * 1000 * aspect) / 100).toFixed(1)} m
+                    {t("imageSize", { w: ((cmPerUnit * 1000) / 100).toFixed(1), h: ((cmPerUnit * 1000 * aspect) / 100).toFixed(1) })}
                     <br />
                     {generated.elements.length > 0 ? (
                       <>
-                        将生成 {generated.elements.filter((e) => e.kind === "room").length} 个房间、{generated.elements.filter((e) => e.kind === "wall").length} 段墙、{generated.elements.filter((e) => e.kind === "door").length} 扇门、
-                        {generated.elements.filter((e) => e.kind === "seat").length} 个工位、{generated.elements.filter((e) => e.kind === "zone").length} 个工位区
+                        {t("willGenerate", {
+                          list: (["rooms", "walls", "doors", "seats", "zones"] as const)
+                            .map((k) => t(`counts.${k}`, { count: generated.elements.filter((e) => e.kind === GENERATED_KIND[k]).length }))
+                            .join(listSep),
+                        })}
                         {(generated.provisionalCodes > 0 || generated.skippedSeats > 0) && (
                           <>
                             <br />
-                            待确认编号 {generated.provisionalCodes} 个 · 跳过 {generated.skippedSeats} 个异常工位
+                            {t("provisional", { codes: generated.provisionalCodes, skipped: generated.skippedSeats })}
                           </>
                         )}
                       </>
                     ) : (
-                      "只铺底图，不生成房间"
+                      t("backgroundOnlyResult")
                     )}
                   </>
                 ) : (
-                  "请先确定比例"
+                  t("needScale")
                 )}
               </div>
               {generated && generated.warnings.length > 0 && (
@@ -496,22 +499,22 @@ export function FloorplanWizard({
               {generated && generated.elements.length > 0 && (
                 <label className="flex items-center gap-2 text-xs">
                   <Switch checked={replace} onCheckedChange={setReplace} />
-                  替换现有的房间 / 墙 / 门 / 物件（座位与部门区域保留）
+                  {t("replaceExisting")}
                 </label>
               )}
               {traced && (
                 <Button variant="link" size="sm" className="h-auto px-0 text-xs" disabled={!cmPerUnit} onClick={exportDraft}>
                   <Download className="h-3.5 w-3.5" />
-                  下载导入包（换电脑或楼层可继续）
+                  {t("downloadPackageLong")}
                 </Button>
               )}
               <div className="flex justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => setStep(traced ? "seats" : "upload")}>
-                  返回
+                  {tAll("common.back")}
                 </Button>
                 <Button disabled={!generated || busy || saveStatus === "saving" || generated.width > 50000 || generated.height > 50000} onClick={() => void apply()}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {generated && generated.elements.length === 0 ? "设为底图" : "生成到楼层"}
+                  {generated && generated.elements.length === 0 ? t("setBackground") : t("generate")}
                 </Button>
               </div>
             </div>
@@ -542,13 +545,15 @@ function ReviewStep({
   onBack: () => void;
   onNext: () => void;
 }) {
-  const tl = useT("labels");
   const [selected, setSelected] = useState<number | null>(null);
   // 手动描摹（还没有房间）时直接进入画房间
   const [mode, setMode] = useState<"select" | "room" | "door">(() => (result.rooms.length === 0 ? "room" : "select"));
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<{ kind: "vertex"; room: number; index: number } | { kind: "door"; index: number } | { kind: "draw"; start: Pt; current: Pt } | null>(null);
   const [draw, setDraw] = useState<{ start: Pt; current: Pt } | null>(null);
+  const tAll = useT();
+  const t = useT("editor.wizard");
+  const roomTypeLabel = useT("labels.roomType");
 
   const toUnits = useCallback((e: { clientX: number; clientY: number }): Pt => {
     const r = svgRef.current?.getBoundingClientRect();
@@ -621,23 +626,23 @@ function ReviewStep({
       const x1 = Math.max(g.start[0], g.current[0]);
       const y1 = Math.max(g.start[1], g.current[1]);
       if (x1 - x0 > 10 && y1 - y0 > 10) {
-        onChange({ ...result, rooms: [...result.rooms, { name: `房间 ${result.rooms.length + 1}`, type: "office", polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }] });
+        onChange({ ...result, rooms: [...result.rooms, { name: tAll("editor.newRoom", { n: String(result.rooms.length + 1) }), type: "office", polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }] });
         setSelected(result.rooms.length);
       }
       // 停留在房间模式，可以接着描下一个
     }
   };
   const modes = [
-    { key: "select" as const, label: "选择", icon: MousePointer2 },
-    { key: "room" as const, label: "房间", icon: PenLine },
-    { key: "door" as const, label: "门", icon: DoorOpen },
+    { key: "select" as const, label: tAll("editor.tools.select"), icon: MousePointer2 },
+    { key: "room" as const, label: tAll("editor.tools.room"), icon: PenLine },
+    { key: "door" as const, label: tAll("editor.tools.door"), icon: DoorOpen },
   ];
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
       <div className="relative select-none overflow-hidden rounded-xl border border-border bg-muted/40" style={{ aspectRatio: `${img.width} / ${img.height}`, maxHeight: "60vh" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={img.dataUrl} alt="户型图" className="absolute inset-0 h-full w-full object-fill opacity-90" draggable={false} />
+        <img src={img.dataUrl} alt={t("imageAlt")} className="absolute inset-0 h-full w-full object-fill opacity-90" draggable={false} />
         <svg ref={svgRef} viewBox="0 0 1000 1000" preserveAspectRatio="none" className={`absolute inset-0 h-full w-full touch-none ${mode === "select" ? "" : "cursor-crosshair"}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
           {result.walls.map((w, i) => (
             <line key={i} x1={w.a[0]} y1={w.a[1]} x2={w.b[0]} y2={w.b[1]} stroke="#1d4ed8" strokeWidth={4} vectorEffect="non-scaling-stroke" opacity={0.7} />
@@ -646,7 +651,7 @@ function ReviewStep({
             <g key={i}>
               <polygon data-room={i} points={room.polygon.map((p) => p.join(",")).join(" ")} fill={selected === i ? "rgba(37,99,235,0.28)" : "rgba(37,99,235,0.12)"} stroke="#2563eb" strokeWidth={selected === i ? 3 : 2} vectorEffect="non-scaling-stroke" className="cursor-pointer" />
               <text x={room.polygon.reduce((s, p) => s + p[0], 0) / room.polygon.length} y={room.polygon.reduce((s, p) => s + p[1], 0) / room.polygon.length} textAnchor="middle" fontSize={22} fill="#1e3a8a" style={{ pointerEvents: "none" }}>
-                {room.name || tl(`roomType.${room.type}`)}
+                {room.name || roomTypeLabel(room.type)}
               </text>
               {selected === i &&
                 room.polygon.map((p, vi) => <circle key={vi} data-room={i} data-vertex={vi} cx={p[0]} cy={p[1]} r={7} fill="#fff" stroke="#2563eb" strokeWidth={2} vectorEffect="non-scaling-stroke" className="cursor-move" />)}
@@ -660,7 +665,7 @@ function ReviewStep({
       </div>
       <div className="flex max-h-[60vh] flex-col gap-2 text-sm">
         <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-lg border border-border bg-muted p-0.5" role="radiogroup" aria-label="描摹工具">
+          <div className="flex items-center rounded-lg border border-border bg-muted p-0.5" role="radiogroup" aria-label={t("traceTools")}>
             {modes.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
@@ -675,50 +680,50 @@ function ReviewStep({
               </button>
             ))}
           </div>
-          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted-foreground" title="拖动顶点吸附到图上的线条（按住 ⌥ 临时关闭）">
+          <label className="ml-auto flex items-center gap-1.5 text-[11px] text-muted-foreground" title={t("magneticTip")}>
             <Switch checked={magnetic} onCheckedChange={onMagnetic} />
-            吸附
+            {t("magnetic")}
           </label>
         </div>
         <div className="thin-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
-          {result.rooms.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">在图上拖出房间</p>}
+          {result.rooms.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("dragRooms")}</p>}
           {result.rooms.map((room, i) => (
             <div key={i} className={`rounded-lg border p-2 ${selected === i ? "border-(--info)" : "border-border"}`} onClick={() => setSelected(i)}>
               <div className="flex items-center gap-1">
-                <Input value={room.name} placeholder={tl(`roomType.${room.type}`)} onChange={(e) => updateRoom(i, { name: e.target.value })} className="h-7 text-xs" />
+                <Input value={room.name} placeholder={roomTypeLabel(room.type)} onChange={(e) => updateRoom(i, { name: e.target.value })} className="h-7 text-xs" />
                 <Select value={room.type} onValueChange={(v) => updateRoom(i, { type: v as RoomType })}>
                   <SelectTrigger className="h-7 w-28 shrink-0 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ROOM_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {tl(`roomType.${t}`)}
+                    {ROOM_TYPES.map((rt) => (
+                      <SelectItem key={rt} value={rt}>
+                        {roomTypeLabel(rt)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Button variant="ghost" size="icon-sm" className="h-7 w-7 text-danger" onClick={() => onChange({ ...result, rooms: result.rooms.filter((_, j) => j !== i) })} aria-label="删除">
+                <Button variant="ghost" size="icon-sm" className="h-7 w-7 text-danger" onClick={() => onChange({ ...result, rooms: result.rooms.filter((_, j) => j !== i) })} aria-label={tAll("common.delete")}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>
-              {room.confidence !== undefined && room.confidence < 0.6 && <p className="mt-1 text-[10px] text-warning">识别把握不高（{Math.round(room.confidence * 100)}%），请核对</p>}
+              {room.confidence !== undefined && room.confidence < 0.6 && <p className="mt-1 text-[10px] text-warning">{t("lowConfidence", { pct: Math.round(room.confidence * 100) })}</p>}
             </div>
           ))}
           {result.doors.length > 0 && (
             <p className="pt-1 text-[11px] text-muted-foreground">
-              {result.doors.length} 扇门（橙点，可拖动）
+              {t("doorCount", { count: result.doors.length })}
               <Button variant="link" size="sm" className="h-auto px-1 text-[11px]" onClick={() => onChange({ ...result, doors: [] })}>
-                清空
+                {t("clear")}
               </Button>
             </p>
           )}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onBack}>
-            返回
+            {tAll("common.back")}
           </Button>
-          <Button onClick={onNext}>下一步：工位</Button>
+          <Button onClick={onNext}>{t("nextSeats")}</Button>
         </div>
       </div>
     </div>
@@ -729,6 +734,7 @@ function ReviewStep({
 function ScaleCanvas({ img, line, onLine, result }: { img: DownscaledImage; line: { a: Pt; b: Pt } | null; onLine: (l: { a: Pt; b: Pt }) => void; result: Recognized }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const startRef = useRef<Pt | null>(null);
+  const t = useT("editor.wizard");
   const toUnits = (e: { clientX: number; clientY: number }): Pt => {
     const r = svgRef.current?.getBoundingClientRect();
     if (!r) return [0, 0];
@@ -737,7 +743,7 @@ function ScaleCanvas({ img, line, onLine, result }: { img: DownscaledImage; line
   return (
     <div className="relative select-none overflow-hidden rounded-xl border border-border bg-muted/40" style={{ aspectRatio: `${img.width} / ${img.height}`, maxHeight: "60vh" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={img.dataUrl} alt="户型图" className="absolute inset-0 h-full w-full object-fill opacity-90" draggable={false} />
+      <img src={img.dataUrl} alt={t("imageAlt")} className="absolute inset-0 h-full w-full object-fill opacity-90" draggable={false} />
       <svg
         ref={svgRef}
         viewBox="0 0 1000 1000"
@@ -770,7 +776,7 @@ function ScaleCanvas({ img, line, onLine, result }: { img: DownscaledImage; line
           </g>
         )}
       </svg>
-      <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-surface/90 px-2 py-1 text-[11px] text-muted-foreground">在图上按住拖出一条已知长度的线（如一面墙），或直接填写总宽</div>
+      <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-surface/90 px-2 py-1 text-[11px] text-muted-foreground">{t("scaleHint")}</div>
     </div>
   );
 }

@@ -7,6 +7,7 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceBetween, Copy, FlipHorizontal2, FlipVertical2, Hash, LayoutGrid, RotateCcw, RotateCw, Shapes, SquareDashedMousePointer, Trash2 } from "lucide-react";
 import type { AlignMode } from "@/lib/map/batch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useT } from "@/i18n/client";
 
 export interface SelectionToolbarActions {
   align: (mode: AlignMode) => void;
@@ -39,40 +40,42 @@ function Sep() {
 }
 
 export function SelectionToolbar({ left, top, count, seatCount, roomSelected, actions }: { left: number; top: number; count: number; seatCount: number; roomSelected: boolean; actions: SelectionToolbarActions }) {
+  const t = useT("editor");
   const multi = count > 1;
+  const withKey = (label: string, key: string) => t("withKey", { label, key });
   return (
     <TooltipProvider delayDuration={300}>
       <div data-ui className="absolute z-10 flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-lg border border-border bg-surface/95 p-0.5 shadow-pop backdrop-blur" style={{ left, top: top - 10 }}>
       {multi && (
         <>
-          <Btn icon={AlignStartVertical} label="左对齐" onClick={() => actions.align("left")} />
-          <Btn icon={AlignCenterVertical} label="水平居中" onClick={() => actions.align("hcenter")} />
-          <Btn icon={AlignEndVertical} label="右对齐" onClick={() => actions.align("right")} />
-          <Btn icon={AlignStartHorizontal} label="顶对齐" onClick={() => actions.align("top")} />
-          <Btn icon={AlignCenterHorizontal} label="垂直居中" onClick={() => actions.align("vcenter")} />
-          <Btn icon={AlignEndHorizontal} label="底对齐" onClick={() => actions.align("bottom")} />
+          <Btn icon={AlignStartVertical} label={t("selection.alignLeft")} onClick={() => actions.align("left")} />
+          <Btn icon={AlignCenterVertical} label={t("selection.alignHCenter")} onClick={() => actions.align("hcenter")} />
+          <Btn icon={AlignEndVertical} label={t("selection.alignRight")} onClick={() => actions.align("right")} />
+          <Btn icon={AlignStartHorizontal} label={t("selection.alignTop")} onClick={() => actions.align("top")} />
+          <Btn icon={AlignCenterHorizontal} label={t("selection.alignVCenter")} onClick={() => actions.align("vcenter")} />
+          <Btn icon={AlignEndHorizontal} label={t("selection.alignBottom")} onClick={() => actions.align("bottom")} />
           <Sep />
-          <Btn icon={AlignHorizontalSpaceBetween} label="水平等距分布" onClick={() => actions.distribute("x")} disabled={count < 3} />
-          <Btn icon={AlignVerticalSpaceBetween} label="垂直等距分布" onClick={() => actions.distribute("y")} disabled={count < 3} />
+          <Btn icon={AlignHorizontalSpaceBetween} label={t("selection.distributeX")} onClick={() => actions.distribute("x")} disabled={count < 3} />
+          <Btn icon={AlignVerticalSpaceBetween} label={t("selection.distributeY")} onClick={() => actions.distribute("y")} disabled={count < 3} />
           <Sep />
         </>
       )}
-      <Btn icon={RotateCcw} label="逆时针转 90°" onClick={() => actions.rotate(-90)} />
-      <Btn icon={RotateCw} label="顺时针转 90°（⇧R）" onClick={() => actions.rotate(90)} />
-      <Btn icon={FlipHorizontal2} label="左右镜像" onClick={() => actions.flip("x")} />
-      <Btn icon={FlipVertical2} label="上下镜像" onClick={() => actions.flip("y")} />
+      <Btn icon={RotateCcw} label={t("selection.rotateCcw")} onClick={() => actions.rotate(-90)} />
+      <Btn icon={RotateCw} label={withKey(t("selection.rotateCw"), "⇧R")} onClick={() => actions.rotate(90)} />
+      <Btn icon={FlipHorizontal2} label={t("selection.flipX")} onClick={() => actions.flip("x")} />
+      <Btn icon={FlipVertical2} label={t("selection.flipY")} onClick={() => actions.flip("y")} />
       <Sep />
-      {seatCount > 1 && <Btn icon={Hash} label="重新编号…" onClick={actions.renumber} />}
+      {seatCount > 1 && <Btn icon={Hash} label={t("selection.renumber")} onClick={actions.renumber} />}
       {roomSelected && (
         <>
-          <Btn icon={LayoutGrid} label="填充工位…" onClick={actions.fillRoom} />
-          <Btn icon={SquareDashedMousePointer} label="选中房间内的元素" onClick={actions.selectRoomContents} />
-          <Btn icon={Shapes} label="添加形状（A）" onClick={actions.addShape} />
+          <Btn icon={LayoutGrid} label={t("selection.fillRoom")} onClick={actions.fillRoom} />
+          <Btn icon={SquareDashedMousePointer} label={t("selection.selectRoomContents")} onClick={actions.selectRoomContents} />
+          <Btn icon={Shapes} label={withKey(t("selection.addShape"), "A")} onClick={actions.addShape} />
           <Sep />
         </>
       )}
-      <Btn icon={Copy} label="复制一份（⌘D）" onClick={actions.duplicate} />
-      <Btn icon={Trash2} label="删除（⌫）" onClick={actions.remove} />
+      <Btn icon={Copy} label={withKey(t("selection.duplicate"), "⌘D")} onClick={actions.duplicate} />
+      <Btn icon={Trash2} label={withKey(t("shortcuts.delete"), "⌫")} onClick={actions.remove} />
       </div>
     </TooltipProvider>
   );
