@@ -180,6 +180,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     return customType ? { ...def, key: "custom", w: customType.w, d: customType.d, h: customType.h } : def;
   }, [customType, furnitureType]);
   const tObj = useT("objects");
+  const tMap = useT("map");
   const objectLabel = customType?.name ?? objectName(objectDef.key, tObj);
   const seatPreset = SEAT_PRESET_BY_STYLE[seatStyle];
   const roomList = useMemo(() => Object.values(elements).filter((e): e is RoomEl => e.kind === "room"), [elements]);
@@ -254,9 +255,9 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     if (st.selection.length === 0) return;
     const els = withDoors(st.selection).map((id) => st.elements[id]).filter((e): e is MapElement => Boolean(e));
     const codes = new Set(Object.values(st.elements).filter((e): e is SeatEl => e.kind === "seat").map((e) => e.code));
-    const { items } = duplicateWithMap(els, st.meta.gridSize * 2, st.meta.gridSize * 2, codes, { byId: (id) => st.elements[id] });
+    const { items } = duplicateWithMap(els, st.meta.gridSize * 2, st.meta.gridSize * 2, codes, { byId: (id) => st.elements[id] }, (name) => tMap("copyName", { name }));
     st.addMany(items);
-  }, [withDoors]);
+  }, [withDoors, tMap]);
   const copySelection = useCallback(() => {
     const st = useEditorStore.getState();
     if (st.selection.length === 0) return;
@@ -280,7 +281,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
       dy = 0;
     }
     const codes = new Set(Object.values(st.elements).filter((e): e is SeatEl => e.kind === "seat").map((e) => e.code));
-    const { items, idMap } = duplicateWithMap(clip.items, dx, dy, codes, { byId: (id) => clip.items.find((e) => e.id === id) });
+    const { items, idMap } = duplicateWithMap(clip.items, dx, dy, codes, { byId: (id) => clip.items.find((e) => e.id === id) }, (name) => tMap("copyName", { name }));
     const fixed = items.map((el) => {
       if (el.kind !== "seat" || !el.zoneId) return el;
       const mapped = idMap.get(el.zoneId);
@@ -289,7 +290,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
     for (const el of fixed) if (el.kind === "room" && rejectIfOverlap(el.points, new Set(fixed.map((f) => f.id)))) return;
     st.addMany(fixed);
     toast.message(`已粘贴 ${fixed.length} 项`);
-  }, [rejectIfOverlap]);
+  }, [rejectIfOverlap, tMap]);
   const toolbarActions = useMemo<SelectionToolbarActions>(
     () => ({
       align: (mode: AlignMode) => applyBatch(alignElements(selectedEls, mode, ctx)),

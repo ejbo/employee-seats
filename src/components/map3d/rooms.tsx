@@ -7,7 +7,7 @@ import { useEffect, useMemo } from "react";
 import { Instance, Instances } from "@react-three/drei";
 import * as THREE from "three";
 import type { RoomEl } from "@/lib/map/types";
-import { ROOM_TYPE_LABELS } from "@/lib/map/types";
+import { useT } from "@/i18n/client";
 import type { DerivedWalls } from "@/lib/map/walls";
 import type { DoorGeom } from "@/lib/map/doors";
 import { labelTexture } from "@/lib/map3d/label-texture";
@@ -40,7 +40,9 @@ export function RoomFloor({ room, p, label: placement, variant = "textured" }: {
   }, [room.points]);
   const kind = variant === "textured" ? floorTextureKind(room) : "plain";
   const texture = kind === "plain" ? null : getFloorTexture(kind, p.isDark);
-  const label = useMemo(() => labelTexture(room.name || ROOM_TYPE_LABELS[room.type], "", { fg: p.sub, sub: p.sub, bg: "rgba(0,0,0,0)" }), [room.name, room.type, p.sub]);
+  const tl = useT("labels");
+  const name = room.name || tl(`roomType.${room.type}`);
+  const label = useMemo(() => labelTexture(name, "", { fg: p.sub, sub: p.sub, bg: "rgba(0,0,0,0)" }), [name, p.sub]);
   useEffect(() => () => label.dispose(), [label]);
   if (variant === "drawing") return null;
   return (

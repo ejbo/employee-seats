@@ -15,6 +15,7 @@ import type { RenderStyle } from "@/lib/map/render-style";
 import { isElevatorCar } from "@/lib/map/fixtures";
 import { DoorGlyph, ROOM_FILL, zoneLabelSize } from "./glyphs";
 import { materialFill, roomMaterial } from "./style-defs";
+import { useT } from "@/i18n/client";
 
 /** 「图纸」风格：把蓝图 / 座位配色换成纸 + 墨（CSS 变量在 SVG 里可继承，所有图层自动跟着变） */
 export const DRAWING_VARS = {
@@ -203,17 +204,18 @@ export function RoomLabels({ rooms, k, elements, doors, style = "standard" }: { 
   const labelSize = Math.max(16, Math.min(48, 13 / k));
   const zoneSize = Math.round(zoneLabelSize(k));
   const obstacles = useMemo(() => labelObstacles(elements, { zoneLabelSize: zoneSize, doors }), [doors, elements, zoneSize]);
+  const tl = useT("labels");
   const items = useMemo(
     () =>
       rooms.flatMap((room) => {
         const b = polygonBounds(room.points);
         if (Math.min(b.w, b.h) * k < 70) return [];
-        const name = roomDisplayName(room);
+        const name = roomDisplayName(room, (type) => tl(`roomType.${type}`));
         const dims = b.w * k > 140 ? roomDimsText(room) : null;
         const p = placeRoomLabel(room, obstacles, { fontSize: labelSize, name, dims });
         return p ? [{ room, name, dims, p }] : [];
       }),
-    [k, labelSize, obstacles, rooms],
+    [k, labelSize, obstacles, rooms, tl],
   );
   return (
     <g style={{ pointerEvents: "none" }}>

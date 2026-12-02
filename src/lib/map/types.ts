@@ -6,7 +6,6 @@
  * 墙由房间边界派生（src/lib/map/walls.ts），WallEl 只用于独立墙 / 斜墙。
  */
 import type { ObjectSpec } from "./object-spec";
-import zhLabels from "@/i18n/messages/zh/labels";
 
 export type Id = string;
 
@@ -70,12 +69,6 @@ export interface RoomEl {
 export const ROOM_TYPE_KEYS: RoomType[] = ["office", "meeting", "pantry", "restroom", "elevator", "stairs", "storage", "reception", "corridor", "other"];
 /** Every floor finish — label: `t(`labels.floorStyle.${style}`)`. */
 export const FLOOR_STYLE_KEYS: FloorStyle[] = ["plain", "tile", "wood", "carpet"];
-
-/** @deprecated Chinese only — use `ROOM_TYPE_KEYS` + `t(`labels.roomType.${type}`)`. */
-export const ROOM_TYPE_LABELS: Record<RoomType, string> = zhLabels.roomType;
-
-/** @deprecated Chinese only — use `FLOOR_STYLE_KEYS` + `t(`labels.floorStyle.${style}`)`. */
-export const FLOOR_STYLE_LABELS: Record<FloorStyle, string> = zhLabels.floorStyle;
 
 /** 房间类型默认地面 */
 export const DEFAULT_FLOOR_STYLE: Record<RoomType, FloorStyle> = {
@@ -211,9 +204,6 @@ export function seatState(seat: Pick<SeatEl, "status" | "employeeId">): SeatStat
 
 /** Every workstation style, in menu order — label: `t(`labels.seatStyle.${style}`)`. */
 export const SEAT_STYLE_KEYS: SeatStyle[] = ["desk-basic", "desk-l", "desk-l-left", "bench"];
-
-/** @deprecated Chinese only — use `SEAT_STYLE_KEYS` + `t(`labels.seatStyle.${style}`)`. */
-export const SEAT_STYLE_LABELS: Record<SeatStyle, string> = zhLabels.seatStyle;
 
 export const DEFAULT_SEAT_SIZE = { w: 120, h: 60 } as const;
 export const WALL_THICKNESS = 12;

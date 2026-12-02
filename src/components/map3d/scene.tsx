@@ -149,6 +149,7 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
   const [tooltip, setTooltip] = useState<{ seatId: string; left: number; top: number; containerW: number } | null>(null);
 
   const { floor, seats, zones, decor, employees, departments } = scene;
+  const tl = useT("labels");
   const derived = useMemo(() => deriveWalls(decor.elements), [decor.elements]);
   const fixtures = useMemo(() => collectFixtures(decor.elements), [decor.elements]);
   // 房间名与 2D 同一套摆放：避开物件 / 工位 / 区域 / 门扇
@@ -157,10 +158,10 @@ export function Scene3D({ scene, onSeatClick, editing = false, panMode = false, 
     const out = new Map<string, { x: number; y: number; fontSize: number } | null>();
     for (const el of decor.elements) {
       if (el.kind !== "room") continue;
-      out.set(el.id, placeRoomLabel(el, obstacles, { fontSize: ROOM_LABEL_3D, name: roomDisplayName(el), dims: null }));
+      out.set(el.id, placeRoomLabel(el, obstacles, { fontSize: ROOM_LABEL_3D, name: roomDisplayName(el, (type) => tl(`roomType.${type}`)), dims: null }));
     }
     return out;
-  }, [decor.elements, derived.doors, seats, zones]);
+  }, [decor.elements, derived.doors, seats, zones, tl]);
   const background = floor.backgroundKey && decor.background ? { key: floor.backgroundKey, ...decor.background } : null;
   const roomVariant = renderStyle === "drawing" ? (background ? "drawing" : "clay") : "textured";
   const wallH = wallMode === "full" ? 2.4 : 0.65;

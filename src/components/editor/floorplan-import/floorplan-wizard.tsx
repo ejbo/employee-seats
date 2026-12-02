@@ -18,7 +18,7 @@ import { WorkstationReview } from "./workstation-review";
 import { ImportWizard } from "@/components/import/import-wizard";
 import { floorplanPackageSchema } from "@/lib/ai/floorplan-package";
 import type { RoomType } from "@/lib/map/types";
-import { ROOM_TYPE_LABELS } from "@/lib/map/types";
+import { useT } from "@/i18n/client";
 import { useEditorStore } from "@/stores/editor-store";
 import { useAiStatus } from "@/hooks/use-ai-status";
 import { AiReminder } from "@/components/ai-settings/ai-reminder";
@@ -542,6 +542,7 @@ function ReviewStep({
   onBack: () => void;
   onNext: () => void;
 }) {
+  const tl = useT("labels");
   const [selected, setSelected] = useState<number | null>(null);
   // 手动描摹（还没有房间）时直接进入画房间
   const [mode, setMode] = useState<"select" | "room" | "door">(() => (result.rooms.length === 0 ? "room" : "select"));
@@ -645,7 +646,7 @@ function ReviewStep({
             <g key={i}>
               <polygon data-room={i} points={room.polygon.map((p) => p.join(",")).join(" ")} fill={selected === i ? "rgba(37,99,235,0.28)" : "rgba(37,99,235,0.12)"} stroke="#2563eb" strokeWidth={selected === i ? 3 : 2} vectorEffect="non-scaling-stroke" className="cursor-pointer" />
               <text x={room.polygon.reduce((s, p) => s + p[0], 0) / room.polygon.length} y={room.polygon.reduce((s, p) => s + p[1], 0) / room.polygon.length} textAnchor="middle" fontSize={22} fill="#1e3a8a" style={{ pointerEvents: "none" }}>
-                {room.name || ROOM_TYPE_LABELS[room.type]}
+                {room.name || tl(`roomType.${room.type}`)}
               </text>
               {selected === i &&
                 room.polygon.map((p, vi) => <circle key={vi} data-room={i} data-vertex={vi} cx={p[0]} cy={p[1]} r={7} fill="#fff" stroke="#2563eb" strokeWidth={2} vectorEffect="non-scaling-stroke" className="cursor-move" />)}
@@ -684,7 +685,7 @@ function ReviewStep({
           {result.rooms.map((room, i) => (
             <div key={i} className={`rounded-lg border p-2 ${selected === i ? "border-(--info)" : "border-border"}`} onClick={() => setSelected(i)}>
               <div className="flex items-center gap-1">
-                <Input value={room.name} placeholder={ROOM_TYPE_LABELS[room.type]} onChange={(e) => updateRoom(i, { name: e.target.value })} className="h-7 text-xs" />
+                <Input value={room.name} placeholder={tl(`roomType.${room.type}`)} onChange={(e) => updateRoom(i, { name: e.target.value })} className="h-7 text-xs" />
                 <Select value={room.type} onValueChange={(v) => updateRoom(i, { type: v as RoomType })}>
                   <SelectTrigger className="h-7 w-28 shrink-0 text-xs">
                     <SelectValue />
@@ -692,7 +693,7 @@ function ReviewStep({
                   <SelectContent>
                     {ROOM_TYPES.map((t) => (
                       <SelectItem key={t} value={t}>
-                        {ROOM_TYPE_LABELS[t]}
+                        {tl(`roomType.${t}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>

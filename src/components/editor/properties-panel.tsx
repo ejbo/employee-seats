@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, ImagePlus, Loader2, Lock, Trash2, Unlock, Wand2 } from "lucide-react";
 import type { DepartmentSummary, MapElement, RoomEl, SeatEl, SeatStatus, SeatStyle, ZoneEl } from "@/lib/map/types";
-import { DEFAULT_WALL_HEIGHT, FLOOR_STYLE_LABELS, ROOM_TYPE_LABELS, SEAT_STYLE_LABELS } from "@/lib/map/types";
+import { DEFAULT_WALL_HEIGHT, FLOOR_STYLE_KEYS, ROOM_TYPE_KEYS, SEAT_STYLE_KEYS } from "@/lib/map/types";
 import { CATALOG, CATEGORIES, categoryName, objectName } from "@/lib/map/catalog";
 import { useT } from "@/i18n/client";
 import { polygonArea, polygonBounds } from "@/lib/map/rectilinear";
@@ -171,6 +171,7 @@ function FloorProps({ floorId }: { floorId: string }) {
 // ── 单个元素 ──────────────────────────────────────────────────────────────────
 function ElementProps({ el, departments }: { el: MapElement; departments: Record<string, DepartmentSummary> }) {
   const tObj = useT("objects");
+  const tl = useT("labels");
   const patchMany = useEditorStore((s) => s.patchMany);
   const remove = useEditorStore((s) => s.remove);
   const reorder = useEditorStore((s) => s.reorder);
@@ -209,9 +210,9 @@ function ElementProps({ el, departments }: { el: MapElement; departments: Record
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(SEAT_STYLE_LABELS) as SeatStyle[]).map((k) => (
+                {SEAT_STYLE_KEYS.map((k) => (
                   <SelectItem key={k} value={k}>
-                    {SEAT_STYLE_LABELS[k]}
+                    {tl(`seatStyle.${k}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -418,6 +419,7 @@ function ElementProps({ el, departments }: { el: MapElement; departments: Record
 // ── 多选 ──────────────────────────────────────────────────────────────────────
 function MultiProps({ els, departments }: { els: MapElement[]; departments: Record<string, DepartmentSummary> }) {
   const tObj = useT("objects");
+  const tl = useT("labels");
   const patchMany = useEditorStore((s) => s.patchMany);
   const remove = useEditorStore((s) => s.remove);
   const elements = useEditorStore((s) => s.elements);
@@ -478,9 +480,9 @@ function MultiProps({ els, departments }: { els: MapElement[]; departments: Reco
                 <SelectValue placeholder="选择…" />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(SEAT_STYLE_LABELS) as SeatStyle[]).map((k) => (
+                {SEAT_STYLE_KEYS.map((k) => (
                   <SelectItem key={k} value={k}>
-                    {SEAT_STYLE_LABELS[k]}
+                    {tl(`seatStyle.${k}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -544,6 +546,8 @@ function RoomProps({ el, set }: { el: RoomEl; set: (changes: Partial<RoomEl>) =>
   const setTool = useEditorStore((s) => s.setTool);
   const add = useEditorStore((s) => s.add);
   const elements = useEditorStore((s) => s.elements);
+  const tl = useT("labels");
+  const tMap = useT("map");
   return (
     <Section title="房间">
       <Row label="名称">
@@ -552,7 +556,7 @@ function RoomProps({ el, set }: { el: RoomEl; set: (changes: Partial<RoomEl>) =>
           autoFocus={lastCreatedId === el.id}
           onFocus={(e) => e.currentTarget.select()}
           value={el.name}
-          placeholder={ROOM_TYPE_LABELS[el.type]}
+          placeholder={tl(`roomType.${el.type}`)}
           onChange={(e) => set({ name: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
@@ -566,9 +570,9 @@ function RoomProps({ el, set }: { el: RoomEl; set: (changes: Partial<RoomEl>) =>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(Object.keys(ROOM_TYPE_LABELS) as RoomEl["type"][]).map((t) => (
+            {ROOM_TYPE_KEYS.map((t) => (
               <SelectItem key={t} value={t}>
-                {ROOM_TYPE_LABELS[t]}
+                {tl(`roomType.${t}`)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -581,9 +585,9 @@ function RoomProps({ el, set }: { el: RoomEl; set: (changes: Partial<RoomEl>) =>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="auto">按类型默认</SelectItem>
-            {(Object.keys(FLOOR_STYLE_LABELS) as NonNullable<RoomEl["floorStyle"]>[]).map((t) => (
+            {FLOOR_STYLE_KEYS.map((t) => (
               <SelectItem key={t} value={t}>
-                {FLOOR_STYLE_LABELS[t]}
+                {tl(`floorStyle.${t}`)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -606,7 +610,7 @@ function RoomProps({ el, set }: { el: RoomEl; set: (changes: Partial<RoomEl>) =>
           className="flex-1"
           onClick={() => {
             const count = Object.values(elements).filter((e) => e.kind === "zone").length;
-            add(zoneFromRoom(el, count));
+            add(zoneFromRoom(el, count, tMap("zoneName")));
             toast.success("已按房间轮廓创建部门区域");
           }}
         >

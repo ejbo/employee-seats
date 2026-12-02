@@ -21,7 +21,8 @@ import { ShortcutsHelp } from "./shortcuts-help";
 import { FloorplanWizard } from "./floorplan-import/floorplan-wizard";
 import { useEditorUiStore } from "@/stores/editor-ui-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
-import { ROOM_TYPE_LABELS, type RoomEl, type SeatEl } from "@/lib/map/types";
+import type { RoomEl, SeatEl } from "@/lib/map/types";
+import { useT } from "@/i18n/client";
 import { polygonArea } from "@/lib/map/rectilinear";
 import type { RenderStyle } from "@/lib/map/render-style";
 
@@ -180,6 +181,7 @@ export function FloorEditor({
  * 只在选择工具、没有选中东西时出现，不挡正在进行的操作。
  */
 function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string) => void; onArray: () => void }) {
+  const tl = useT("labels");
   const elements = useEditorStore((s) => s.elements);
   const hasBackground = useEditorStore((s) => Boolean(s.meta.backgroundKey));
   const tool = useEditorStore((s) => s.tool);
@@ -221,7 +223,7 @@ function EditorEmptyState({ onFillRoom, onArray }: { onFillRoom: (roomId: string
           <DropdownMenuContent align="center" side="top" className="max-h-72 w-56 overflow-y-auto">
             {rooms.map((r) => (
               <DropdownMenuItem key={r.id} onSelect={() => onFillRoom(r.id)}>
-                <span className="truncate">{r.name || ROOM_TYPE_LABELS[r.type]}</span>
+                <span className="truncate">{r.name || tl(`roomType.${r.type}`)}</span>
                 <span className="ml-auto pl-2 font-mono text-[10px] text-muted-foreground">{(polygonArea(r.points) / 10000).toFixed(0)} m²</span>
               </DropdownMenuItem>
             ))}

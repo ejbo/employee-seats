@@ -8,7 +8,6 @@ import { boundsIntersect, rotatedRectBounds, type Bounds } from "./geometry";
 import { largestInscribedRect, pointInPolygon, polygonArea, polygonBounds, polygonCentroid, type Pt } from "./rectilinear";
 import type { DoorGeom } from "./doors";
 import type { MapElement, RoomEl, RoomType, SeatEl } from "./types";
-import { ROOM_TYPE_LABELS } from "./types";
 
 /** 尺寸行字号 = 名称字号 × 0.62；两行之间留 0.15 个字高 */
 export const DIMS_SCALE = 0.62;
@@ -31,8 +30,8 @@ export function textWidth(text: string, fontSize: number): number {
   return em * fontSize;
 }
 
-/** The room's name, or its type when unnamed — pass `(type) => t(`labels.roomType.${type}`)` (the default is Chinese only). */
-export function roomDisplayName(room: RoomEl, typeName: (type: RoomType) => string = (type) => ROOM_TYPE_LABELS[type]): string {
+/** The room's name, or its type when unnamed — pass `(type) => t(`labels.roomType.${type}`)`. */
+export function roomDisplayName(room: RoomEl, typeName: (type: RoomType) => string): string {
   return room.name || typeName(room.type);
 }
 

@@ -3,7 +3,7 @@ import { alignElements, distributeElements, duplicateElements, flipGroup, rotate
 import { clusterRows, renumberSeats } from "../src/lib/map/renumber";
 import { rectToPoints } from "../src/lib/map/rectilinear";
 import { resolveDoor } from "../src/lib/map/doors";
-import type { DoorEl, MapElement, RoomEl, SeatEl } from "../src/lib/map/types";
+import type { DoorEl, MapElement, RoomEl, SeatEl, ZoneEl } from "../src/lib/map/types";
 
 const seat = (id: string, x: number, y: number, extra: Partial<SeatEl> = {}): SeatEl => ({ kind: "seat", id, code: id, x, y, w: 120, h: 60, rotation: 0, zoneId: null, status: "ACTIVE", note: "", employeeId: null, style: "desk-basic", ...extra });
 const room = (id: string, x: number, y: number, w: number, h: number): RoomEl => ({ kind: "room", id, name: id, type: "office", points: rectToPoints(x, y, w, h), floorStyle: null, wallHeight: null });
@@ -55,7 +55,7 @@ describe("batch", () => {
     const r = room("r", 0, 0, 400, 200);
     const door: DoorEl = { kind: "door", id: "d", anchor: { kind: "room", roomId: "r", edgeIndex: 0 }, offset: 50, w: 90, swing: "in", hinge: "start" };
     const s = seat("S01", 20, 20, { employeeId: "emp" });
-    const out = duplicateElements([r, door, s], 40, 40, new Set(["S01", "S02"]));
+    const out = duplicateElements([r, door, s], 40, 40, new Set(["S01", "S02"]), undefined, (name) => `${name} copy`);
     expect(out).toHaveLength(3);
     const s2 = out.find((e) => e.kind === "seat") as SeatEl;
     expect(s2.code).toBe("S03");
@@ -65,7 +65,14 @@ describe("batch", () => {
     const r2 = out.find((e) => e.kind === "room") as RoomEl;
     expect(d2.anchor).toMatchObject({ kind: "room", roomId: r2.id });
     // 门单独复制则被丢弃
-    expect(duplicateElements([door], 0, 0, new Set())).toHaveLength(0);
+    expect(duplicateElements([door], 0, 0, new Set(), undefined, (name) => name)).toHaveLength(0);
+  });
+
+  it("names a duplicated zone with the caller's (translated) copy name", () => {
+    const zone: ZoneEl = { kind: "zone", id: "z", name: "North", departmentId: null, color: null, geometry: { type: "rect", x: 0, y: 0, w: 200, h: 100 }, sortOrder: 0 };
+    const [copy] = duplicateElements([zone], 20, 20, new Set(), undefined, (name) => `${name} copy`);
+    expect(copy).toMatchObject({ kind: "zone", name: "North copy" });
+    expect(copy.id).not.toBe("z");
   });
 });
 

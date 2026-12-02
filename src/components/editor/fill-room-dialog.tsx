@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { RoomEl, SeatEl, SeatStyle } from "@/lib/map/types";
-import { SEAT_STYLE_LABELS } from "@/lib/map/types";
+import { SEAT_STYLE_KEYS } from "@/lib/map/types";
+import { useT } from "@/i18n/client";
 import { DEFAULT_FILL, fillRoom, type FillOptions } from "@/lib/map/room-fill";
 import { elementsInRoom } from "@/lib/map/rooms";
 import { useEditorStore } from "@/stores/editor-store";
@@ -24,6 +25,7 @@ function Num({ label, value, onChange, min = 0, step = 10 }: { label: string; va
 }
 
 export function FillRoomDialog({ open, onOpenChange, roomId, onPreview }: { open: boolean; onOpenChange: (o: boolean) => void; roomId: string | null; onPreview: (seats: SeatEl[] | null) => void }) {
+  const tl = useT("labels");
   const elements = useEditorStore((s) => s.elements);
   const addMany = useEditorStore((s) => s.addMany);
   const [opts, setOpts] = useState<FillOptions>(DEFAULT_FILL);
@@ -76,9 +78,9 @@ export function FillRoomDialog({ open, onOpenChange, roomId, onPreview }: { open
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(SEAT_STYLE_LABELS) as SeatStyle[]).map((k) => (
+                {SEAT_STYLE_KEYS.map((k) => (
                   <SelectItem key={k} value={k}>
-                    {SEAT_STYLE_LABELS[k]}
+                    {tl(`seatStyle.${k}`)}
                   </SelectItem>
                 ))}
               </SelectContent>

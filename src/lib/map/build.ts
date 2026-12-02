@@ -4,7 +4,7 @@ import { elementBounds, rotateVec, snap, type Bounds } from "./geometry";
 import { pointInPolygon, rectToPoints, roomsOverlap, type Pt } from "./rectilinear";
 import { hostEdges, projectOnSegment, resolveDoor } from "./doors";
 import { mayOverlap, solidRects } from "./mount";
-import zhMap from "@/i18n/messages/zh/map";
+import type zhMap from "@/i18n/messages/zh/map";
 
 export function buildRect(a: Pt, b: Pt, grid: number): Bounds {
   const [ax, ay, bx, by] = [snap(a[0], grid), snap(a[1], grid), snap(b[0], grid), snap(b[1], grid)];
@@ -51,12 +51,6 @@ function segmentCrossesFootprint(a: Pt, b: Pt, poly: Pt[]): boolean {
 
 /** Why an element can't go where it is — text: `t(`map.placement.${problem}`)`. */
 export type PlacementProblem = keyof typeof zhMap.placement;
-
-/** @deprecated Chinese text — use `placementProblem` + `t(`map.placement.${problem}`)`. */
-export function placementIssue(candidate: MapElement, elements: MapElement[], floor: { width: number; height: number }, ignore: Set<string> = new Set()): string | null {
-  const problem = placementProblem(candidate, elements, floor, ignore);
-  return problem && zhMap.placement[problem];
-}
 
 export function placementProblem(candidate: MapElement, elements: MapElement[], floor: { width: number; height: number }, ignore: Set<string> = new Set()): PlacementProblem | null {
   if (candidate.kind === "door") {

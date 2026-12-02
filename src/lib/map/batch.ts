@@ -7,7 +7,6 @@ import { ensureClockwise, type Pt } from "./rectilinear";
 import { hostEdges, nearestHostEdge, resolveDoor } from "./doors";
 import { boundsOf, groupBounds, translateEl, type TransformCtx } from "./transform";
 import { nextSeatCode } from "./geometry";
-import zhMap from "@/i18n/messages/zh/map";
 
 export type AlignMode = "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom";
 
@@ -177,12 +176,11 @@ export function flipGroup(els: MapElement[], axis: "x" | "y", ctx?: TransformCtx
   return out;
 }
 
-/** Name of a duplicated zone — callers pass `(name) => t("map.copyName", { name })`; the default is Chinese. */
+/** Name of a duplicated zone: callers pass `(name) => t("map.copyName", { name })`. */
 export type CopyName = (name: string) => string;
-const zhCopyName: CopyName = (name) => zhMap.copyName.replace("{name}", name);
 
 /** 复制：新 id、座位重编号并清空占用者、门只在宿主一起复制时保留并挂到新宿主。 */
-export function duplicateElements(els: MapElement[], dx: number, dy: number, existingCodes: Set<string>, ctx?: TransformCtx, copyName: CopyName = zhCopyName): MapElement[] {
+export function duplicateElements(els: MapElement[], dx: number, dy: number, existingCodes: Set<string>, ctx: TransformCtx | undefined, copyName: CopyName): MapElement[] {
   return duplicateWithMap(els, dx, dy, existingCodes, ctx, copyName).items;
 }
 
@@ -191,8 +189,8 @@ export function duplicateWithMap(
   dx: number,
   dy: number,
   existingCodes: Set<string>,
-  ctx?: TransformCtx,
-  copyName: CopyName = zhCopyName,
+  ctx: TransformCtx | undefined,
+  copyName: CopyName,
 ): { items: MapElement[]; idMap: Map<string, string> } {
   const idMap = new Map(els.map((e) => [e.id, crypto.randomUUID()] as const));
   const codes = new Set(existingCodes);

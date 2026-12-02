@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { boundsIntersect, type Bounds } from "@/lib/map/geometry";
-import { doorSwingBounds, labelBlockSize, labelObstacles, placeRoomLabel, rectInsideRoom, roomDimsText, seatObstacle, textWidth, type RoomLabelPlacement } from "@/lib/map/room-labels";
+import { doorSwingBounds, labelBlockSize, labelObstacles, placeRoomLabel, rectInsideRoom, roomDimsText, roomDisplayName, seatObstacle, textWidth, type RoomLabelPlacement } from "@/lib/map/room-labels";
+import { createTranslator, type TranslatorFor } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
+import { en } from "@/i18n/messages/en";
 import { rectToPoints, type Pt } from "@/lib/map/rectilinear";
 import type { FurnitureEl, MapElement, RoomEl, SeatEl, ZoneEl } from "@/lib/map/types";
 
@@ -111,5 +114,18 @@ describe("labelObstacles", () => {
     // 门：沿 +x 的边，向右侧（+y）开
     expect(doorSwingBounds({ a: [0, 0], b: [90, 0], w: 90, swingSign: 1 })).toEqual({ x: 0, y: 0, w: 90, h: 90 });
     expect(doorSwingBounds({ a: [0, 0], b: [90, 0], w: 90, swingSign: -1 })).toEqual({ x: 0, y: -90, w: 90, h: 90 });
+  });
+});
+
+describe("roomDisplayName", () => {
+  it("keeps the room's own name and falls back to its translated type", () => {
+    const tEn: TranslatorFor<"labels"> = createTranslator("en", en, "labels");
+    const tZh: TranslatorFor<"labels"> = createTranslator("zh", zh, "labels");
+    const r = room(rectToPoints(0, 0, 400, 300), "");
+    expect(roomDisplayName(r, (type) => tEn(`roomType.${type}`))).toBe("Meeting room");
+    expect(roomDisplayName(r, (type) => tZh(`roomType.${type}`))).toBe("会议室");
+    expect(roomDisplayName({ ...r, name: "Boardroom" }, (type) => tEn(`roomType.${type}`))).toBe("Boardroom");
+    // `other` is an enum value here, not a plural form
+    expect(roomDisplayName({ ...r, type: "other" }, (type) => tEn(`roomType.${type}`))).toBe("Other");
   });
 });
