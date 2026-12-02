@@ -11,7 +11,8 @@ import { ProceduralObject } from "@/components/map3d/procedural-object";
 import { isTyping } from "@/components/map3d/camera-rig";
 import { readPalette } from "@/lib/map3d/palette";
 import { useTheme } from "@/components/theme/theme-provider";
-import { catalogDef, SEAT_PRESET_BY_STYLE, specFor } from "@/lib/map/catalog";
+import { catalogDef, objectName, SEAT_PRESET_BY_STYLE, seatPresetName, specFor } from "@/lib/map/catalog";
+import { useT } from "@/i18n/client";
 import { CHAIR, deskSpec, MONITOR, seatLayout } from "@/lib/map/object-specs";
 import { surfaceElevation } from "@/lib/map/mount";
 import { buildRect, containingZone, doorsAfterRoomResize, footprint, pickAt, placementIssue, roomContentsFit, roomFromRect } from "@/lib/map/build";
@@ -59,7 +60,7 @@ function makeItem(payload: LibraryPayload, point: Pt, rotation: number, grid: nu
   }
   const def = catalogDef(payload.typeKey), custom = payload.typeId ? useObjectTypesStore.getState().types[payload.typeId] : null;
   const w = custom?.w ?? def.w, h = custom?.d ?? def.d;
-  return { kind: "furniture", id: "preview", typeKey: payload.typeKey, typeId: payload.typeId ?? null, name: custom?.name ?? def.name, x: snap(point[0] - w / 2, grid), y: snap(point[1] - h / 2, grid), w, h, rotation, flip: false };
+  return { kind: "furniture", id: "preview", typeKey: payload.typeKey, typeId: payload.typeId ?? null, name: "", x: snap(point[0] - w / 2, grid), y: snap(point[1] - h / 2, grid), w, h, rotation, flip: false };
 }
 
 function rotateSelected() {
@@ -77,6 +78,7 @@ export function Editor3D(props: Editor3DProps) {
   const elements = useEditorStore((s) => s.elements), order = useEditorStore((s) => s.order), meta = useEditorStore((s) => s.meta);
   const selection = useEditorStore((s) => s.selection), tool = useEditorStore((s) => s.tool);
   const objectTypes = useObjectTypesStore((s) => s.types);
+  const tObj = useT("objects");
   const [roomType, setRoomType] = useState<RoomType>("office");
   const [autoDoor, setAutoDoor] = useState(true);
   const [continuous, setContinuous] = useState(true);
@@ -99,7 +101,7 @@ export function Editor3D(props: Editor3DProps) {
     setRotation(single.rotation);
     useEditorStore.getState().setTool(single.kind);
   };
-  const name = copyItem ? "复制摆放" : tool === "seat" ? SEAT_PRESET_BY_STYLE[props.placement.kind === "seat" ? props.placement.style : "desk-basic"].name : props.placement.kind === "object" ? (props.placement.typeId ? objectTypes[props.placement.typeId]?.name : catalogDef(props.placement.typeKey).name) : "物品";
+  const name = copyItem ? "复制摆放" : tool === "seat" ? seatPresetName(props.placement.kind === "seat" ? props.placement.style : "desk-basic", tObj) : props.placement.kind === "object" ? (props.placement.typeId ? objectTypes[props.placement.typeId]?.name : objectName(props.placement.typeKey, tObj)) : "物品";
   return (
     <>
       <Scene3D scene={scene} editing panMode={tool === "pan"} showGrid={props.showGrid} renderStyle={props.renderStyle}>
@@ -119,7 +121,7 @@ export function Editor3D(props: Editor3DProps) {
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{drawing ? "按住左键拖出范围，松开完成 · 吸附网格 · Esc 取消" : placing ? "点击落位 · R 旋转 · Alt 自由摆放 · Esc 结束" : tool === "pan" ? "按住左键拖动平移 · 右键旋转 · 滚轮缩放 · V 回到选择" : tool === "door" ? "靠近墙边预览，点击安装 · X 切换开门方向" : tool === "wall" ? "拖动绘制一段墙 · Shift 锁定水平 / 垂直" : "点击选择 · 拖动移动 · 拖角调整大小 · Alt 点选区域 · 方向键平移"}</p>
       </div>
       {single && tool === "select" && <div data-ui className="absolute bottom-14 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border bg-surface/95 p-1.5 shadow-lift backdrop-blur">
-        <span className="max-w-36 truncate px-2 text-xs font-medium">{single.kind === "seat" ? single.code : "name" in single ? single.name : single.kind === "door" ? "门" : "已选中"}</span>
+        <span className="max-w-36 truncate px-2 text-xs font-medium">{single.kind === "seat" ? single.code : single.kind === "furniture" ? single.name || (single.typeId ? objectTypes[single.typeId]?.name : objectName(single.typeKey, tObj)) : "name" in single ? single.name : single.kind === "door" ? "门" : "已选中"}</span>
         {(single.kind === "seat" || single.kind === "furniture") && <><Button variant="ghost" size="icon-sm" aria-label="旋转物品" onClick={rotateSelected}><RotateCw className="h-4 w-4" /></Button><Button variant="ghost" size="icon-sm" aria-label="复制并连续摆放" onClick={duplicate}><Copy className="h-4 w-4" /></Button></>}
         {single.kind === "room" && <><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("room-add")}>扩建</Button><Button size="sm" variant="ghost" onClick={() => useEditorStore.getState().setTool("door")}><DoorOpen className="h-4 w-4" />加门</Button><Button size="sm" variant="ghost" onClick={() => props.onFillRoom(single.id)}>填充工位</Button></>}
         <Button variant="ghost" size="icon-sm" aria-label="删除所选" onClick={() => useEditorStore.getState().remove(selection)}><Trash2 className="h-4 w-4 text-danger" /></Button>

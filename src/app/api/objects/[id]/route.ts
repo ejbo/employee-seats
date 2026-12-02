@@ -32,7 +32,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         ...(input.thumbnailKey !== undefined ? { thumbnailKey: input.thumbnailKey } : {}),
       },
     });
+    // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
     const what = input.isActive === false ? "（停用）" : input.isActive === true ? "（启用）" : input.spec ? `（${input.spec.parts.length} 个部件）` : "";
+    // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
     await writeAudit(prisma, gate.actor, { action: "object.update", targetType: "objectType", targetId: id, summary: `更新自定义物件「${row.name}」${what}` });
     return NextResponse.json({ object: toSummary(row, gate.actor) });
   } catch (e) {
@@ -76,6 +78,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       return uses.map((u) => ({ floorId: u.id, floorName: u.name, officeName: u.officeName, count: u.count }));
     });
     const total = removed.reduce((n, u) => n + u.count, 0);
+    // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
     await writeAudit(prisma, gate.actor, { action: "object.delete", targetType: "objectType", targetId: id, summary: `删除自定义物件「${existing.name}」${total ? `（同时移除 ${removed.length} 个楼层上的 ${total} 个实例）` : ""}` });
     return NextResponse.json({ ok: true, removed });
   } catch (e) {

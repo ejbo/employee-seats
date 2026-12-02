@@ -11,12 +11,13 @@ import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { Box, Circle, Cone, Copy, Cylinder, ImagePlus, Loader2, Plus, RefreshCw, Scan, Sparkles, Square, Trash2 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { useT } from "@/i18n/client";
+import type { Translator } from "@/i18n/core";
 import { downscaleImage, type DownscaledImage } from "@/lib/image/downscale";
 import { OBJECT_CATEGORIES, toObjectSpec, type GeneratedObject } from "@/lib/ai/object-spec-schema";
 import { COLOR_TOKENS, specHeight, type ObjectSpec, type Part, type PartShape } from "@/lib/map/object-spec";
-import { CATEGORY_LABELS, type ObjectCategory } from "@/lib/map/catalog";
-import { cleanSpec, cloneSpec, fitToParts, newPart, OBJECT_TEMPLATES, scaleSpec, specBounds, specProblems } from "@/lib/map/object-builder";
+import { categoryName, type ObjectCategory } from "@/lib/map/catalog";
+import { cleanSpec, cloneSpec, fitToParts, newPart, OBJECT_TEMPLATES, scaleSpec, specBounds, specProblems, SPEC_LIMITS } from "@/lib/map/object-builder";
 import { readPalette } from "@/lib/map3d/palette";
 import type { ObjectTypeSummary } from "@/lib/map/types";
 import { useAiStatus } from "@/hooks/use-ai-status";
@@ -31,9 +32,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/cn";
 import { TopDownPreview } from "./top-down-preview";
 
+function PreviewLoading() {
+  const t = useT("objects.studio");
+  return <div className="flex h-full items-center justify-center text-xs text-muted-foreground">{t("loadingPreview")}</div>;
+}
 const ObjectPreview = dynamic(() => import("@/components/map3d/object-preview").then((m) => m.ObjectPreview), {
   ssr: false,
-  loading: () => <div className="flex h-full items-center justify-center text-xs text-muted-foreground">载入 3D 预览…</div>,
+  loading: () => <PreviewLoading />,
 });
 
 export interface StudioObject {
@@ -45,33 +50,17 @@ export interface StudioObject {
 export type StudioTarget = { kind: "new"; source?: "parts" | "photo" } | { kind: "edit"; object: StudioObject };
 export type SavedObject = ObjectTypeSummary & { key: string; canEdit?: boolean };
 
-const SHAPES: { key: PartShape; label: string; icon: typeof Box }[] = [
-  { key: "box", label: "方块", icon: Square },
-  { key: "rbox", label: "圆角块", icon: Box },
-  { key: "cylinder", label: "圆柱", icon: Cylinder },
-  { key: "cone", label: "锥台", icon: Cone },
-  { key: "sphere", label: "球", icon: Circle },
+const SHAPES: { key: PartShape; icon: typeof Box }[] = [
+  { key: "box", icon: Square },
+  { key: "rbox", icon: Box },
+  { key: "cylinder", icon: Cylinder },
+  { key: "cone", icon: Cone },
+  { key: "sphere", icon: Circle },
 ];
-const SHAPE_LABEL: Record<PartShape, string> = { box: "方块", rbox: "圆角块", cylinder: "圆柱", cone: "锥台", sphere: "球" };
-const TOKEN_LABEL: Record<string, string> = {
-  $desk: "桌面",
-  $frame: "框架",
-  $chair: "椅面",
-  $accent: "强调色",
-  $screen: "屏幕",
-  $metal: "金属",
-  $leaf: "叶子",
-  $pot: "花盆",
-  $wood: "木头",
-  $fabric: "布艺",
-  $glass: "玻璃",
-  $stone: "石材",
-  $cushion: "软垫",
-  $light: "灯光",
-};
 
-function describeError(e: unknown): string {
-  if (e instanceof ApiClientError) return typeof e.body?.message === "string" ? e.body.message : errorMessage(e.code);
+/** 服务端给的话（已按请求的语言）优先，其次按错误码。 */
+function describeError(e: unknown, t: Pick<Translator, "error">): string {
+  if (e instanceof ApiClientError) return typeof e.body?.message === "string" ? e.body.message : t.error(e);
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -88,6 +77,7 @@ export function ObjectStudio({ target, onOpenChange, onSaved }: { target: Studio
 }
 
 function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClose: () => void; onSaved: (obj: SavedObject) => void }) {
+  const t = useT("objects");
   const editing = target.kind === "edit" ? target.object : null;
   const [name, setName] = useState(editing?.name ?? "");
   const [category, setCategory] = useState<string>(editing?.category ?? "decor");
@@ -115,11 +105,11 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
       const res = editing
         ? await api<{ object: SavedObject }>(`/api/objects/${editing.id}`, { method: "PATCH", json: body })
         : await api<{ object: SavedObject }>("/api/objects", { method: "POST", json: body });
-      toast.success(editing ? `已保存「${res.object.name}」` : `已加入物件库：${res.object.name}`);
+      toast.success(editing ? t("studio.saved", { name: res.object.name }) : t("studio.added", { name: res.object.name }));
       onSaved(res.object);
       onClose();
     } catch (e) {
-      toast.error(describeError(e));
+      toast.error(describeError(e, t));
     } finally {
       setBusy(false);
     }
@@ -128,7 +118,7 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editing ? `编辑物件 · ${editing.name}` : "新建物件"}</DialogTitle>
+        <DialogTitle>{editing ? t("studio.editTitle", { name: editing.name }) : t("studio.newTitle")}</DialogTitle>
       </DialogHeader>
       <div className="grid min-h-0 grid-cols-[1fr_360px] gap-4">
         {/* 左：预览 + 基本信息 */}
@@ -141,11 +131,11 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
           </div>
           <div className="grid grid-cols-[1fr_8rem_repeat(3,4.5rem)_auto] items-end gap-2">
             <div>
-              <Label className="text-xs">名称</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="如：升降桌" className="h-8 text-xs" maxLength={40} />
+              <Label className="text-xs">{t("studio.name")}</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("studio.namePlaceholder")} className="h-8 text-xs" maxLength={40} />
             </div>
             <div>
-              <Label className="text-xs">分类</Label>
+              <Label className="text-xs">{t("studio.category")}</Label>
               <Select value={category} onValueChange={setCategory}>
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue />
@@ -153,16 +143,16 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
                 <SelectContent>
                   {OBJECT_CATEGORIES.map((c) => (
                     <SelectItem key={c} value={c}>
-                      {CATEGORY_LABELS[c]}
+                      {categoryName(c, t)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <DimInput label="宽 cm" value={Math.round(spec.footprint[0])} onCommit={(v) => setDim("w", v)} />
-            <DimInput label="深 cm" value={Math.round(spec.footprint[1])} onCommit={(v) => setDim("d", v)} />
-            <DimInput label="高 cm" value={h} onCommit={(v) => setDim("h", v)} />
-            <Button variant="outline" size="icon-sm" title="占地与高度贴合部件" aria-label="贴合部件" onClick={() => setSpec((s) => fitToParts(s))}>
+            <DimInput label={t("studio.width")} value={Math.round(spec.footprint[0])} onCommit={(v) => setDim("w", v)} />
+            <DimInput label={t("studio.depth")} value={Math.round(spec.footprint[1])} onCommit={(v) => setDim("d", v)} />
+            <DimInput label={t("studio.height")} value={h} onCommit={(v) => setDim("h", v)} />
+            <Button variant="outline" size="icon-sm" title={t("studio.fitHint")} aria-label={t("studio.fit")} onClick={() => setSpec((s) => fitToParts(s))}>
               <Scan className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -173,8 +163,8 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
           <div className="flex items-center gap-1 rounded-lg bg-muted p-1 text-sm">
             {(
               [
-                { key: "parts", label: `部件 ${spec.parts.length}`, icon: Box },
-                { key: "photo", label: "从照片生成", icon: Sparkles },
+                { key: "parts", label: t("studio.partsTab", { count: spec.parts.length }), icon: Box },
+                { key: "photo", label: t("studio.photoTab"), icon: Sparkles },
               ] as const
             ).map(({ key, label, icon: Icon }) => (
               <button
@@ -200,11 +190,11 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
                 setSelected(sel);
               }}
               showTemplates={!editing}
-              onTemplate={(t) => {
-                setSpec(cloneSpec(t.spec, "custom"));
+              onTemplate={(tpl) => {
+                setSpec(cloneSpec(tpl.spec, "custom"));
                 setSelected(null);
-                if (!name.trim() || OBJECT_TEMPLATES.some((x) => x.name === name)) setName(t.name);
-                setCategory(t.category);
+                if (!name.trim() || OBJECT_TEMPLATES.some((x) => t(`templates.${x.key}`) === name)) setName(t(`templates.${tpl.key}`));
+                setCategory(tpl.category);
               }}
             />
           ) : (
@@ -222,13 +212,13 @@ function StudioBody({ target, onClose, onSaved }: { target: StudioTarget; onClos
         </div>
       </div>
       <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-        {problems.length > 0 && <span className="mr-auto text-xs text-muted-foreground">{problems.join(" · ")}</span>}
+        {problems.length > 0 && <span className="mr-auto text-xs text-muted-foreground">{problems.map((p) => t(`problems.${p}`, { max: SPEC_LIMITS.maxParts })).join(" · ")}</span>}
         <Button variant="outline" onClick={onClose}>
-          取消
+          {t("studio.cancel")}
         </Button>
         <Button disabled={busy || problems.length > 0} onClick={() => void save()} data-tour="object-studio-save">
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-          {editing ? "保存修改" : "保存到物件库"}
+          {editing ? t("studio.saveChanges") : t("studio.saveToLibrary")}
         </Button>
       </div>
     </>
@@ -298,6 +288,7 @@ function PartsPanel({
   showTemplates: boolean;
   onTemplate: (t: (typeof OBJECT_TEMPLATES)[number]) => void;
 }) {
+  const t = useT("objects");
   const { theme } = useTheme();
   // 主题切换时重新取色（读 CSS 变量，不是 effect 里的 setState）
   const palette = useMemo(() => {
@@ -309,9 +300,9 @@ function PartsPanel({
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {showTemplates && (
         <div className="flex flex-wrap gap-1" data-tour="object-studio-templates">
-          {OBJECT_TEMPLATES.map((t) => (
-            <button key={t.key} type="button" onClick={() => onTemplate(t)} className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition hover:border-border-strong hover:bg-muted hover:text-foreground">
-              {t.name}
+          {OBJECT_TEMPLATES.map((tpl) => (
+            <button key={tpl.key} type="button" onClick={() => onTemplate(tpl)} className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition hover:border-border-strong hover:bg-muted hover:text-foreground">
+              {t(`templates.${tpl.key}`)}
             </button>
           ))}
         </div>
@@ -325,18 +316,18 @@ function PartsPanel({
             <div key={i} className={cn("rounded-lg border transition", active ? "border-(--info) bg-info/5" : "border-border hover:border-border-strong")}>
               <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left" onClick={() => onSelect(active ? null : i)}>
                 <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/10" style={{ background: swatch }} />
-                <span className="text-xs font-medium">{p.name || SHAPE_LABEL[p.shape]}</span>
+                <span className="text-xs font-medium">{p.name || t(`shapes.${p.shape}`)}</span>
                 <span className="ml-auto font-mono text-[10px] text-muted-foreground">{p.size.map((v) => Math.round(v)).join("×")}</span>
               </button>
               {active && (
                 <div className="space-y-1.5 border-t border-border px-2 pb-2 pt-1.5">
                   <div className="flex items-center gap-1">
-                    {SHAPES.map(({ key, label, icon: Icon }) => (
+                    {SHAPES.map(({ key, icon: Icon }) => (
                       <button
                         key={key}
                         type="button"
-                        title={label}
-                        aria-label={label}
+                        title={t(`shapes.${key}`)}
+                        aria-label={t(`shapes.${key}`)}
                         onClick={() => onUpdate(i, { shape: key, ...(key === "sphere" ? { size: [p.size[0], p.size[0], p.size[0]] as Part["size"] } : {}) })}
                         className={cn("flex h-7 w-7 items-center justify-center rounded-md border transition", p.shape === key ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:bg-muted")}
                       >
@@ -348,8 +339,8 @@ function PartsPanel({
                         variant="ghost"
                         size="icon-sm"
                         className="h-7 w-7"
-                        title="复制部件"
-                        aria-label="复制部件"
+                        title={t("studio.copyPart")}
+                        aria-label={t("studio.copyPart")}
                         disabled={atLimit}
                         onClick={() => {
                           const copy: Part = { ...p, size: [...p.size] as Part["size"], pos: [(p.pos?.[0] ?? 0) + 10, p.pos?.[1] ?? p.size[1] / 2, p.pos?.[2] ?? 0] };
@@ -358,19 +349,19 @@ function PartsPanel({
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </Button>
-                      <Button variant="ghost" size="icon-sm" className="h-7 w-7 text-danger hover:text-danger" title="删除部件" aria-label="删除部件" onClick={() => onReplace({ ...spec, parts: spec.parts.filter((_, j) => j !== i) }, null)}>
+                      <Button variant="ghost" size="icon-sm" className="h-7 w-7 text-danger hover:text-danger" title={t("studio.deletePart")} aria-label={t("studio.deletePart")} onClick={() => onReplace({ ...spec, parts: spec.parts.filter((_, j) => j !== i) }, null)}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </div>
-                  <FieldRow label="尺寸">
+                  <FieldRow label={t("studio.size")}>
                     {p.shape === "sphere" ? (
                       <NumField label="⌀" value={p.size[0]} onChange={(v) => onUpdate(i, { size: [Math.max(0.5, v), Math.max(0.5, v), Math.max(0.5, v)] })} />
                     ) : (
                       (["X", "Y", "Z"] as const).map((ax, k) => <NumField key={ax} label={ax} value={p.size[k]} onChange={(v) => onUpdate(i, { size: p.size.map((s, j) => (j === k ? Math.max(0.5, v) : s)) as Part["size"] })} />)
                     )}
                   </FieldRow>
-                  <FieldRow label="位置">
+                  <FieldRow label={t("studio.position")}>
                     {(["X", "Y", "Z"] as const).map((ax, k) => (
                       <NumField
                         key={ax}
@@ -380,23 +371,23 @@ function PartsPanel({
                       />
                     ))}
                   </FieldRow>
-                  <FieldRow label="转角">
+                  <FieldRow label={t("studio.rotation")}>
                     <NumField label="°" step={15} value={rotY} onChange={(v) => onUpdate(i, { rot: [p.rot?.[0] ?? 0, (v * Math.PI) / 180, p.rot?.[2] ?? 0] })} />
                   </FieldRow>
-                  <FieldRow label="颜色">
+                  <FieldRow label={t("studio.color")}>
                     <div className="col-span-3 flex flex-wrap items-center gap-1">
-                      {COLOR_TOKENS.map((t) => (
+                      {COLOR_TOKENS.map((token) => (
                         <button
-                          key={t}
+                          key={token}
                           type="button"
-                          title={TOKEN_LABEL[t]}
-                          aria-label={TOKEN_LABEL[t]}
-                          onClick={() => onUpdate(i, { color: t })}
-                          className={cn("h-5 w-5 rounded border transition", p.color === t ? "border-foreground ring-2 ring-foreground/20" : "border-black/10 hover:scale-110")}
-                          style={{ background: resolveColor(t, palette) }}
+                          title={t.maybe(`colors.${token.slice(1)}`) ?? token}
+                          aria-label={t.maybe(`colors.${token.slice(1)}`) ?? token}
+                          onClick={() => onUpdate(i, { color: token })}
+                          className={cn("h-5 w-5 rounded border transition", p.color === token ? "border-foreground ring-2 ring-foreground/20" : "border-black/10 hover:scale-110")}
+                          style={{ background: resolveColor(token, palette) }}
                         />
                       ))}
-                      <label className={cn("relative h-5 w-5 cursor-pointer overflow-hidden rounded border", p.color.startsWith("#") ? "border-foreground ring-2 ring-foreground/20" : "border-dashed border-border-strong")} title="自定义颜色">
+                      <label className={cn("relative h-5 w-5 cursor-pointer overflow-hidden rounded border", p.color.startsWith("#") ? "border-foreground ring-2 ring-foreground/20" : "border-dashed border-border-strong")} title={t("studio.customColor")}>
                         <input type="color" value={p.color.startsWith("#") ? p.color : swatch.slice(0, 7)} onChange={(e) => onUpdate(i, { color: e.target.value })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
                         <span className="block h-full w-full" style={{ background: p.color.startsWith("#") ? p.color : "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)" }} />
                       </label>
@@ -407,14 +398,14 @@ function PartsPanel({
             </div>
           );
         })}
-        {spec.parts.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">加一个部件开始</p>}
+        {spec.parts.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("studio.emptyParts")}</p>}
       </div>
       <div className="grid grid-cols-5 gap-1" data-tour="object-studio-add-part">
-        {SHAPES.map(({ key, label, icon: Icon }) => (
+        {SHAPES.map(({ key, icon: Icon }) => (
           <Button key={key} variant="outline" size="sm" className="h-8 gap-1 px-1 text-[11px]" disabled={atLimit} onClick={() => onReplace({ ...spec, parts: [...spec.parts, newPart(spec, key)] }, spec.parts.length)}>
             <Plus className="h-3 w-3" />
             <Icon className="h-3.5 w-3.5" />
-            {label}
+            {t(`shapes.${key}`)}
           </Button>
         ))}
       </div>
@@ -424,7 +415,7 @@ function PartsPanel({
 
 function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[2.25rem_1fr_1fr_1fr] items-center gap-1">
+    <div className="grid grid-cols-[3rem_1fr_1fr_1fr] items-center gap-1">
       <span className="text-[11px] text-muted-foreground">{label}</span>
       {children}
     </div>
@@ -432,6 +423,7 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 }
 
 function PhotoPanel({ current, onGenerated, onManual }: { current: { name: string; category: string; spec: ObjectSpec }; onGenerated: (g: GeneratedObject) => void; onManual: () => void }) {
+  const t = useT("objects");
   const { ai, vision: configured, headers: aiHeaders } = useAiStatus();
   const [img, setImg] = useState<DownscaledImage | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -446,7 +438,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
       setImg(await downscaleImage(f, 1280));
       setError(null);
     } catch (e) {
-      toast.error(`读取图片失败：${describeError(e)}`);
+      toast.error(t("studio.readImageFailed", { message: describeError(e, t) }));
     }
   };
 
@@ -456,7 +448,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
     setError(null);
     try {
       const previous = withFeedback
-        ? { name: current.name || "物件", category: current.category as ObjectCategory, footprint: current.spec.footprint, height: specHeight(current.spec), parts: current.spec.parts }
+        ? { name: current.name || t("studio.defaultName"), category: current.category as ObjectCategory, footprint: current.spec.footprint, height: specHeight(current.spec), parts: current.spec.parts }
         : undefined;
       const res = await api<{ result: GeneratedObject }>("/api/ai/object/recognize", {
         method: "POST",
@@ -468,7 +460,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
       setGeneratedOnce(true);
       setFeedback("");
     } catch (e) {
-      setError(describeError(e));
+      setError(describeError(e, t));
     } finally {
       setBusy(false);
     }
@@ -488,25 +480,25 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
         <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img.dataUrl} alt="照片" className="max-h-52 max-w-full rounded object-contain" />
+          <img src={img.dataUrl} alt={t("studio.photo")} className="max-h-52 max-w-full rounded object-contain" />
         ) : (
           <span className="text-center text-xs text-muted-foreground">
             <ImagePlus className="mx-auto mb-1 h-6 w-6" />
-            拖入或点击选择家具照片
+            {t("studio.dropPhoto")}
           </span>
         )}
       </label>
       {configured ? (
         <>
-          <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="要求（可选）：如 1.4 m 宽的升降桌" className="h-8 text-xs" />
+          <Input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("studio.promptPlaceholder")} className="h-8 text-xs" />
           <Button disabled={!img || busy} onClick={() => void generate(false)} data-tour="object-studio-generate">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {generatedOnce ? "重新生成" : "生成 3D 物件"}
+            {generatedOnce ? t("studio.regenerate") : t("studio.generate")}
           </Button>
           {generatedOnce && (
             <div className="flex gap-1">
-              <Input value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="反馈：再矮一点 / 去掉屏幕…" className="h-8 text-xs" />
-              <Button variant="outline" size="icon-sm" disabled={!feedback || busy} onClick={() => void generate(true)} aria-label="按反馈重做" title="按反馈重做">
+              <Input value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder={t("studio.feedbackPlaceholder")} className="h-8 text-xs" />
+              <Button variant="outline" size="icon-sm" disabled={!feedback || busy} onClick={() => void generate(true)} aria-label={t("studio.redo")} title={t("studio.redo")}>
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -514,7 +506,7 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
           {assumptions && <p className="text-[11px] text-muted-foreground">{assumptions}</p>}
           {generatedOnce && (
             <Button variant="link" size="sm" className="self-start px-0" onClick={onManual}>
-              逐个部件微调 →
+              {t("studio.tweakParts")}
             </Button>
           )}
         </>
@@ -524,11 +516,11 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
             {/* AI 只在顶栏「AI 模型」里配置：这里只有一句话 */}
             <Button disabled>
               <Sparkles className="h-4 w-4" />
-              生成 3D 物件
+              {t("studio.generate")}
             </Button>
             <AiReminder />
             <Button variant="outline" size="sm" onClick={onManual}>
-              改为手动搭建
+              {t("studio.buildManually")}
             </Button>
           </>
         )

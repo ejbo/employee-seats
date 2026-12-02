@@ -10,7 +10,8 @@ import { Pencil, Plus, Search, Sparkles, X } from "lucide-react";
 import { fetcher } from "@/lib/api-client";
 import type { ObjectTypeSummary, SeatStyle } from "@/lib/map/types";
 import { useObjectTypesStore } from "@/stores/object-types-store";
-import { CATALOG, CATEGORY_LABELS, SEAT_PRESETS, specFor, type ObjectCategory, type ObjectDef } from "@/lib/map/catalog";
+import { CATALOG, categoryName, objectName, SEAT_PRESETS, seatPresetName, specFor, type ObjectCategory, type ObjectDef } from "@/lib/map/catalog";
+import { useT } from "@/i18n/client";
 import { workstationSpec } from "@/lib/map/object-specs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,6 @@ export type Placement = LibraryPayload;
 type CustomRow = ObjectTypeSummary & { key: string; canEdit?: boolean };
 
 const CATS: (ObjectCategory | "seat" | "custom")[] = ["seat", "custom", "desk", "seating", "table", "storage", "office", "kitchen", "plant", "lighting", "decor", "leisure", "partition", "building"];
-const CAT_LABELS: Record<ObjectCategory | "seat" | "custom", string> = { seat: "工位", custom: "自定义", ...CATEGORY_LABELS };
 
 // 缩略图来源按 key 缓存，保证引用稳定
 const sourceCache = new Map<string, ThumbSource>();
@@ -126,6 +126,7 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<ObjectCategory | "seat" | "custom" | "all">("all");
   const [studio, setStudio] = useState<StudioTarget | null>(null);
+  const tObj = useT("objects");
   const { data: customData, mutate: refetchCustom } = useSWR<{ objects: CustomRow[] }>("/api/objects", fetcher);
   const merge = useObjectTypesStore((s) => s.merge);
   useEffect(() => {
@@ -134,10 +135,10 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
   const query = q.trim().toLowerCase();
   const customs = useMemo(() => (customData?.objects ?? []).filter((t) => (cat === "all" || cat === "custom") && (!query || t.name.toLowerCase().includes(query))), [cat, customData, query]);
   const objects = useMemo(
-    () => CATALOG.filter((d) => d.key !== "custom" && (cat === "all" || d.category === cat) && (!query || d.name.toLowerCase().includes(query) || d.key.includes(query))),
-    [cat, query],
+    () => CATALOG.filter((d) => d.key !== "custom" && (cat === "all" || d.category === cat) && (!query || objectName(d.key, tObj).toLowerCase().includes(query) || d.key.includes(query))),
+    [cat, query, tObj],
   );
-  const seats = useMemo(() => (cat === "all" || cat === "seat" ? SEAT_PRESETS.filter((p) => !query || p.name.toLowerCase().includes(query)) : []), [cat, query]);
+  const seats = useMemo(() => (cat === "all" || cat === "seat" ? SEAT_PRESETS.filter((p) => !query || seatPresetName(p.style, tObj).toLowerCase().includes(query)) : []), [cat, query, tObj]);
   const groups = useMemo(() => {
     const m = new Map<ObjectCategory, ObjectDef[]>();
     for (const d of objects) m.set(d.category, [...(m.get(d.category) ?? []), d]);
@@ -181,14 +182,14 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
               onClick={() => setCat(c)}
               className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px]", cat === c ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:bg-muted")}
             >
-              {c === "all" ? "全部" : CAT_LABELS[c]}
+              {c === "all" ? "全部" : categoryName(c, tObj)}
             </button>
           ))}
         </div>
       </div>
       <div className="thin-scrollbar flex-1 overflow-y-auto px-3 pb-3">
         {(cat === "all" || cat === "custom") && customs.length > 0 && (
-          <Section title="自定义">
+          <Section title={categoryName("custom", tObj)}>
             {customs.map((t) => {
               const thumb = customSource(t.id, t.spec);
               return (
@@ -218,14 +219,14 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
           </div>
         )}
         {seats.length > 0 && (
-          <Section title="工位">
+          <Section title={categoryName("seat", tObj)}>
             {seats.map((p) => {
               const seat = { kind: "seat" as const, id: `lib-${p.style}`, code: "", x: 0, y: 0, w: p.w, h: p.h, rotation: 0, zoneId: null, status: "ACTIVE" as const, note: "", employeeId: null, style: p.style };
               return (
                 <Card
                   key={p.style}
                   active={placement?.kind === "seat" && placement.style === p.style}
-                  name={p.name}
+                  name={seatPresetName(p.style, tObj)}
                   dims={`${p.w}×${p.h}`}
                   thumb={
                     <ObjectThumbnail
@@ -247,14 +248,14 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
           </Section>
         )}
         {[...groups.entries()].map(([c, defs]) => (
-          <Section key={c} title={CATEGORY_LABELS[c]}>
+          <Section key={c} title={categoryName(c, tObj)}>
             {defs.map((d) => {
               const item = { kind: "furniture" as const, id: `lib-${d.key}`, typeKey: d.key, typeId: null, x: 0, y: 0, w: d.w, h: d.d, rotation: 0, name: "", flip: false };
               return (
                 <Card
                   key={d.key}
                   active={placement?.kind === "object" && placement.typeKey === d.key}
-                  name={d.name}
+                  name={objectName(d.key, tObj)}
                   dims={`${d.w}×${d.d}×${d.h}`}
                   thumb={
                     <ObjectThumbnail

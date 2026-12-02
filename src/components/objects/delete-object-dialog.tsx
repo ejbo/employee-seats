@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { useT } from "@/i18n/client";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 interface InUse {
@@ -17,6 +17,7 @@ interface InUse {
 }
 
 export function DeleteObjectDialog({ object, open, onOpenChange, onDeleted }: { object: { id: string; name: string } | null; open: boolean; onOpenChange: (o: boolean) => void; onDeleted: (id: string) => void }) {
+  const t = useT("objects.deleteDialog");
   const [pending, setPending] = useState(false);
   const [inUse, setInUse] = useState<InUse | null>(null);
 
@@ -30,7 +31,7 @@ export function DeleteObjectDialog({ object, open, onOpenChange, onDeleted }: { 
     setPending(true);
     try {
       await api(`/api/objects/${object.id}${force ? "?force=1" : ""}`, { method: "DELETE" });
-      toast.success(`已删除「${object.name}」`);
+      toast.success(t("deleted", { name: object.name }));
       const id = object.id;
       close();
       onDeleted(id);
@@ -38,7 +39,7 @@ export function DeleteObjectDialog({ object, open, onOpenChange, onDeleted }: { 
       if (e instanceof ApiClientError && e.code === "object_in_use" && Array.isArray(e.body?.floors)) {
         setInUse(e.body as unknown as InUse);
       } else {
-        toast.error(errorMessage((e as { code?: string }).code));
+        toast.error(t.error(e));
       }
     } finally {
       setPending(false);
@@ -50,29 +51,27 @@ export function DeleteObjectDialog({ object, open, onOpenChange, onDeleted }: { 
     <ConfirmDialog
       open={open && !!object}
       onOpenChange={(o) => (o ? onOpenChange(true) : close())}
-      title={inUse ? "物件仍在使用中" : `删除物件「${object?.name ?? ""}」？`}
+      title={inUse ? t("inUseTitle") : t("title", { name: object?.name ?? "" })}
       description={
         inUse ? (
           <span className="block space-y-1">
-            <span className="block">
-              它还放在 {inUse.floors.length} 个楼层上，共 {total} 个实例：
-            </span>
+            <span className="block">{t("inUse", { floors: t("floors", { count: inUse.floors.length }), instances: t("instances", { count: total }) })}</span>
             <span className="block max-h-40 overflow-y-auto rounded border border-border px-2 py-1 text-xs">
               {inUse.floors.map((f) => (
                 <span key={f.id} className="block">
-                  {f.officeName} · {f.name}：{f.count} 个
+                  {t("floorLine", { office: f.officeName, floor: f.name, count: f.count })}
                 </span>
               ))}
             </span>
             <span className="block">
-              {inUse.canForce === false ? "先把这些实例从楼层上移除，再删除物件。" : "强制删除会把这些实例一并从楼层上移除（正在编辑这些楼层的人保存时会提示重新加载）。"}
+              {inUse.canForce === false ? t("removeFirst") : t("forceHint")}
             </span>
           </span>
         ) : (
-          "删除后无法恢复。若楼层上还放着这个物件，会先提示你。"
+          t("confirm")
         )
       }
-      confirmLabel={inUse ? (inUse.canForce === false ? "知道了" : "强制删除") : "删除"}
+      confirmLabel={inUse ? (inUse.canForce === false ? t("gotIt") : t("force")) : t("delete")}
       destructive={!inUse || inUse.canForce !== false}
       pending={pending}
       onConfirm={() => (inUse && inUse.canForce === false ? close() : run(!!inUse))}

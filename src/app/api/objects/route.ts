@@ -31,6 +31,7 @@ export async function POST(req: Request) {
     const row = await prisma.objectType.create({
       data: { key, name: input.name, category: input.category, w: input.w, d: input.d, h: input.h, spec: { ...input.spec, id: key } as unknown as Prisma.InputJsonValue, thumbnailKey: input.thumbnailKey ?? null, createdById: gate.actor.id },
     });
+    // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
     await writeAudit(prisma, gate.actor, { action: "object.create", targetType: "objectType", targetId: row.id, summary: `新建自定义物件「${row.name}」（${row.w}×${row.d}×${row.h} cm，${input.spec.parts.length} 个部件）` });
     return NextResponse.json({ object: toSummary(row, gate.actor) }, { status: 201 });
   } catch (e) {

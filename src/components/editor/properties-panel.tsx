@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { Check, ImagePlus, Loader2, Lock, Trash2, Unlock, Wand2 } from "lucide-react";
 import type { DepartmentSummary, MapElement, RoomEl, SeatEl, SeatStatus, SeatStyle, ZoneEl } from "@/lib/map/types";
 import { DEFAULT_WALL_HEIGHT, FLOOR_STYLE_LABELS, ROOM_TYPE_LABELS, SEAT_STYLE_LABELS } from "@/lib/map/types";
-import { CATALOG, CATEGORY_LABELS, catalogDef, type ObjectCategory } from "@/lib/map/catalog";
+import { CATALOG, CATEGORIES, categoryName, objectName } from "@/lib/map/catalog";
+import { useT } from "@/i18n/client";
 import { polygonArea, polygonBounds } from "@/lib/map/rectilinear";
 import { resolveDoor } from "@/lib/map/doors";
 import { zoneFromRoom } from "@/lib/map/rooms";
@@ -169,6 +170,7 @@ function FloorProps({ floorId }: { floorId: string }) {
 
 // ── 单个元素 ──────────────────────────────────────────────────────────────────
 function ElementProps({ el, departments }: { el: MapElement; departments: Record<string, DepartmentSummary> }) {
+  const tObj = useT("objects");
   const patchMany = useEditorStore((s) => s.patchMany);
   const remove = useEditorStore((s) => s.remove);
   const reorder = useEditorStore((s) => s.reorder);
@@ -323,12 +325,12 @@ function ElementProps({ el, departments }: { el: MapElement; departments: Record
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-80">
-                {(Object.keys(CATEGORY_LABELS) as ObjectCategory[]).map((cat) => (
+                {CATEGORIES.map((cat) => (
                   <SelectGroup key={cat}>
-                    <SelectLabel>{CATEGORY_LABELS[cat]}</SelectLabel>
+                    <SelectLabel>{categoryName(cat, tObj)}</SelectLabel>
                     {CATALOG.filter((d) => d.category === cat).map((d) => (
                       <SelectItem key={d.key} value={d.key}>
-                        {d.name}
+                        {objectName(d.key, tObj)}
                       </SelectItem>
                     ))}
                   </SelectGroup>
@@ -337,7 +339,7 @@ function ElementProps({ el, departments }: { el: MapElement; departments: Record
             </Select>
           </Row>
           <Row label="名称">
-            <Input value={el.name} placeholder={catalogDef(el.typeKey).name} onChange={(e) => set({ name: e.target.value })} className="h-8 text-xs" />
+            <Input value={el.name} placeholder={objectName(el.typeKey, tObj)} onChange={(e) => set({ name: e.target.value })} className="h-8 text-xs" />
           </Row>
           <Row label="镜像">
             <div className="flex items-center gap-2">
@@ -415,6 +417,7 @@ function ElementProps({ el, departments }: { el: MapElement; departments: Record
 
 // ── 多选 ──────────────────────────────────────────────────────────────────────
 function MultiProps({ els, departments }: { els: MapElement[]; departments: Record<string, DepartmentSummary> }) {
+  const tObj = useT("objects");
   const patchMany = useEditorStore((s) => s.patchMany);
   const remove = useEditorStore((s) => s.remove);
   const elements = useEditorStore((s) => s.elements);
@@ -452,12 +455,12 @@ function MultiProps({ els, departments }: { els: MapElement[]; departments: Reco
                 <SelectValue placeholder="选择…" />
               </SelectTrigger>
               <SelectContent className="max-h-80">
-                {(Object.keys(CATEGORY_LABELS) as ObjectCategory[]).map((cat) => (
+                {CATEGORIES.map((cat) => (
                   <SelectGroup key={cat}>
-                    <SelectLabel>{CATEGORY_LABELS[cat]}</SelectLabel>
+                    <SelectLabel>{categoryName(cat, tObj)}</SelectLabel>
                     {CATALOG.filter((d) => d.category === cat).map((d) => (
                       <SelectItem key={d.key} value={d.key}>
-                        {d.name}
+                        {objectName(d.key, tObj)}
                       </SelectItem>
                     ))}
                   </SelectGroup>

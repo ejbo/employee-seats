@@ -2,7 +2,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { CATALOG, CATALOG_BY_KEY, CATEGORY_LABELS, specFor, type ObjectDef } from "../src/lib/map/catalog";
+import { CATALOG, CATALOG_BY_KEY, CATEGORIES, categoryName, objectName, SEAT_PRESETS, seatPresetName, specFor, type ObjectDef } from "../src/lib/map/catalog";
+import { createTranslator } from "../src/i18n/core";
+import { zh } from "../src/i18n/messages/zh";
+import { en } from "../src/i18n/messages/en";
 import { cleanSpec } from "../src/lib/map/object-builder";
 import { storedSpecSchema } from "../src/lib/objects/schema";
 import { OBJECT_CATEGORIES, projectTopDown } from "../src/lib/ai/object-spec-schema";
@@ -27,9 +30,19 @@ describe("built-in catalog: every item is complete and believable", () => {
   it("has a rich catalog spread over labelled categories", () => {
     expect(CATALOG.length).toBeGreaterThanOrEqual(80);
     const used = new Set(CATALOG.map((d) => d.category));
-    for (const c of Object.keys(CATEGORY_LABELS)) expect(used).toContain(c);
+    for (const c of CATEGORIES) expect(used).toContain(c);
     // 自定义物件 / 照片生成也能选到新的分类
     for (const c of ["plant", "lighting", "leisure"]) expect(OBJECT_CATEGORIES).toContain(c);
+  });
+
+  it("names every object, category and workstation preset in both languages (keys stay stable)", () => {
+    for (const [locale, dict] of [["zh", zh], ["en", en]] as const) {
+      const t = createTranslator<typeof zh.objects>(locale, dict, "objects");
+      for (const d of CATALOG) expect(objectName(d.key, t), `${locale} ${d.key}`).not.toBe(d.key);
+      for (const c of CATEGORIES) expect(categoryName(c, t)).not.toMatch(/^categories\./);
+      for (const p of SEAT_PRESETS) expect(seatPresetName(p.style, t)).not.toMatch(/^seatPresets\./);
+    }
+    expect(Object.keys(zh.objects.catalog).sort()).toEqual(CATALOG.map((d) => d.key).sort());
   });
 
   it.each(CATALOG.map((d) => [d.key, d] as const))("%s has a valid spec that stays inside its footprint", (_key, def) => {

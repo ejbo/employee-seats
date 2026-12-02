@@ -10,35 +10,37 @@ import { PROP_SPECS } from "./object-specs";
 /** 与 storedSpecSchema 一致的上限 */
 export const SPEC_LIMITS = { maxParts: 40, footprint: [5, 600] as const, height: [2, 400] as const, partMin: 0.5 };
 
+export type TemplateKey = "box" | "desk" | "meeting" | "round" | "cabinet" | "shelf" | "sofa" | "standing" | "lounge" | "credenza" | "plant" | "tree" | "pendant" | "floor-lamp";
+
 export interface ObjectTemplate {
-  key: string;
-  name: string;
+  /** 显示名在 objects 词典 templates.<key> */
+  key: TemplateKey;
   category: ObjectCategory;
   spec: ObjectSpec;
 }
 
 // 内置规格里的部件名（top / modesty …）是内部标识，模板里去掉，列表里按形状显示
-const tpl = (key: string, name: string, category: ObjectCategory, spec: ObjectSpec | undefined): ObjectTemplate => {
+const tpl = (key: TemplateKey, category: ObjectCategory, spec: ObjectSpec | undefined): ObjectTemplate => {
   const base = spec ?? boxSpec(key, 100, 100, 100);
-  return { key, name, category, spec: { ...base, parts: base.parts.map(({ name: _internal, ...p }) => (void _internal, p)) } };
+  return { key, category, spec: { ...base, parts: base.parts.map(({ name: _internal, ...p }) => (void _internal, p)) } };
 };
 
 /** 从内置物件里挑几个当起点（复制后可随意改） */
 export const OBJECT_TEMPLATES: ObjectTemplate[] = [
-  tpl("box", "盒子", "decor", boxSpec("box", 100, 60, 80, "$frame")),
-  tpl("desk", "桌子", "desk", PROP_SPECS["desk-straight"]),
-  tpl("meeting", "会议桌", "table", PROP_SPECS["meeting-table-6"]),
-  tpl("round", "圆桌", "table", PROP_SPECS["round-table-4"]),
-  tpl("cabinet", "柜子", "storage", PROP_SPECS.cabinet),
-  tpl("shelf", "书架", "storage", PROP_SPECS.bookshelf),
-  tpl("sofa", "沙发", "seating", PROP_SPECS["sofa-2"]),
-  tpl("standing", "升降桌", "desk", PROP_SPECS["standing-desk"]),
-  tpl("lounge", "休闲椅", "seating", PROP_SPECS["lounge-chair"]),
-  tpl("credenza", "矮柜", "storage", PROP_SPECS.credenza),
-  tpl("plant", "绿植", "plant", PROP_SPECS.plant),
-  tpl("tree", "大型盆栽", "plant", PROP_SPECS["plant-tree"]),
-  tpl("pendant", "吊灯", "lighting", PROP_SPECS["pendant-light"]),
-  tpl("floor-lamp", "落地灯", "lighting", PROP_SPECS["floor-lamp-tripod"]),
+  tpl("box", "decor", boxSpec("box", 100, 60, 80, "$frame")),
+  tpl("desk", "desk", PROP_SPECS["desk-straight"]),
+  tpl("meeting", "table", PROP_SPECS["meeting-table-6"]),
+  tpl("round", "table", PROP_SPECS["round-table-4"]),
+  tpl("cabinet", "storage", PROP_SPECS.cabinet),
+  tpl("shelf", "storage", PROP_SPECS.bookshelf),
+  tpl("sofa", "seating", PROP_SPECS["sofa-2"]),
+  tpl("standing", "desk", PROP_SPECS["standing-desk"]),
+  tpl("lounge", "seating", PROP_SPECS["lounge-chair"]),
+  tpl("credenza", "storage", PROP_SPECS.credenza),
+  tpl("plant", "plant", PROP_SPECS.plant),
+  tpl("tree", "plant", PROP_SPECS["plant-tree"]),
+  tpl("pendant", "lighting", PROP_SPECS["pendant-light"]),
+  tpl("floor-lamp", "lighting", PROP_SPECS["floor-lamp-tripod"]),
 ];
 
 export function cloneSpec(spec: ObjectSpec, id = spec.id): ObjectSpec {
@@ -171,12 +173,13 @@ export function cleanSpec(spec: ObjectSpec, id = spec.id): ObjectSpec {
   };
 }
 
-/** 保存前的阻断问题（空字符串数组 = 可以保存） */
-export function specProblems(spec: ObjectSpec, name: string): string[] {
-  const out: string[] = [];
-  if (!name.trim()) out.push("请填写名称");
-  if (spec.parts.length === 0) out.push("至少需要一个部件");
-  if (spec.parts.length > SPEC_LIMITS.maxParts) out.push(`部件不能超过 ${SPEC_LIMITS.maxParts} 个`);
+/** 保存前的阻断问题（空数组 = 可以保存）；文案在 objects 词典 problems.<code>（tooManyParts 带 { max: SPEC_LIMITS.maxParts }）。 */
+export type SpecProblem = "name" | "noParts" | "tooManyParts";
+export function specProblems(spec: ObjectSpec, name: string): SpecProblem[] {
+  const out: SpecProblem[] = [];
+  if (!name.trim()) out.push("name");
+  if (spec.parts.length === 0) out.push("noParts");
+  if (spec.parts.length > SPEC_LIMITS.maxParts) out.push("tooManyParts");
   return out;
 }
 

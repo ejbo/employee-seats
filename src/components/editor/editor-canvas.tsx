@@ -15,7 +15,8 @@ import { elementsInRoom, overlappingRooms, reanchorDoors } from "@/lib/map/rooms
 import { alignElements, distributeElements, duplicateWithMap, flipGroup, rotateGroup, type AlignMode } from "@/lib/map/batch";
 import { useClipboardStore } from "@/stores/clipboard-store";
 import { SelectionToolbar, type SelectionToolbarActions } from "./selection-toolbar";
-import { catalogDef, SEAT_PRESET_BY_STYLE } from "@/lib/map/catalog";
+import { catalogDef, objectName, SEAT_PRESET_BY_STYLE, seatPresetName } from "@/lib/map/catalog";
+import { useT } from "@/i18n/client";
 import { useLibraryDragStore } from "@/stores/library-drag-store";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { useViewport } from "@/hooks/use-viewport";
@@ -176,8 +177,10 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
   const customType = furnitureTypeId ? (objectTypes[furnitureTypeId] ?? null) : null;
   const objectDef = useMemo(() => {
     const def = catalogDef(furnitureType);
-    return customType ? { ...def, key: "custom", name: customType.name, w: customType.w, d: customType.d, h: customType.h } : def;
+    return customType ? { ...def, key: "custom", w: customType.w, d: customType.d, h: customType.h } : def;
   }, [customType, furnitureType]);
+  const tObj = useT("objects");
+  const objectLabel = customType?.name ?? objectName(objectDef.key, tObj);
   const seatPreset = SEAT_PRESET_BY_STYLE[seatStyle];
   const roomList = useMemo(() => Object.values(elements).filter((e): e is RoomEl => e.kind === "room"), [elements]);
   const selectedRoom = useMemo(() => {
@@ -1055,7 +1058,7 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
           })()}
           {overlay.cursor && (tool === "furniture" || libDrag?.kind === "object") && (() => {
             const dragType = libDrag?.kind === "object" && libDrag.typeId ? (objectTypes[libDrag.typeId] ?? null) : null;
-            const def = libDrag?.kind === "object" ? (dragType ? { ...catalogDef("custom"), name: dragType.name, w: dragType.w, d: dragType.d, h: dragType.h } : catalogDef(libDrag.typeKey)) : objectDef;
+            const def = libDrag?.kind === "object" ? (dragType ? { ...catalogDef("custom"), w: dragType.w, d: dragType.d, h: dragType.h } : catalogDef(libDrag.typeKey)) : objectDef;
             const custom = libDrag?.kind === "object" ? dragType : customType;
             return (
               <g style={{ pointerEvents: "none" }} opacity={0.55}>
@@ -1222,8 +1225,8 @@ export function EditorCanvas({ employees, departments, furnitureType, furnitureT
         {tool === "room" && <span className="ml-2 text-info">拖出房间范围（至少 1 × 1 m）· 房间之间可以贴边但不能重叠</span>}
         {tool === "room-add" && <span className="ml-2 text-info">在「{selectedRoom?.name || "房间"}」上再拖一个矩形并入（可做 L 形 / 凹形）</span>}
         {tool === "door" && <span className="ml-2 text-info">移到房间边或墙上点击放置 · 选中后 X 换开向、⇧X 换铰链</span>}
-        {tool === "furniture" && <span className="ml-2 text-info">点击放置：{objectDef.name}（按住 ⇧ 连续放置 · F 打开物件库）</span>}
-        {tool === "seat" && <span className="ml-2 text-info">点击放置：{seatPreset.name}（F 打开物件库换桌型）</span>}
+        {tool === "furniture" && <span className="ml-2 text-info">点击放置：{objectLabel}（按住 ⇧ 连续放置 · F 打开物件库）</span>}
+        {tool === "seat" && <span className="ml-2 text-info">点击放置：{seatPresetName(seatPreset.style, tObj)}（F 打开物件库换桌型）</span>}
         {tool === "zone" && <span className="ml-2 text-info">拖出区域范围</span>}
         {tool === "select" && selection.length > 0 && <span className="ml-2">拖动时自动吸附 · ⌥ 关闭吸附 · ⇧ 锁定方向</span>}
       </div>
