@@ -61,7 +61,7 @@ function hostOf(url: string): string {
 
 export function displayName(preset: string | null, baseUrl: string): string {
   const p = preset ? presetById(preset) : undefined;
-  return p && p.id !== "custom" ? p.name : hostOf(baseUrl) || "模型服务";
+  return p && p.id !== "custom" ? p.name : hostOf(baseUrl) || "AI";
 }
 
 function fromEnv(input: LLMEnvInput): EffectiveConfig {
@@ -135,7 +135,7 @@ export async function loadAiSettingRows(): Promise<StoredAiSetting[]> {
   } catch (e) {
     if (!store.__aiSettingsWarned) {
       store.__aiSettingsWarned = true;
-      console.warn("[llm] 读取 AI 模型设置失败，改用 LLM_* 环境变量：", e instanceof Error ? e.message : e);
+      console.warn("[llm] could not read the AI model settings, falling back to the LLM_* environment variables:", e instanceof Error ? e.message : e);
     }
   }
   store.__aiSettingsCache = { at: Date.now(), rows };

@@ -62,7 +62,9 @@ import * as contextRoute from "@/app/api/assistant/context/route";
 import * as executeRoute from "@/app/api/assistant/execute/route";
 import * as mcpRoute from "@/app/api/mcp/route";
 import { invalidateAiSettings } from "@/lib/llm";
-import { AI_REMINDERS, SOURCE_REPO_URL } from "@/lib/ai/status";
+import { SOURCE_REPO_URL } from "@/lib/ai/status";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
 
 const GUEST = { id: "guest", name: "访客", email: null, employeeNo: null, role: "ADMIN", isActive: true, passwordHash: null, provider: "demo", subject: "guest" };
 const OWNER = { id: "owner", name: "Owner", email: "owner@example.com", employeeNo: null, role: "SUPER_ADMIN", isActive: true, passwordHash: null, provider: "local", subject: "s1" };
@@ -133,7 +135,7 @@ describe("public demo without AI (DEMO_AI unset = off)", () => {
     for (const [name, req, call] of requests) {
       const res = await call(req);
       expect(res.status, name).toBe(403);
-      expect(await res.json(), name).toEqual({ error: "demo_ai_off", message: AI_REMINDERS["demo-off"] });
+      expect(await res.json(), name).toEqual({ error: "demo_ai_off" });
       expect(req.headerReads.filter((n) => n.startsWith("x-ai-")), name).toEqual([]);
       expect(req.bodyRead, name).toBe(false);
     }
@@ -143,7 +145,7 @@ describe("public demo without AI (DEMO_AI unset = off)", () => {
     await control.json();
     expect(control.headerReads).toEqual(["x-ai-key"]);
     expect(control.bodyRead).toBe(true);
-    const context = await contextRoute.GET();
+    const context = await contextRoute.GET(new Request("http://localhost:3000/api/assistant/context"));
     expect(context.status).toBe(403);
     expect(await context.json()).toMatchObject({ error: "demo_ai_off" });
     expect(h.fetch).not.toHaveBeenCalled();
@@ -154,7 +156,8 @@ describe("public demo without AI (DEMO_AI unset = off)", () => {
   it("tells the browser AI is off, without anything about the server's model", async () => {
     const status = await (await statusRoute.GET()).json();
     expect(status).toEqual({ mode: "off", configured: false, vision: false, chat: null, visionModel: null, visionSame: true, canConfigure: false });
-    expect(AI_REMINDERS["demo-off"]).toContain("公开演示不运行 AI");
+    expect(createTranslator("zh", zh)("ai.reminders.demo-off")).toContain("公开演示不运行 AI");
+    expect(zh.errors.code.demo_ai_off).toContain("公开演示不运行 AI");
     expect(SOURCE_REPO_URL).toBe("https://github.com/ejbo/employee-seats");
   });
 

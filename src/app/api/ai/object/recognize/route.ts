@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { prisma } from "@/lib/db";
 import { gateApi } from "@/lib/auth/guards";
 import { ApiError, apiError, parseBody } from "@/lib/api";
+import { translatorForHeaders } from "@/i18n/for-locale";
 import { isLlmTimeout, LLMNetworkError } from "@/lib/llm";
 import { requestAi } from "@/lib/llm/byok";
 import { recognizeObject } from "@/lib/ai/object-recognize";
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
     }
     const body = await parseBody(req, bodySchema);
     const provider = await requestAi(gate.actor, req.headers, "vision", { required: true });
-    const { result } = await recognizeObject({ image: body.image, prompt: body.prompt, previous: body.previous, feedback: body.feedback, signal: req.signal, provider });
+    const { result } = await recognizeObject({ image: body.image, prompt: body.prompt, previous: body.previous, feedback: body.feedback, signal: req.signal, provider, t: translatorForHeaders(req.headers) });
     const spec = toObjectSpec(result, `custom-${Date.now().toString(36)}`);
     return NextResponse.json({ result, spec });
   } catch (e) {

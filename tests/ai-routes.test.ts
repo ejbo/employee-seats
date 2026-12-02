@@ -89,7 +89,8 @@ import * as objectRoute from "@/app/api/ai/object/recognize/route";
 import { invalidateAiSettings, currentLLMConfig } from "@/lib/llm";
 import { GUEST_PRESETS, officialAddresses } from "@/lib/llm/byok-shared";
 import { sealSecret } from "@/lib/llm/secret";
-import { AI_BUSY, AI_REMINDERS } from "@/lib/ai/status";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
 
 const GUEST = { id: "guest", name: "访客", email: null, employeeNo: null, role: "ADMIN", isActive: true, passwordHash: null, provider: "demo", subject: "guest" };
 const OWNER = { id: "owner", name: "Owner", email: "owner@example.com", employeeNo: null, role: "SUPER_ADMIN", isActive: true, passwordHash: null, provider: "local", subject: "s1" };
@@ -259,7 +260,7 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
     ];
     for (const res of noKey) {
       expect(res.status).toBe(503);
-      expect(await res.json()).toMatchObject({ error: "ai_not_configured", message: AI_REMINDERS["guest-key"] });
+      expect(await res.json()).toMatchObject({ error: "ai_not_configured", message: createTranslator("zh", zh)("ai.reminders.guest-key") });
     }
     expect(h.fetch).not.toHaveBeenCalled();
     h.fetch.mockResolvedValue(reply('{"message":"你好","tool":null}'));
@@ -299,7 +300,7 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
     // 第三个（另一个 IP，每小时的次数还很多）：全站已满，直接请稍后再试，不排队、不出站
     const third = await chatRoute.POST(json({ message: "三" }, "POST", byok({}, "198.51.100.23")));
     expect(third.status).toBe(429);
-    expect(await third.json()).toMatchObject({ error: "ai_busy", message: AI_BUSY });
+    expect(await third.json()).toMatchObject({ error: "ai_busy" });
     // 连接检查也占名额
     const connect = await byokRoute.POST(json({ preset: "openai" }, "POST", { "x-ai-key": GUEST_KEY, "cf-connecting-ip": "198.51.100.24" }));
     expect(connect.status).toBe(429);

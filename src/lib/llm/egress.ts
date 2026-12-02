@@ -3,15 +3,39 @@
  * 本机与私有网段直连）。失败信息里写清端点、路线与 errno。
  */
 import { fetch as undiciFetch } from "undici";
+import type { Translator } from "@/i18n/core";
 import { egressFor } from "@/lib/net/proxy";
 import { isLlmCancellation } from "./limits";
 
+/** 网络层失败的事实（端点、路线、errno）；给人看的话由 describe(t) 按请求的语言生成。 */
+export interface LLMNetworkFailure {
+  endpoint: string;
+  via: "proxy" | "direct";
+  proxy?: string;
+  code: string;
+  detail: string;
+}
+
 export class LLMNetworkError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  constructor(
+    message: string,
+    options?: { cause?: unknown },
+    public readonly failure?: LLMNetworkFailure,
+  ) {
     super(message, options);
     this.name = "LLMNetworkError";
   }
+
+  /** 按语言重写报错（调用方拿到 t 之后：providers / discover）。 */
+  describe(t: Translator): string {
+    const f = this.failure;
+    if (!f) return this.message;
+    const route = f.via === "proxy" ? t("ai.server.viaProxy", { proxy: f.proxy ?? "" }) : t("ai.server.direct");
+    const hint = f.via === "proxy" ? t("ai.server.hintProxy") : f.code === "ENOTFOUND" || f.code === "EAI_AGAIN" ? t("ai.server.hintDns") : t("ai.server.hintDirect");
+    return t("ai.server.network", { route, endpoint: f.endpoint, detail: `${f.code ? `${f.code} ` : ""}${f.detail}`, hint });
+  }
 }
+
 
 function endpointOf(url: string): string {
   try {
@@ -37,14 +61,10 @@ export const llmFetch: typeof fetch = (async (input: Parameters<typeof fetch>[0]
     const cause = err?.cause instanceof Error ? (err.cause as NodeJS.ErrnoException) : undefined;
     const code = err?.code ?? cause?.code ?? "";
     const detail = [err?.message, cause?.message].filter(Boolean).join(" ← ");
-    const route = eg.via === "proxy" ? `经代理 ${eg.proxyUri}` : "直连";
-    const hint =
-      eg.via === "proxy"
-        ? "自建模型不要走代理：把它的主机加进 NO_PROXY"
-        : code === "ENOTFOUND" || code === "EAI_AGAIN"
-          ? "无法解析域名；若本机需经代理访问外网，请设置 HTTPS_PROXY"
-          : "检查模型地址与端口是否可从本机直接访问";
     console.error("[llm] request failed", { url, via: eg.via, proxy: eg.proxyUri, code, detail });
-    throw new LLMNetworkError(`调用模型失败（${route} ${endpointOf(url)}）：${code ? `${code} ` : ""}${detail}。${hint}`, { cause: e });
+    const failure: LLMNetworkFailure = { endpoint: endpointOf(url), via: eg.via === "proxy" ? "proxy" : "direct", proxy: eg.proxyUri ?? undefined, code, detail };
+    // 默认英文（日志）；到了有语言的地方再 localizeNetworkError
+    const route = failure.via === "proxy" ? `via proxy ${failure.proxy ?? ""}` : "direct";
+    throw new LLMNetworkError(`Model request failed (${route} ${failure.endpoint}): ${code ? `${code} ` : ""}${detail}`, { cause: e }, failure);
   }
 }) as typeof fetch;

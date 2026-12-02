@@ -2,7 +2,9 @@
 
 import { Loader2 } from "lucide-react";
 import type { AiModelSummary, AiStatus } from "@/lib/ai/status";
+import { providerName } from "@/lib/llm/presets";
 import { useAiStatus } from "@/hooks/use-ai-status";
+import { useT } from "@/i18n/client";
 import { AiSettings } from "./ai-settings";
 import { AiReminderLine } from "./ai-reminder";
 import { GuestKeySettings } from "./guest-key";
@@ -15,12 +17,13 @@ import { ProviderMark } from "./model-picker";
  * 公开演示的访客 = 自带 key（DEMO_AI=byok）或一句「公开演示不运行 AI」+ 源码链接（DEMO_AI=off，默认）。
  */
 export function AiDialogBody() {
+  const t = useT("ai");
   const { ai, error } = useAiStatus();
-  if (error && !ai) return <p className="text-sm text-danger">{describe(error, "加载失败")}</p>;
+  if (error && !ai) return <p className="text-sm text-danger">{describe(error, t, t("dialog.loadFailed"))}</p>;
   if (!ai) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> 载入中…
+        <Loader2 className="h-4 w-4 animate-spin" /> {t("dialog.loading")}
       </div>
     );
   }
@@ -31,36 +34,39 @@ export function AiDialogBody() {
 }
 
 function ReadOnly({ status }: { status: AiStatus }) {
-  if (!status.chat && (status.visionSame || !status.visionModel)) return <p className="text-sm text-muted-foreground">尚未配置，请联系管理员。</p>;
+  const t = useT("ai.dialog");
+  if (!status.chat && (status.visionSame || !status.visionModel)) return <p className="text-sm text-muted-foreground">{t("notConfigured")}</p>;
   return (
     <dl className="divide-y divide-border border-y border-border text-sm">
-      <Row label="主模型" model={status.chat} />
+      <Row label={t("chat")} model={status.chat} />
       {status.visionSame ? (
         <div className="flex items-center gap-3 py-2.5">
-          <dt className="w-20 shrink-0 text-muted-foreground">识图模型</dt>
-          <dd>同主模型</dd>
+          <dt className="w-24 shrink-0 text-muted-foreground">{t("vision")}</dt>
+          <dd>{t("sameAsChat")}</dd>
         </div>
       ) : (
-        <Row label="识图模型" model={status.visionModel} />
+        <Row label={t("vision")} model={status.visionModel} />
       )}
     </dl>
   );
 }
 
 function Row({ label, model }: { label: string; model: AiModelSummary | null }) {
+  const t = useT("ai");
+  const name = model ? providerName(model.preset, model.name, t) : "";
   return (
     <div className="flex items-center gap-3 py-2.5">
-      <dt className="w-20 shrink-0 text-muted-foreground">{label}</dt>
+      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
       {model ? (
         <dd className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="flex min-w-0 items-center gap-2.5">
-            <ProviderMark preset={model.preset} name={model.name} className="h-7 w-7" />
-            <span className="truncate font-medium">{model.name}</span>
+            <ProviderMark preset={model.preset} name={name} className="h-7 w-7" />
+            <span className="truncate font-medium">{name}</span>
           </span>
           <span className="max-w-60 truncate rounded-md bg-muted px-2.5 py-1 font-mono text-xs">{model.model}</span>
         </dd>
       ) : (
-        <dd className="text-muted-foreground">未配置</dd>
+        <dd className="text-muted-foreground">{t("dialog.unset")}</dd>
       )}
     </div>
   );

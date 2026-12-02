@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
-import { AI_ENTRY } from "@/lib/ai/status";
+import { useT } from "@/i18n/client";
 import { useAiDialog } from "@/stores/ai-dialog-store";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,13 +20,15 @@ const AiDialogBody = dynamic(() => import("./ai-dialog-body").then((m) => m.AiDi
  * 公开演示的访客看到自带 key 表单或「公开演示不运行 AI」。别处需要 AI 时只放一句话指回这里。
  */
 export function AiModelButton() {
+  const t = useT("ai");
+  const entry = t("entry");
   const open = useAiDialog((s) => s.open);
   const setOpen = useAiDialog((s) => s.setOpen);
   return (
     <>
-      <Button variant="ghost" size="sm" className="gap-1.5 px-2" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={AI_ENTRY} title={AI_ENTRY} data-ai-entry>
+      <Button variant="ghost" size="sm" className="gap-1.5 px-2" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={entry} title={entry} data-ai-entry>
         <Sparkles className="h-4 w-4" />
-        <span className="hidden sm:inline">{AI_ENTRY}</span>
+        <span className="hidden sm:inline">{entry}</span>
       </Button>
       <Suspense fallback={null}>
         <OpenFromUrl />
@@ -36,7 +38,7 @@ export function AiModelButton() {
           <DialogHeader className="px-6 pb-4 pt-5">
             <DialogTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4" />
-              {AI_ENTRY}
+              {entry}
             </DialogTitle>
           </DialogHeader>
           <div className="thin-scrollbar min-h-0 overflow-y-auto px-6 pb-6">{open && <AiDialogBody />}</div>

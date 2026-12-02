@@ -9,7 +9,14 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import OldAiSettingsLink from "@/app/(app)/admin/ai/page";
-import { AI_ENTRY, AI_REMINDERS, SOURCE_MARK, aiReminderKind } from "@/lib/ai/status";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { aiReminderKind, SOURCE_REPO_URL } from "@/lib/ai/status";
+import { I18nProvider } from "@/i18n/client";
+import { AiReminderLine } from "@/components/ai-settings/ai-reminder";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
+import { en } from "@/i18n/messages/en";
 import { knownTextOnly } from "@/lib/llm/presets";
 
 const SRC = join(__dirname, "..", "src");
@@ -55,8 +62,9 @@ describe("the old /admin/ai page", () => {
 describe("one entry point", () => {
   it("sits in the top bar right next to the theme toggle", () => {
     expect(read("components/shell/top-bar.tsx")).toMatch(/<AiModelButton \/>\s*<ThemeToggle \/>/);
-    expect(read("components/ai-settings/ai-button.tsx")).toContain("AI_ENTRY");
-    expect(AI_ENTRY).toBe("AI 模型");
+    expect(read("components/ai-settings/ai-button.tsx")).toContain('t("entry")');
+    expect(zh.ai.entry).toBe("AI 模型");
+    expect(en.ai.entry).toBe("AI models");
   });
 
   it("is the only place that renders AI settings or a key form", () => {
@@ -84,8 +92,28 @@ describe("the one-line reminder", () => {
     expect(aiReminderKind({ mode: "server", canConfigure: false })).toBe("ask-admin");
     expect(aiReminderKind({ mode: "byok", canConfigure: false })).toBe("guest-key");
     expect(aiReminderKind({ mode: "off", canConfigure: false })).toBe("demo-off");
-    for (const kind of ["setup", "ask-admin", "guest-key"] as const) expect(AI_REMINDERS[kind]).toContain(`顶栏「${AI_ENTRY}」`);
-    expect(AI_REMINDERS["demo-off"]).toContain(SOURCE_MARK);
+    const t = createTranslator("zh", zh);
+    // 服务端的报错用普通 t（标签只留文字）；界面用 t.rich 把 <entry> 渲染成打开对话框的按钮
+    for (const kind of ["setup", "ask-admin", "guest-key"] as const) {
+      expect(t(`ai.reminders.${kind}`)).toContain(`顶栏「${zh.ai.entry}」`);
+      expect(zh.ai.reminders[kind]).toContain(`<entry>${zh.ai.entry}</entry>`);
+      expect(en.ai.reminders[kind]).toContain(`<entry>${en.ai.entry}</entry>`);
+    }
+    expect(zh.ai.reminders["demo-off"]).toContain("<source>");
+    expect(en.ai.reminders["demo-off"]).toContain("<source>");
+  });
+});
+
+describe("the reminder in each language", () => {
+  const render = (locale: "zh" | "en", kind: "setup" | "demo-off") =>
+    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: locale === "zh" ? zh : en } as Parameters<typeof I18nProvider>[0], createElement(AiReminderLine, { kind })));
+  it("turns 「AI 模型」 into the button that opens the dialog, and the demo line into a source link", () => {
+    expect(render("zh", "setup")).toContain(`顶栏「<button type="button"`);
+    expect(render("zh", "setup")).toContain(`>${zh.ai.entry}</button>」里设置`);
+    expect(render("en", "setup")).toContain(`>${en.ai.entry}</button> at the top`);
+    expect(render("en", "demo-off")).toContain(`href="${SOURCE_REPO_URL}"`);
+    expect(render("en", "demo-off")).toContain(">Get the source</a>");
+    expect(render("zh", "demo-off")).toContain(">下载源码</a>");
   });
 });
 

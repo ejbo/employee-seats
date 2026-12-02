@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api";
+import type { Translator } from "@/i18n/core";
+import { translatorFor } from "@/i18n/for-locale";
 import { env } from "@/lib/env";
 import type { Actor } from "@/lib/auth/guards";
 import { effectiveOfficeRank, isAdmin } from "@/lib/permissions";
@@ -37,49 +39,49 @@ const planSchema = z.discriminatedUnion("kind", [
 /**
  * 每次读写前（含执行事务内）重新核对账号与办公室授权：停用账号、撤销授权立即生效。rank 默认 MANAGER。
  * 演示访客（只能经助手、带自己的 key 来；MCP 不对访客开放）按办公室归属收窄，与界面相同（demo/mode.ts）：
- * 示例办公室可编辑、自己建的可管理、别人建的只读。
+ * 示例办公室可编辑、自己建的可管理、别人建的只读。t = 请求的语言（报错直接给人看；缺省为默认语言）。
  */
-export async function requireOffice(db: Db, actor: Actor, officeId: string, rank = 2) {
+export async function requireOffice(db: Db, actor: Actor, officeId: string, rank = 2, t: Translator = translatorFor()) {
   const user = await db.user.findUnique({ where: { id: actor.id }, select: { isActive: true, role: true, provider: true, subject: true } });
   if (!user?.isActive) throw new ApiError(401, "unauthenticated");
   if (actor.guest || isGuestAccount(user)) {
     const office = await db.office.findUnique({ where: { id: officeId }, select: { createdById: true, description: true } });
     if (!office) throw new ApiError(404, "not_found");
-    if (guestOfficeCapabilities(guestOfficeAccess(office, actor.id)).rank < rank) throw new ApiError(403, "forbidden", { message: "演示中这个办公室只读：示例办公室和你自己建的办公室可以修改" });
+    if (guestOfficeCapabilities(guestOfficeAccess(office, actor.id)).rank < rank) throw new ApiError(403, "forbidden", { message: t("assistant.server.demoReadOnly") });
     return;
   }
   const grant = isAdmin(user.role) ? null : await db.officePermission.findUnique({ where: { userId_officeId: { userId: actor.id, officeId } } });
-  if (effectiveOfficeRank(user.role, grant?.role) < rank) throw new ApiError(403, "forbidden", { message: "没有该办公室的操作权限" });
+  if (effectiveOfficeRank(user.role, grant?.role) < rank) throw new ApiError(403, "forbidden", { message: t("assistant.server.noOfficeAccess") });
 }
-async function rosterState(db: Db, actor: Actor, input: z.infer<typeof rosterInput>) {
-  await requireOffice(db, actor, input.officeId);
+async function rosterState(db: Db, actor: Actor, input: z.infer<typeof rosterInput>, t: Translator) {
+  await requireOffice(db, actor, input.officeId, 2, t);
   const snapshot = await loadImportSnapshot(db, input.officeId);
   // Sort before hashing: database row order is not stable.
   snapshot.seats.sort((a, b) => a.id.localeCompare(b.id));
   snapshot.employees.sort((a, b) => a.id.localeCompare(b.id));
   snapshot.departmentNames.sort();
-  const diff = computeImportDiff({ ...input, snapshot, actorIsAdmin: isAdmin(actor.role) && !actor.guest });
+  const diff = computeImportDiff({ ...input, snapshot, actorIsAdmin: isAdmin(actor.role) && !actor.guest, t: translatorFor(t.locale, "import") });
   const touched = new Set(input.rows.map((r) => accountMatchKey(r.employeeNo)));
   const sourceOffices = new Set(snapshot.employees.filter((e) => touched.has(e.employeeKey) && e.seat).map((e) => e.seat!.officeId));
-  for (const officeId of sourceOffices) await requireOffice(db, actor, officeId);
+  for (const officeId of sourceOffices) await requireOffice(db, actor, officeId, 2, t);
   return { diff, snapshot, stateHash: hash(snapshot) };
 }
-async function moveState(db: Db, actor: Actor, input: z.infer<typeof moveInputSchema>) {
+async function moveState(db: Db, actor: Actor, input: z.infer<typeof moveInputSchema>, t: Translator) {
   const [source, target] = await Promise.all([db.floor.findUnique({ where: { id: input.sourceFloorId } }), db.floor.findUnique({ where: { id: input.targetFloorId } })]);
   if (!source || !target) throw new ApiError(404, "not_found");
-  await requireOffice(db, actor, source.officeId);
-  await requireOffice(db, actor, target.officeId);
+  await requireOffice(db, actor, source.officeId, 2, t);
+  await requireOffice(db, actor, target.officeId, 2, t);
   const [employees, targets] = await Promise.all([
     db.employee.findMany({ where: { isActive: true, seat: { floorId: source.id }, ...(input.department ? { department: { name: input.department } } : {}) }, select: { id: true, employeeNo: true, name: true, seat: { select: { id: true, code: true } } }, orderBy: { id: "asc" }, take: 2001 }),
     db.seat.findMany({ where: { floorId: target.id }, select: { id: true, code: true, status: true, employeeId: true }, orderBy: { id: "asc" } }),
   ]);
-  if (employees.length > 2000) throw new ApiError(400, "too_many_rows", { message: "单次搬迁最多 2000 人，请按部门分批" });
+  if (employees.length > 2000) throw new ApiError(400, "too_many_rows", { message: t("assistant.server.tooManyPeople", { max: "2000" }) });
   const keys = input.employeeNos?.map(accountMatchKey);
   if (keys && new Set(keys).size !== keys.length) throw new ApiError(400, "duplicate_employee");
   const chosen = keys ? keys.map((key) => employees.find((e) => accountMatchKey(e.employeeNo) === key)) : employees;
-  if (chosen.some((e) => !e)) throw new ApiError(400, "employee_not_on_source_floor", { message: "部分工号不在来源楼层或部门，请核对范围" });
+  if (chosen.some((e) => !e)) throw new ApiError(400, "employee_not_on_source_floor", { message: t("assistant.server.notOnSourceFloor") });
   const people = chosen.filter((e): e is (typeof employees)[number] => !!e).map((e) => ({ id: e.id, name: e.name, employeeNo: e.employeeNo, seatId: e.seat!.id, code: e.seat!.code }));
-  const plan = planMove(people, targets, input.targetSeatCodes);
+  const plan = planMove(people, targets, input.targetSeatCodes, translatorFor(t.locale, "assistant"));
   return { ...plan, source, target, stateHash: hash({ people, targets }) };
 }
 function proposal(actor: Actor, view: AssistantProposal, payload: z.infer<typeof planSchema>): AssistantProposal {
@@ -92,23 +94,25 @@ export const toolSchemas = {
   list_seats: z.object({ floorId: id, freeOnly: z.boolean().default(false), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(500).default(200) }),
   preview_roster: rosterInput,
   preview_move: moveInputSchema,
-  export_seats: z.object({ officeId: id.optional(), floorId: id.optional() }).refine((v) => v.officeId || v.floorId, "指定办公室或楼层"),
+  export_seats: z.object({ officeId: id.optional(), floorId: id.optional() }).refine((v) => v.officeId || v.floorId, "Specify an office or a floor"),
   recognize_floorplan: z.object({ floorId: id, image: z.object({ mime: z.enum(["image/jpeg", "image/png", "image/webp"]), base64: z.string().min(100).max(12_000_000) }), hints: z.string().max(500).optional(), pass: z.enum(["layout", "workstations"]).optional() }),
   preview_layout: layoutInput,
 };
 export type AssistantTool = keyof typeof toolSchemas;
+/** 工具说明：给模型与 MCP 客户端看（英文，不随界面语言变）。 */
 export const toolDescriptions: Record<AssistantTool, string> = {
-  list_offices: "列出办公室、楼层及当前用户可操作范围。先用真实 ID 确认范围。",
-  find_employees: "按姓名/工号、楼层或部门查询员工；结果含当前工位，不修改数据。",
-  list_seats: "分页查询指定楼层工位；freeOnly 只返回可用空位。",
-  preview_roster: "预览花名册导入/员工调整。默认 merge 保留未提及字段和人员；replace 会释放表外占用者。不执行写入。",
-  preview_move: "预览整层/部门/指定工号跨楼层或办公室搬迁。源和目标均需 MANAGER 权限；不挤出他人。指定 targetSeatCodes 时按 employeeNos 顺序对应，否则按自然编号匹配空位。",
-  export_seats: "导出办公室或楼层座位表为 Excel 文件。",
-  recognize_floorplan: "识别户型图的房间、工位区、桌面编号及朝向；坐标归一化到 0–1000。只识别，不写入。",
-  preview_layout: "按确认的真实比例将识别结果转换为可编辑布局，预览追加房间/区域/工位；不自动覆写已有工位。",
+  list_offices: "List offices, their floors and what the current user may change. Use it first to get real IDs.",
+  find_employees: "Find employees by name / employee number, floor or department; results include their current seat. Read-only.",
+  list_seats: "List a floor's seats, paged; freeOnly returns only free, assignable seats.",
+  preview_roster: "Preview a roster import / employee changes. merge (default) keeps fields and people not mentioned; replace unseats people missing from the list. Writes nothing.",
+  preview_move: "Preview moving a whole floor, a department or given employee numbers to another floor or office. Needs MANAGER on both source and target; never displaces others. With targetSeatCodes, codes map to employeeNos in order; otherwise free seats are matched in natural code order.",
+  export_seats: "Export an office's or floor's seating chart as an Excel file.",
+  recognize_floorplan: "Recognize a floor plan image: rooms, seating areas, desk codes and orientation; coordinates normalized to 0–1000. Recognition only, writes nothing.",
+  preview_layout: "Turn a recognition result into an editable layout at the confirmed real scale and preview the rooms / zones / seats to add; never overwrites existing seats.",
 };
 
-export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
+/** t：请求的语言（预览卡片与报错直接给人看；缺省为默认语言）。 */
+export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: unknown, signal?: AbortSignal, t: Translator = translatorFor()): Promise<Record<string, unknown>> {
   if (name === "list_offices") {
     const offices = await prisma.office.findMany({ select: { id: true, name: true, city: true, region: true, createdById: true, description: true, floors: { select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }, permissions: { where: { userId: actor.id }, select: { role: true } } }, orderBy: [{ region: "asc" }, { city: "asc" }, { sortOrder: "asc" }, { name: "asc" }] });
     const rank = (o: (typeof offices)[number]) => (actor.guest ? guestOfficeCapabilities(guestOfficeAccess(o, actor.id)).rank : effectiveOfficeRank(actor.role, o.permissions[0]?.role));
@@ -126,12 +130,15 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
     return { seats: seats.slice(0, input.limit), hasMore: seats.length > input.limit };
   }
   if (name === "preview_roster") {
-    const input = rosterInput.parse(raw), state = await rosterState(prisma, actor, input), d = state.diff;
-    return { proposal: proposal(actor, { kind: "roster", title: input.mode === "replace" ? "全量替换座位表" : "合并花名册与工位", summary: { ...d.summary }, errors: d.errors.map((e) => `第 ${e.rowNo} 行：${e.message}`), warnings: d.warnings.map((e) => e.message), changes: [...d.changes.map((c) => ({ name: `${c.name} ${c.employeeNo}`, from: c.from ? `${c.from.floorName} ${c.from.code}` : "", to: c.seatCode ?? "保持原工位", detail: [({ create: "新建", update: "更新", reactivate: "复职", deactivate: "离职", unchanged: "信息不变", none: "" })[c.employee], ...Object.entries(input.rows.find((r) => r.rowNo === c.rowNo) ?? {}).filter(([k, v]) => ["name", "department", "team", "title", "email", "phone", "note", "status"].includes(k) && v).map(([k, v]) => `${({ name: "姓名", department: "部门", team: "团队", title: "职位", email: "邮箱", phone: "电话", note: "备注", status: "状态" } as Record<string, string>)[k]}：${v}`)].filter(Boolean).join(" · ") })), ...d.unassigns.map((u) => ({ name: `${u.name} ${u.employeeNo}`, from: `${u.floorName} ${u.code}`, to: "未落座", detail: u.reason }))] }, { kind: "roster", input, expectedHash: d.hash, stateHash: state.stateHash }) };
+    const input = rosterInput.parse(raw), state = await rosterState(prisma, actor, input, t), d = state.diff;
+    const action = (a: (typeof d.changes)[number]["employee"]) => (a === "none" ? "" : t(`assistant.preview.action.${a}`));
+    const fieldNames = ["name", "department", "team", "title", "email", "phone", "note", "status"] as const;
+    const fields = (row: Record<string, unknown>) => fieldNames.filter((k) => row[k]).map((k) => t("assistant.preview.fieldValue", { field: t(`assistant.preview.field.${k}`), value: String(row[k]) }));
+    return { proposal: proposal(actor, { kind: "roster", title: input.mode === "replace" ? t("assistant.preview.rosterReplace") : t("assistant.preview.rosterMerge"), summary: { ...d.summary }, errors: d.errors.map((e) => t("assistant.preview.rowError", { row: e.rowNo, message: e.message })), warnings: d.warnings.map((e) => e.message), changes: [...d.changes.map((c) => ({ name: `${c.name} ${c.employeeNo}`, from: c.from ? `${c.from.floorName} ${c.from.code}` : "", to: c.seatCode ?? t("assistant.preview.keepSeat"), detail: [action(c.employee), ...fields(input.rows.find((r) => r.rowNo === c.rowNo) ?? {})].filter(Boolean).join(" · ") })), ...d.unassigns.map((u) => ({ name: `${u.name} ${u.employeeNo}`, from: `${u.floorName} ${u.code}`, to: t("assistant.preview.unseated"), detail: t(`import.reason.${u.reason}`) }))] }, { kind: "roster", input, expectedHash: d.hash, stateHash: state.stateHash }) };
   }
   if (name === "preview_move") {
-    const input = moveInputSchema.parse(raw), state = await moveState(prisma, actor, input);
-    return { proposal: proposal(actor, { kind: "move", title: `${state.source.name} → ${state.target.name} 批量搬迁`, summary: { employees: state.assignments.length }, errors: state.errors, warnings: [], changes: state.assignments.map((a) => ({ name: `${a.name} ${a.employeeNo}`, from: `${state.source.name} ${a.fromCode}`, to: `${state.target.name} ${a.toCode}` })) }, { kind: "move", input, stateHash: state.stateHash }) };
+    const input = moveInputSchema.parse(raw), state = await moveState(prisma, actor, input, t);
+    return { proposal: proposal(actor, { kind: "move", title: t("assistant.preview.moveTitle", { from: state.source.name, to: state.target.name }), summary: { employees: state.assignments.length }, errors: state.errors, warnings: [], changes: state.assignments.map((a) => ({ name: `${a.name} ${a.employeeNo}`, from: `${state.source.name} ${a.fromCode}`, to: `${state.target.name} ${a.toCode}` })) }, { kind: "move", input, stateHash: state.stateHash }) };
   }
   if (name === "export_seats") {
     const input = toolSchemas.export_seats.parse(raw);
@@ -145,16 +152,17 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
     const input = toolSchemas.recognize_floorplan.parse(raw);
     const floor = await prisma.floor.findUnique({ where: { id: input.floorId } });
     if (!floor) throw new ApiError(404, "not_found");
-    await requireOffice(prisma, actor, floor.officeId);
-    if (!(await isLLMConfigured("vision"))) throw notConfiguredFor(actor);
+    await requireOffice(prisma, actor, floor.officeId, 2, t);
+    if (!(await isLLMConfigured("vision"))) throw notConfiguredFor(actor, t);
     const started = Date.now();
-    const { result } = await recognizeFloorPlan({ ...input, signal });
+    const { result } = await recognizeFloorPlan({ ...input, signal, t });
     await writeAudit(prisma, actor, {
       action: "floorplan.recognize",
       targetType: "floor",
       targetId: floor.id,
       officeId: floor.officeId,
       floorId: floor.id,
+      // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
       summary: `识别楼层 ${floor.name} 的户型图：${result.rooms.length} 个房间、${result.workstations?.length ?? 0} 个工位（${Math.round((Date.now() - started) / 1000)}s）`,
     });
     return { result };
@@ -163,25 +171,26 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
     const input = layoutInput.parse(raw);
     const floor = await prisma.floor.findUnique({ where: { id: input.floorId }, include: { seats: { select: { code: true } } } });
     if (!floor) throw new ApiError(404, "not_found");
-    await requireOffice(prisma, actor, floor.officeId);
-    const generated = toFloorElements(input.recognized, { cmPerUnit: input.cmPerUnit, aspect: input.aspect, gridSize: floor.gridSize });
+    await requireOffice(prisma, actor, floor.officeId, 2, t);
+    const generated = toFloorElements(input.recognized, { cmPerUnit: input.cmPerUnit, aspect: input.aspect, gridSize: floor.gridSize, t: translatorFor(t.locale, "ai") });
     const ops: z.infer<typeof layoutSaveSchema>["ops"] = [];
     const errors: string[] = [];
     const codes = new Set(floor.seats.map((s) => s.code));
     const decor = parseDecor(floor.decor);
     for (const el of generated.elements) {
-      if (el.kind === "seat") { if (codes.has(el.code)) errors.push(`本楼层已有工位 ${el.code}`); ops.push({ type: "seat.upsert", seat: el }); }
+      if (el.kind === "seat") { if (codes.has(el.code)) errors.push(t("assistant.preview.seatExists", { code: el.code })); ops.push({ type: "seat.upsert", seat: el }); }
       else if (el.kind === "zone") ops.push({ type: "zone.upsert", zone: el });
       else decor.elements.push(el);
     }
     ops.push({ type: "decor.set", decor }, { type: "floor.patch", patch: { width: Math.max(floor.width, generated.width), height: Math.max(floor.height, generated.height) } });
     const body = layoutSaveSchema.parse({ baseVersion: floor.version, ops });
-    return { proposal: proposal(actor, { kind: "layout", title: `导入 ${floor.name} 户型与工位`, summary: { elements: generated.elements.length, provisionalCodes: generated.provisionalCodes, skippedSeats: generated.skippedSeats }, errors, warnings: generated.warnings, changes: generated.elements.map((e) => ({ name: e.kind === "seat" ? e.code : "name" in e ? e.name : e.kind, from: "", to: "新建" })) }, { kind: "layout", floorId: floor.id, body }) };
+    return { proposal: proposal(actor, { kind: "layout", title: t("assistant.preview.layoutTitle", { floor: floor.name }), summary: { elements: generated.elements.length, provisionalCodes: generated.provisionalCodes, skippedSeats: generated.skippedSeats }, errors, warnings: generated.warnings, changes: generated.elements.map((e) => ({ name: e.kind === "seat" ? e.code : "name" in e ? e.name : e.kind, from: "", to: t("assistant.preview.create") })) }, { kind: "layout", floorId: floor.id, body }) };
   }
   throw new ApiError(400, "unknown_tool");
 }
 
-export async function executeProposal(actor: Actor, token: string) {
+/** t：请求的语言（报错直接给人看；缺省为默认语言）。 */
+export async function executeProposal(actor: Actor, token: string, t: Translator = translatorFor()) {
   let envelope;
   try { envelope = verifyProposal(token, actor.id, env.AUTH_SECRET); } catch (e) { throw new ApiError(400, e instanceof Error ? e.message : "invalid_proposal"); }
   const plan = planSchema.parse(envelope.payload);
@@ -191,23 +200,25 @@ export async function executeProposal(actor: Actor, token: string) {
     if (receipt) return { alreadyApplied: true, result: receipt.after };
     let result: unknown;
     if (plan.kind === "roster") {
-      const state = await rosterState(tx, actor, plan.input);
-      if (state.stateHash !== plan.stateHash) throw new ApiError(409, "preview_stale", { message: "数据已变化，请重新预览" });
+      const state = await rosterState(tx, actor, plan.input, t);
+      if (state.stateHash !== plan.stateHash) throw new ApiError(409, "preview_stale", { message: t("assistant.server.stale") });
       result = await applyImportInTransaction(tx, actor, { ...plan.input, expectedHash: plan.expectedHash });
     } else if (plan.kind === "layout") {
       const floor = await tx.floor.findUnique({ where: { id: plan.floorId } });
       if (!floor) throw new ApiError(404, "not_found");
-      await requireOffice(tx, actor, floor.officeId);
+      await requireOffice(tx, actor, floor.officeId, 2, t);
       result = await applyLayoutInTransaction(tx, actor, plan.floorId, plan.body);
     } else {
-      const state = await moveState(tx, actor, plan.input);
-      if (state.stateHash !== plan.stateHash || state.errors.length) throw new ApiError(409, "preview_stale", { message: "工位或员工已变化，请重新预览" });
+      const state = await moveState(tx, actor, plan.input, t);
+      if (state.stateHash !== plan.stateHash || state.errors.length) throw new ApiError(409, "preview_stale", { message: t("assistant.server.seatsStale") });
       const changed = state.assignments.filter((a) => a.fromId !== a.toId);
       await tx.seat.updateMany({ where: { id: { in: changed.map((a) => a.fromId) } }, data: { employeeId: null } });
       for (const a of changed) await tx.seat.update({ where: { id: a.toId }, data: { employeeId: a.employeeId } });
+      // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
       await writeAuditMany(tx, actor, changed.map((a) => ({ action: "seat.move", targetType: "seat", targetId: a.toId, officeId: state.target.officeId, floorId: state.target.id, before: { employeeId: a.employeeId, seatId: a.fromId, officeId: state.source.officeId, floorId: state.source.id, code: a.fromCode }, after: { employeeId: a.employeeId, seatId: a.toId, code: a.toCode }, summary: `${a.name} 从 ${state.source.name} ${a.fromCode} 搬到 ${state.target.name} ${a.toCode}`, batchId: envelope.nonce })));
       result = { moved: changed.length };
     }
+    // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
     await tx.auditLog.create({ data: { id: receiptId, actorId: actor.id, actorLabel: actorLabel(actor), actorName: actor.name, action: "assistant.execute", targetType: "proposal", targetId: envelope.nonce, summary: `执行助手预览：${({ roster: "花名册调整", move: "批量搬迁", layout: "导入户型与工位" } as const)[plan.kind]}`, after: result as Prisma.InputJsonValue, batchId: envelope.nonce } });
     return { alreadyApplied: false, result };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60_000, maxWait: 10_000 });

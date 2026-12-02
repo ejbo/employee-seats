@@ -32,6 +32,7 @@ export const generatedObjectSchema = z.object({
 });
 export type GeneratedObject = z.infer<typeof generatedObjectSchema>;
 
+// i18n-exempt: prompt sent to the model
 export const OBJECT_SYSTEM_PROMPT = `你是办公家具建模助手。用户会给你一张家具 / 物件的照片（可能还有文字要求），请用一组简单几何体把它拼成一个参数化 3D 模型，输出 JSON。
 
 坐标与单位：厘米；y 向上；原点在物件脚印（俯视占地矩形）的中心、地面高度 0；每个部件的 pos 是该部件的中心。

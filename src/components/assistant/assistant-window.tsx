@@ -3,6 +3,7 @@
 import { Loader2, Sparkles } from "lucide-react";
 import { useAssistantWindow } from "@/stores/assistant-window-store";
 import { useAiStatus } from "@/hooks/use-ai-status";
+import { useT } from "@/i18n/client";
 import { FloatingWindow } from "@/components/ui/floating-window";
 import { AiReminder } from "@/components/ai-settings/ai-reminder";
 import { AssistantChat } from "./assistant-panel";
@@ -14,6 +15,7 @@ import { AssistantChat } from "./assistant-panel";
 export function AssistantWindow({ onClosed }: { onClosed: () => void }) {
   const { open, minimized, rect, focusRequest, close, setMinimized, setRect } = useAssistantWindow();
   const { ai, chat, headers } = useAiStatus(open);
+  const t = useT("assistant");
 
   return (
     <FloatingWindow
@@ -31,7 +33,7 @@ export function AssistantWindow({ onClosed }: { onClosed: () => void }) {
       title={
         <>
           <Sparkles className="h-4 w-4 shrink-0" />
-          AI 助手
+          {t("title")}
         </>
       }
     >

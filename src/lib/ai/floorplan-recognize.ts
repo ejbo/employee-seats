@@ -1,9 +1,11 @@
 /** 调用视觉模型识别户型图（服务端）。纯函数部分见 ./floorplan.ts。 */
+import type { Translator } from "@/i18n/core";
 import { getProvider } from "@/lib/llm";
 import type { LLMPart, LLMProvider } from "@/lib/llm";
 import { explainParseFailure, extractJsonObject } from "@/lib/llm/json";
 import { normalizeRecognized, recognizedSchema, type Recognized } from "./floorplan";
 
+// i18n-exempt: prompt sent to the model
 export const SYSTEM_PROMPT = `你是建筑平面图识别助手。用户会给你一张办公楼层的户型图 / 平面图，请把其中的空间结构提取成 JSON。
 
 坐标系：以图片左上角为原点，x 向右、y 向下，把图片宽和高都归一化到 0–1000（即 x、y 都是 0–1000 的数）。
@@ -41,17 +43,26 @@ export interface RecognizeInput {
   signal?: AbortSignal;
   /** 用哪个模型（路由按请求选好，见 llm/byok.ts::requestAi）；缺省 = 服务器配置的识图模型 */
   provider?: LLMProvider;
+  /** 请求的语言：报错直接给人看；英文界面时让模型自己起的房间名用英文 */
+  t: Translator;
 }
 
+// i18n-exempt: prompt sent to the model
+const WORKSTATION_PASS = "\n本次是局部高清工位精读：仅输出包含 workstations 的 JSON 对象，不要返回 outline 或其他键。坐标相对于这张局部图片。";
+const ENGLISH_NAMES = "\nThe user's interface is in English: when you have to invent a room or area name (no label on the drawing), write it in English; keep the drawing's own labels as written.";
+
 export async function recognizeFloorPlan(input: RecognizeInput): Promise<{ result: Recognized; raw: string }> {
-  const provider = input.provider ?? (await getProvider("vision"));
+  const { t } = input;
+  const provider = input.provider ?? (await getProvider("vision", t));
+  // i18n-exempt: prompt sent to the model
   const parts: LLMPart[] = [{ type: "image", mime: input.image.mime, base64: input.image.base64 }, { type: "text", text: `请识别这张户型图。${input.hints ? `补充信息：${input.hints}` : ""}` }];
-  const reply = await provider.complete({ system: SYSTEM_PROMPT + (input.pass === "workstations" ? "\n本次是局部高清工位精读：仅输出包含 workstations 的 JSON 对象，不要返回 outline 或其他键。坐标相对于这张局部图片。" : ""), messages: [{ role: "user", content: parts }], json: true, maxTokens: 16000, signal: input.signal });
-  if (reply.finishReason === "length" || reply.finishReason === "max_tokens") throw new Error("识别输出被模型长度限制截断。请拆分图纸或分别上传局部图纸。");
+  const system = SYSTEM_PROMPT + (input.pass === "workstations" ? WORKSTATION_PASS : "") + (t.locale === "en" ? ENGLISH_NAMES : "");
+  const reply = await provider.complete({ system, messages: [{ role: "user", content: parts }], json: true, maxTokens: 16000, signal: input.signal });
+  if (reply.finishReason === "length" || reply.finishReason === "max_tokens") throw new Error(t("ai.server.floorplanCut"));
   const obj = extractJsonObject(reply.text);
-  if (!obj) throw new Error(explainParseFailure("识别户型图", reply));
+  if (!obj) throw new Error(explainParseFailure(t("ai.server.stageFloorplan"), reply, t));
   const parsed = recognizedSchema.safeParse(obj);
-  if (!parsed.success) throw new Error(`识别结果格式不对：${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`);
+  if (!parsed.success) throw new Error(t("ai.server.floorplanMalformed", { detail: `${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}` }));
   return { result: normalizeRecognized(parsed.data), raw: reply.text };
 }
 

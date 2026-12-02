@@ -66,7 +66,7 @@ describe("effective AI configuration: database over env", () => {
   it("uses a separate vision model when one is saved", () => {
     const ai = resolveEffectiveAi([row("chat"), row("vision", { preset: "qwen", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-vl", apiKey: "sk-qwen-key-00000002" })], ENV, SECRET);
     expect(ai.visionSame).toBe(false);
-    expect(ai.vision).toMatchObject({ source: "db", model: "qwen-vl", apiKey: "sk-qwen-key-00000002", name: "通义千问" });
+    expect(ai.vision).toMatchObject({ source: "db", model: "qwen-vl", apiKey: "sk-qwen-key-00000002", name: "Qwen", preset: "qwen" });
     expect(ai.chat.model).toBe("gpt-db");
   });
 

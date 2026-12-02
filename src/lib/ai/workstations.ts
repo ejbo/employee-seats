@@ -14,7 +14,8 @@ export const workstationSchema = z.object({
   enabled: z.boolean().default(true),
 });
 export const seatAreaSchema = z.object({
-  ...box, name: z.string().max(64).default("工位区"),
+  // 没有名字的区域在生成时按序号起名（floorplan.ts::toFloorElements，按当前语言）
+  ...box, name: z.string().max(64).default(""),
   rows: z.number().int().min(0).max(50).default(0),
   columns: z.number().int().min(0).max(50).default(0),
   rotation: workstationSchema.shape.rotation,

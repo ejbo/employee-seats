@@ -3,7 +3,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { ApiError } from "@/lib/api";
-import { AI_BUSY, AI_REMINDERS } from "@/lib/ai/status";
 import {
   GUEST_NAME,
   GUEST_PROVIDER,
@@ -23,14 +22,14 @@ export const isDemoMode = demoSettings !== null;
 /** 访客的 AI（DEMO_AI）：off = 不运行（默认），byok = 访客自带 key；演示模式未开启时 null。 */
 export const demoAiMode: DemoAiMode | null = demoSettings?.ai ?? null;
 
-/** 公开演示不运行 AI（DEMO_AI=off）：访客的 AI 请求一律 403。 */
+/** 公开演示不运行 AI（DEMO_AI=off）：访客的 AI 请求一律 403（界面按错误码 errors.code.demo_ai_off 说明）。 */
 export function demoAiOff(): ApiError {
-  return new ApiError(403, "demo_ai_off", { message: AI_REMINDERS["demo-off"] });
+  return new ApiError(403, "demo_ai_off");
 }
 
-/** 访客的 AI 调用全站同时进行的数量满了（DEMO_AI_MAX_CONCURRENT）。 */
+/** 访客的 AI 调用全站同时进行的数量满了（DEMO_AI_MAX_CONCURRENT；界面按错误码 errors.code.ai_busy 说明）。 */
 export function guestAiBusy(): ApiError {
-  return new ApiError(429, "ai_busy", { message: AI_BUSY, retryAfter: 30 });
+  return new ApiError(429, "ai_busy", { retryAfter: 30 });
 }
 
 /** 生效的上传（MB）/ 导入（行）上限。 */

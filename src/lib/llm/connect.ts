@@ -2,6 +2,7 @@
  * 连接 AI 服务商的纯函数（前后端都可用，单测覆盖）：整理粘贴进来的地址、给模型列表排序、
  * 选一个起步模型、把服务商的报错翻译成能照着做的话。
  */
+import type { Translator } from "@/i18n/core";
 import type { AiKind, AiPreset } from "./presets";
 
 export interface AiModelInfo {
@@ -16,8 +17,22 @@ const NON_CHAT_MODEL = /embed|whisper|tts|dall-?e|moderation|transcribe|realtime
 const KEY_PROBLEM = /api.?key|authenticat|unauthori[sz]ed|令牌|鉴权|invalid.*token/i;
 const NO_CREDIT = /insufficient[_ ](quota|balance|funds|credit)|current quota|balance|billing|credit|欠费|余额/i;
 
+/** 地址不能用：reason 对应 ai 词典 server.invalidAddress / needScheme / noCredentials（给人看的话由调用方按语言生成）。 */
+export class AiAddressError extends Error {
+  constructor(
+    public readonly reason: "invalidAddress" | "needScheme" | "noCredentials",
+    public readonly value: string,
+  ) {
+    super(`${reason}: ${value}`);
+    this.name = "AiAddressError";
+  }
+  describe(t: Translator): string {
+    return t(`ai.server.${this.reason}`, { value: this.value });
+  }
+}
+
 /**
- * 粘贴进来的地址常带完整端点、结尾斜杠或缺协议。返回 null 表示没填。
+ * 粘贴进来的地址常带完整端点、结尾斜杠或缺协议。返回 null 表示没填；不能用时抛 AiAddressError。
  * Anthropic 风格的地址去掉结尾 /v1（调用时自己加 /v1/messages）。
  */
 export function normalizeBaseUrl(kind: AiKind, raw: string | null | undefined): string | null {
@@ -28,10 +43,10 @@ export function normalizeBaseUrl(kind: AiKind, raw: string | null | undefined): 
   try {
     url = new URL(withScheme);
   } catch {
-    throw new Error(`「${value}」不是有效的地址`);
+    throw new AiAddressError("invalidAddress", value);
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("地址必须以 http:// 或 https:// 开头");
-  if (url.username || url.password) throw new Error("地址里不要带账号密码，key 填在 API key 里");
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new AiAddressError("needScheme", value);
+  if (url.username || url.password) throw new AiAddressError("noCredentials", value);
   let path = url.pathname.replace(/\/+$/, "").replace(/\/(chat\/completions|completions|models|messages)$/, "");
   if (kind === "anthropic") path = path.replace(/\/v1$/, "");
   return `${url.origin}${path}`;
@@ -110,18 +125,21 @@ export function scrubKey(text: string, apiKey: string | null | undefined): strin
 }
 
 export const isKeyProblem = (status: number, body: string) => status === 401 || KEY_PROBLEM.test(messageIn(body));
+/** 服务商明确拒绝了 key（describeProviderFailure 会说「拒绝了这个 API key」的那种）。 */
+export const rejectsKey = (status: number, body: string) => !(body.trim() && !looksLikeJson(body)) && isKeyProblem(status, body);
 
-export const NOT_AN_API = "这个地址看起来不是 AI 接口。检查 Base URL，通常以 /v1 结尾。";
+/** 地址不像 AI 接口（返回网页等）。 */
+export const notAnApi = (t: Translator) => t("ai.server.notAnApi");
 
 /**
- * 服务商返回非 2xx 时给人看的话。非 JSON 的响应体一律不回显（地址填成了内网网页时，不把网页内容带回浏览器）。
+ * 服务商返回非 2xx 时给人看的话（t = 请求的语言）。非 JSON 的响应体一律不回显（地址填成了内网网页时，不把网页内容带回浏览器）。
  */
-export function describeProviderFailure(name: string, status: number, body: string): string {
-  if (body.trim() && !looksLikeJson(body)) return status === 404 ? `${name} 返回 404。${NOT_AN_API}` : `${name} 返回了错误（${status}），响应不是 JSON。${NOT_AN_API}`;
+export function describeProviderFailure(name: string, status: number, body: string, t: Translator): string {
+  if (body.trim() && !looksLikeJson(body)) return status === 404 ? t("ai.server.http404", { name, hint: notAnApi(t) }) : t("ai.server.nonJson", { name, status: String(status), hint: notAnApi(t) });
   const message = messageIn(body).trim().slice(0, 300);
-  if (isKeyProblem(status, body)) return `${name} 拒绝了这个 API key。检查是否完整复制，或新建一个。`;
-  if (status === 402 || NO_CREDIT.test(message)) return `${name} 接受了 key，但账户余额不足。充值后再试。`;
-  if (status === 429) return `${name} 正在限流，稍等片刻再试。`;
-  if (status >= 500) return `${name} 暂时出了问题（${status}），稍后再试。`;
-  return `${name} 返回了错误（${status}）${message ? `：${message}` : ""}`;
+  if (rejectsKey(status, body)) return t("ai.server.keyRejected", { name });
+  if (status === 402 || NO_CREDIT.test(message)) return t("ai.server.noCredit", { name });
+  if (status === 429) return t("ai.server.rateLimited", { name });
+  if (status >= 500) return t("ai.server.providerDown", { name, status: String(status) });
+  return message ? t("ai.server.providerErrorWith", { name, status: String(status), message }) : t("ai.server.providerError", { name, status: String(status) });
 }

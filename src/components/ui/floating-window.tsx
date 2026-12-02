@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronUp, Minus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
 import type { WindowRect } from "@/stores/assistant-window-store";
 import { Button } from "./button";
 
@@ -112,6 +113,7 @@ export function FloatingWindow({
   focusRequest: number;
   children: ReactNode;
 }) {
+  const t = useT("assistant.window");
   const { vw, vh } = useViewport();
   const sheet = vw < SHEET_BELOW;
   const [live, setLive] = useState<WindowRect | null>(null);
@@ -210,10 +212,10 @@ export function FloatingWindow({
             {title}
           </h2>
           {!minimized && actions}
-          <Button variant="ghost" size="icon-sm" aria-label={minimized ? "展开" : "收起"} title={minimized ? "展开" : "收起"} onClick={() => onMinimizedChange(!minimized)}>
+          <Button variant="ghost" size="icon-sm" aria-label={minimized ? t("expand") : t("minimize")} title={minimized ? t("expand") : t("minimize")} onClick={() => onMinimizedChange(!minimized)}>
             {minimized ? <ChevronUp className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="关闭" title="关闭" onClick={onClose}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("close")} title={t("close")} onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </header>

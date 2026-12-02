@@ -2,8 +2,10 @@
  * 从模型回复里挖出第一个能解析的 JSON 对象：剥掉 <think>…</think>（含未闭合的）、代码围栏，
  * 逐个候选 `{` 做括号匹配（尊重字符串），最后再试一次全角标点归一。
  */
+import type { Translator } from "@/i18n/core";
 import type { LLMCompletion } from "./types";
 
+// i18n-exempt: full-width punctuation to normalize in model replies (parsing data, not UI)
 const FULL_WIDTH: Record<string, string> = { "｛": "{", "｝": "}", "［": "[", "］": "]", "：": ":", "，": ",", "＂": '"' };
 const MAX_CANDIDATES = 24;
 
@@ -59,23 +61,24 @@ export function extractJsonObject(text: string): Record<string, unknown> | null 
   const region = stripReasoning(text);
   const hit = mine(region);
   if (hit) return hit;
+  // i18n-exempt: full-width brace (parsing data)
   if (!region.includes("{") && region.includes("｛")) return mine(region.replace(/[｛｝［］：，＂]/g, (c) => FULL_WIDTH[c] ?? c));
   return null;
 }
 
-export function modelReplySample(text: string): string {
+export function modelReplySample(text: string, t: Translator): string {
   const trimmed = text.trim();
-  if (!trimmed) return "（空响应）";
+  if (!trimmed) return t("ai.server.emptyReply");
   const flat = trimmed.replace(/\s+/g, " ");
   return flat.length > 200 ? `${flat.slice(0, 200)}…` : flat;
 }
 
-/** 把「模型没按要求返回 JSON」拆成三种可操作的原因。 */
-export function explainParseFailure(stage: string, reply: Pick<LLMCompletion, "text" | "finishReason" | "reasoning">): string {
+/** 把「模型没按要求返回 JSON」拆成三种可操作的原因（stage 已按语言给出，t = 请求的语言）。 */
+export function explainParseFailure(stage: string, reply: Pick<LLMCompletion, "text" | "finishReason" | "reasoning">, t: Translator): string {
   const { text, finishReason, reasoning } = reply;
   if (finishReason === "length" || finishReason === "max_tokens") {
-    return `${stage}：模型输出被 max_tokens 截断（finish_reason=${finishReason}），通常是推理模型把预算花在了 <think> 里；请关闭 thinking 或调大预算。已收到：${modelReplySample(text || reasoning || "")}`;
+    return t("ai.server.truncated", { stage, reason: finishReason, sample: modelReplySample(text || reasoning || "", t) });
   }
-  if (!text.trim() && reasoning) return `${stage}：模型只返回了思考过程，正文为空。思考片段：${modelReplySample(reasoning)}`;
-  return `${stage}：模型没有按要求返回 JSON。模型实际返回：${modelReplySample(text)}`;
+  if (!text.trim() && reasoning) return t("ai.server.onlyReasoning", { stage, sample: modelReplySample(reasoning, t) });
+  return t("ai.server.notJson", { stage, sample: modelReplySample(text, t) });
 }

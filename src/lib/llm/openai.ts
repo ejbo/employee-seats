@@ -1,6 +1,8 @@
+import type { Translator } from "@/i18n/core";
 import { LLMHttpError, type LLMCompleteOptions, type LLMCompletion, type LLMMessage, type LLMProvider } from "./types";
 import { acquireLlmSlot, completeDeadline } from "./limits";
-import { describeProviderFailure, NOT_AN_API, scrubKey } from "./connect";
+import { describeProviderFailure, notAnApi, rejectsKey, scrubKey } from "./connect";
+import { localizeNetworkError } from "./localize";
 
 interface OpenAiChatResponse {
   choices: Array<{ message?: { content?: string | Array<{ type: string; text?: string }>; reasoning_content?: string; reasoning?: string }; finish_reason?: string }>;
@@ -14,6 +16,8 @@ export interface OpenAiProviderOptions {
   /** 报错里的服务商名 */
   name?: string;
   fetchImpl?: typeof fetch;
+  /** 报错用的语言（请求的语言） */
+  t: Translator;
 }
 
 type TokenParam = "max_tokens" | "max_completion_tokens";
@@ -37,18 +41,20 @@ export class OpenAiProvider implements LLMProvider {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly name: string;
+  private readonly t: Translator;
 
   constructor(opts: OpenAiProviderOptions) {
     this.apiKey = opts.apiKey;
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
     this.model = opts.model;
-    this.name = opts.name ?? "模型服务";
+    this.name = opts.name ?? "AI";
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.t = opts.t;
   }
 
   async complete(opts: LLMCompleteOptions): Promise<LLMCompletion> {
     const release = await acquireLlmSlot(opts.signal);
-    const deadline = completeDeadline(opts.signal);
+    const deadline = completeDeadline(opts.signal, this.t);
     try {
       const model = opts.model ?? this.model;
       const memo = `${this.baseUrl} ${model}`;
@@ -63,7 +69,7 @@ export class OpenAiProvider implements LLMProvider {
           headers,
           body: JSON.stringify({ model, ...(opts.maxTokens ? { [p]: opts.maxTokens } : {}), stream: false, messages }),
           signal: deadline.signal,
-        });
+        }).catch((e: unknown) => Promise.reject(localizeNetworkError(e, this.t)));
       let res = await send(param);
       if (res.status === 400 && opts.maxTokens) {
         const body = await res.clone().text().catch(() => "");
@@ -79,9 +85,9 @@ export class OpenAiProvider implements LLMProvider {
       if (!res.ok) {
         const text = scrubKey(await res.text().catch(() => ""), this.apiKey);
         console.error("[llm] openai-compatible error", res.status, text.slice(0, 500));
-        throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text));
+        throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text, this.t), rejectsKey(res.status, text));
       }
-      if (/text\/html/i.test(res.headers.get("content-type") ?? "")) throw new LLMHttpError(res.status, NOT_AN_API);
+      if (/text\/html/i.test(res.headers.get("content-type") ?? "")) throw new LLMHttpError(res.status, notAnApi(this.t));
       const json = (await res.json()) as OpenAiChatResponse;
       const choice = json.choices?.[0];
       const message = choice?.message;

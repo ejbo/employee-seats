@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { signProposal, verifyProposal } from "@/lib/assistant/token";
-import { planMove, type MovePerson, type MoveSeat } from "@/lib/assistant/move";
+import { planMove as plan, type MovePerson, type MoveSeat } from "@/lib/assistant/move";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
+import { en } from "@/i18n/messages/en";
+const t = createTranslator<typeof zh.assistant>("zh", zh, "assistant");
+const planMove = (p: MovePerson[], s: MoveSeat[], codes?: string[]) => plan(p, s, codes, t);
 const people: MovePerson[] = [{ id: "e1", employeeNo: "001", name: "甲", seatId: "old1", code: "N2" }, { id: "e2", employeeNo: "002", name: "乙", seatId: "old2", code: "N10" }];
 const seats: MoveSeat[] = [{ id: "new10", code: "S10", status: "ACTIVE", employeeId: null }, { id: "new2", code: "S2", status: "ACTIVE", employeeId: null }];
 describe("assistant move preview", () => {
@@ -15,6 +20,10 @@ describe("assistant move preview", () => {
     expect(planMove(people, seats.slice(0, 1)).errors.length).toBeGreaterThan(0);
     expect(planMove(people, [{ ...seats[0], employeeId: "other" }, { ...seats[1], status: "DISABLED" }], ["S10", "S2"]).errors).toEqual(expect.arrayContaining(["S10 已被其他员工占用", "S2 不是可分配工位"]));
     expect(planMove(people, seats, ["S2", "S2"]).errors).toContain("目标工位 S2 重复");
+  });
+  it("reports problems in the request's language", () => {
+    const tEn = createTranslator<typeof zh.assistant>("en", en, "assistant");
+    expect(plan(people, seats, ["S2", "S2"], tEn).errors).toContain("Target seat S2 is used twice");
   });
   it("allows swaps within the moving group", () => {
     expect(planMove(people, [{ ...seats[0], employeeId: "e2" }, { ...seats[1], employeeId: "e1" }], ["S10", "S2"]).errors).toEqual([]);

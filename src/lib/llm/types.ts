@@ -41,11 +41,12 @@ export interface LLMProvider {
   complete(opts: LLMCompleteOptions): Promise<LLMCompletion>;
 }
 
-/** 服务商返回了非 2xx：message 是给人看的说明（connect.ts::describeProviderFailure）。 */
+/** 服务商返回了非 2xx：message 是给人看的说明（connect.ts::describeProviderFailure，按请求的语言）；keyRejected = 服务商拒绝了 key。 */
 export class LLMHttpError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly keyRejected = false,
   ) {
     super(message);
     this.name = "LLMHttpError";

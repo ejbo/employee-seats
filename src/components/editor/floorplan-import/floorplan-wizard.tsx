@@ -190,7 +190,8 @@ export function FloorplanWizard({
     return w > 0 ? (w * 100) / 1000 : null;
   }, [aspect, hintIndex, result.scaleHints, scaleLine, scaleMeters, scaleMode, totalWidthM]);
 
-  const generated = useMemo(() => (cmPerUnit ? toFloorElements(result, { cmPerUnit, aspect, gridSize: useEditorStore.getState().meta.gridSize }) : null), [aspect, cmPerUnit, result]);
+  const tAi = useT("ai");
+  const generated = useMemo(() => (cmPerUnit ? toFloorElements(result, { cmPerUnit, aspect, gridSize: useEditorStore.getState().meta.gridSize, t: tAi }) : null), [aspect, cmPerUnit, result, tAi]);
 
   const apply = useCallback(async () => {
     if (!generated || !file || !cmPerUnit) return;

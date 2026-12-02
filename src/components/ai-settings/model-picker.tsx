@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { withBasePath } from "@/lib/base-path";
+import { useFormat, useT } from "@/i18n/client";
 import type { AiModelInfo } from "@/lib/llm/connect";
-import { PRESETS_WITH_LOGO, type AiPreset } from "@/lib/llm/presets";
+import { noteText, PRESETS_WITH_LOGO, type AiPreset, type ModelNote } from "@/lib/llm/presets";
 
 /** 服务商标志：白底小方块（标志都是为浅色底画的，深色模式也保持白底）；没有标志的显示首字母。 */
 export function ProviderMark({ preset, name, className }: { preset: string | null | undefined; name: string; className?: string }) {
@@ -26,7 +27,8 @@ export function ProviderMark({ preset, name, className }: { preset: string | nul
 
 export interface ModelChoice {
   id: string;
-  note?: string;
+  /** 说明代码（ai 词典 notes），显示时按语言换成文字 */
+  note?: ModelNote;
 }
 
 /** 预设推荐的模型（识图槽位优先能看图的）。 */
@@ -36,21 +38,22 @@ export function recommendedFor(preset: AiPreset | undefined, vision = false): Mo
   return ids.map((id) => ({ id, note: preset.notes?.[id] }));
 }
 
-const released = (created: string) => new Date(created).toLocaleDateString("zh-CN", { year: "numeric", month: "short" });
-
 /**
  * 选模型：推荐的排最前（这个 key 能用的才列；列不出模型时全部列出），其后是服务商列出的全部模型（新的在前）。
  * 输入可以搜索，也可以直接填一个不在列表里的模型 ID。
  */
 export function ModelPicker({ models, recommended, value, onChange, disabled }: { models: AiModelInfo[]; recommended: ModelChoice[]; value: string; onChange: (id: string) => void; disabled?: boolean }) {
+  const t = useT("ai");
+  const format = useFormat();
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const { picks, rest } = useMemo(() => {
     const usable = models.length ? recommended.filter((r) => models.some((m) => m.id === r.id)) : recommended;
     const all = value && !models.some((m) => m.id === value) && !usable.some((r) => r.id === value) ? [{ id: value }, ...models] : models;
     const matches = (id: string, extra?: string) => `${id} ${extra ?? ""}`.toLowerCase().includes(q);
-    return { picks: usable.filter((r) => matches(r.id, r.note)), rest: all.filter((m) => !usable.some((r) => r.id === m.id) && matches(m.id, m.name)) };
-  }, [models, recommended, value, q]);
+    return { picks: usable.filter((r) => matches(r.id, noteText(r.note, t))), rest: all.filter((m) => !usable.some((r) => r.id === m.id) && matches(m.id, m.name)) };
+  }, [models, recommended, value, q, t]);
+  const released = (created: string) => format.date(created, { year: "numeric", month: "short" });
   const typed = query.trim();
   const canUseTyped = Boolean(typed) && !models.some((m) => m.id === typed) && !recommended.some((r) => r.id === typed);
   const row = "flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm hover:bg-muted disabled:pointer-events-none";
@@ -69,8 +72,8 @@ export function ModelPicker({ models, recommended, value, onChange, disabled }: 
       <div className="flex items-center gap-2 border-b border-border px-3">
         <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <input
-          aria-label="搜索或输入模型 ID"
-          placeholder={models.length ? "搜索或输入模型 ID" : "输入模型 ID"}
+          aria-label={t("picker.search")}
+          placeholder={models.length ? t("picker.search") : t("picker.enterId")}
           value={query}
           disabled={disabled}
           onChange={(e) => setQuery(e.target.value)}
@@ -84,25 +87,25 @@ export function ModelPicker({ models, recommended, value, onChange, disabled }: 
           className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
         />
       </div>
-      <div className="max-h-64 overflow-y-auto pb-1" role="listbox" aria-label="模型">
+      <div className="max-h-64 overflow-y-auto pb-1" role="listbox" aria-label={t("picker.models")}>
         {canUseTyped && (
           <button type="button" className={cn(row, "mt-1")} onClick={() => { onChange(typed); setQuery(""); }}>
-            使用「{typed}」
+            {t("picker.useTyped", { id: typed })}
           </button>
         )}
         {picks.length > 0 && (
-          <div role="group" aria-label="推荐">
-            <div className={heading}>推荐</div>
-            {picks.map((r) => option(r.id, r.note))}
+          <div role="group" aria-label={t("picker.recommended")}>
+            <div className={heading}>{t("picker.recommended")}</div>
+            {picks.map((r) => option(r.id, noteText(r.note, t)))}
           </div>
         )}
         {rest.length > 0 && (
-          <div role="group" aria-label="全部模型">
-            {picks.length > 0 ? <div className={heading}>全部</div> : <div className="pt-1" />}
+          <div role="group" aria-label={t("picker.allModels")}>
+            {picks.length > 0 ? <div className={heading}>{t("picker.all")}</div> : <div className="pt-1" />}
             {rest.map((m) => option(m.id, m.created && released(m.created)))}
           </div>
         )}
-        {!picks.length && !rest.length && !canUseTyped && <div className="px-3 py-2 text-sm text-muted-foreground">没有模型</div>}
+        {!picks.length && !rest.length && !canUseTyped && <div className="px-3 py-2 text-sm text-muted-foreground">{t("picker.none")}</div>}
       </div>
     </div>
   );

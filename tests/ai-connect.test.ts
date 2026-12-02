@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { describeProviderFailure, normalizeBaseUrl, pickModel, scrubKey, toModelList } from "@/lib/llm/connect";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
+import { en } from "@/i18n/messages/en";
+const t = createTranslator("zh", zh);
+const tEn = createTranslator("en", en);
+import { AiAddressError, describeProviderFailure, normalizeBaseUrl, pickModel, scrubKey, toModelList } from "@/lib/llm/connect";
 import { GUEST_PRESETS, guestPresetFor, isPlausibleKey, isPlausibleModelId, officialAddresses } from "@/lib/llm/byok-shared";
 import { publicAppUrl } from "@/lib/public-url";
 
@@ -50,13 +55,21 @@ describe("toModelList", () => {
 
 describe("describeProviderFailure", () => {
   it("turns provider errors into something a person can act on", () => {
-    expect(describeProviderFailure("OpenAI", 401, '{"error":{"message":"Incorrect API key provided"}}')).toMatch(/拒绝了这个 API key/);
-    expect(describeProviderFailure("Kimi", 402, '{"error":{"message":"insufficient balance"}}')).toMatch(/余额不足/);
-    expect(describeProviderFailure("X", 429, "{}")).toMatch(/限流/);
-    expect(describeProviderFailure("X", 400, '{"error":{"message":"model not found"}}')).toContain("model not found");
+    expect(describeProviderFailure("OpenAI", 401, '{"error":{"message":"Incorrect API key provided"}}', t)).toMatch(/拒绝了这个 API key/);
+    expect(describeProviderFailure("Kimi", 402, '{"error":{"message":"insufficient balance"}}', t)).toMatch(/余额不足/);
+    expect(describeProviderFailure("X", 429, "{}", t)).toMatch(/限流/);
+    expect(describeProviderFailure("X", 400, '{"error":{"message":"model not found"}}', t)).toContain("model not found");
+  });
+  it("speaks the request's language", () => {
+    expect(describeProviderFailure("OpenAI", 401, '{"error":{"message":"Incorrect API key provided"}}', tEn)).toBe("OpenAI rejected this API key. Check that you copied all of it, or create a new one.");
+    expect(describeProviderFailure("X", 503, "{}", tEn)).toContain("X is having trouble (503)");
+    const bad = (() => { try { normalizeBaseUrl("openai", "ftp://x.example.com"); } catch (e) { return e; } })();
+    expect(bad).toBeInstanceOf(AiAddressError);
+    expect((bad as AiAddressError).describe(tEn)).toBe("The address must start with http:// or https://");
+    expect((bad as AiAddressError).describe(t)).toBe("地址必须以 http:// 或 https:// 开头");
   });
   it("never echoes a non-JSON body (an internal web page, say) back to the browser", () => {
-    const message = describeProviderFailure("X", 200, "<html><body>secret intranet page</body></html>");
+    const message = describeProviderFailure("X", 200, "<html><body>secret intranet page</body></html>", t);
     expect(message).not.toContain("secret");
     expect(message).toMatch(/不是 AI 接口/);
   });

@@ -3,6 +3,7 @@
  * 纯函数部分（normalize / toFloorElements）可测试；调用模型在 recognizeFloorPlan。
  */
 import { z } from "zod";
+import type { TranslatorFor } from "@/i18n/core";
 import type { DoorEl, MapElement, RoomEl, RoomType, WallEl, SeatEl } from "@/lib/map/types";
 import { DEFAULT_DOOR_WIDTH } from "@/lib/map/types";
 import { normalizeRectilinear, polygonArea, type Pt } from "@/lib/map/rectilinear";
@@ -94,6 +95,8 @@ export interface GenerateOptions {
   gridSize?: number;
   /** 门宽 cm */
   doorWidth?: number;
+  /** 当前语言（useT("ai") / translatorFor(locale, "ai")）：生成的区域名、临时编号、备注与提示 */
+  t: TranslatorFor<"ai">;
 }
 
 function toCm(p: Pt, o: GenerateOptions): Pt {
@@ -157,29 +160,29 @@ export function toFloorElements(input: Recognized, o: GenerateOptions, idPrefix 
     const zoneId = id("zone");
     const [x, y] = toCm([a.x, a.y], o);
     const [right, bottom] = toCm([Math.min(1000, a.x + a.w), Math.min(1000, a.y + a.h)], o);
-    elements.push({ kind: "zone", id: zoneId, name: a.name || `工位区 ${i + 1}`, departmentId: null, color: "#60a5fa", sortOrder: i, geometry: { type: "rect", x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) } });
+    elements.push({ kind: "zone", id: zoneId, name: a.name || o.t("floorplan.zoneName", { n: i + 1 }), departmentId: null, color: "#60a5fa", sortOrder: i, geometry: { type: "rect", x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) } });
     return zoneId;
   });
   const codes = new Set<string>();
   const desks = expandWorkstations(r.seatAreas ?? [], r.workstations ?? []);
   const overflow = requestedWorkstationCount(r.seatAreas ?? [], r.workstations ?? []) - desks.length;
-  if (overflow > 0) { skippedSeats += overflow; warnings.push(`单次最多导入 2500 个工位，另有 ${overflow} 个未生成，请拆分区域后导入`); }
+  if (overflow > 0) { skippedSeats += overflow; warnings.push(o.t("floorplan.tooManySeats", { max: "2500", count: overflow })); }
   const knownCodes = new Set(desks.map((s) => normalizeSeatCode(s.code)).filter(Boolean));
   for (const desk of desks) {
     let code = normalizeSeatCode(desk.code);
-    if (code && codes.has(code)) { warnings.push(`编号 ${code} 重复，已跳过重复工位，请校对`); skippedSeats++; continue; }
+    if (code && codes.has(code)) { warnings.push(o.t("floorplan.duplicateCode", { code })); skippedSeats++; continue; }
     if (!code) {
       provisionalCodes++;
-      do { code = `待确认-${String(++temporaryIndex).padStart(3, "0")}`; } while (knownCodes.has(code) || codes.has(code));
+      do { code = o.t("floorplan.provisionalCode", { n: String(++temporaryIndex).padStart(3, "0") }); } while (knownCodes.has(code) || codes.has(code));
     }
     const bw = desk.w * o.cmPerUnit, bh = desk.h * o.cmPerUnit * o.aspect;
     const vertical = desk.rotation === 90 || desk.rotation === 270;
     const w = Math.round(vertical ? bh : bw), h = Math.round(vertical ? bw : bh);
     if (w < 20 || h < 20 || w > 1000 || h > 1000 || desk.x + desk.w > 1001 || desk.y + desk.h > 1001) {
-      warnings.push(`${code} 的尺寸超出范围，已跳过；请检查比例和框选范围`); skippedSeats++; continue;
+      warnings.push(o.t("floorplan.sizeOutOfRange", { code })); skippedSeats++; continue;
     }
     const cx = (desk.x + desk.w / 2) * o.cmPerUnit, cy = (desk.y + desk.h / 2) * o.cmPerUnit * o.aspect;
-    const seat: SeatEl = { kind: "seat", id: id("seat"), code, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h, rotation: desk.rotation, style: desk.style, zoneId: zoneIds[desk.areaIndex] ?? null, employeeId: null, status: "ACTIVE", note: !desk.code ? "导入：编号待确认" : desk.confidence < 0.7 ? "导入：请复核编号与位置" : "" };
+    const seat: SeatEl = { kind: "seat", id: id("seat"), code, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h, rotation: desk.rotation, style: desk.style, zoneId: zoneIds[desk.areaIndex] ?? null, employeeId: null, status: "ACTIVE", note: !desk.code ? o.t("floorplan.noteProvisional") : desk.confidence < 0.7 ? o.t("floorplan.noteReview") : "" };
     codes.add(code);
     elements.push(seat);
   }

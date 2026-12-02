@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { Check, ExternalLink, Loader2, Wand2 } from "lucide-react";
 import { api, ApiClientError } from "@/lib/api-client";
-import { errorMessage } from "@/lib/labels";
+import { useT } from "@/i18n/client";
+import type { Translator } from "@/i18n/core";
 import type { AiModelInfo } from "@/lib/llm/connect";
-import { CUSTOM_PRESET_ID, presetById, type AiKind } from "@/lib/llm/presets";
+import { CUSTOM_PRESET_ID, presetById, providerName, type AiKind } from "@/lib/llm/presets";
 import type { AiSettingsView, AiSlotView } from "@/lib/llm/admin";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,8 +14,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModelPicker, ProviderMark, recommendedFor } from "./model-picker";
 
-export const describe = (e: unknown, fallback = "操作失败") =>
-  e instanceof ApiClientError ? (typeof e.body?.message === "string" ? e.body.message : errorMessage(e.code, fallback)) : e instanceof Error ? e.message : fallback;
+/** 报错给人看：服务端的话（已按请求的语言）优先，其次按错误码；fallback 缺省为通用的「操作失败」。 */
+export const describe = (e: unknown, t: Pick<Translator, "error">, fallback?: string) =>
+  e instanceof ApiClientError ? (typeof e.body?.message === "string" ? e.body.message : t.error(e, fallback)) : e instanceof Error ? e.message : t.error(null, fallback);
 
 const sameAddress = (a: string, b: string) => a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
 
@@ -34,6 +36,7 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
   current: AiSlotView | null;
   onSaved: (view: AiSettingsView) => void;
 }) {
+  const t = useT("ai");
   const preset = presetById(presetId);
   const isCustom = presetId === CUSTOM_PRESET_ID;
   const [kind, setKind] = useState<AiKind>(current?.kind ?? preset?.kind ?? "openai");
@@ -60,7 +63,7 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
         setDiscovery({ key: draftKey, ...r });
         setModel((m) => m || recommendedFor(preset, slot === "vision").find((c) => r.models.some((x) => x.id === c.id))?.id || r.models[0]?.id || "");
       } catch (e) {
-        if (!cancelled) setDiscovery({ key: draftKey, models: [], error: describe(e, "连接失败") });
+        if (!cancelled) setDiscovery({ key: draftKey, models: [], error: describe(e, t, t("dialog.connectFailed")) });
       }
     }, 600);
     return () => {
@@ -75,9 +78,9 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
     setTest(null);
     try {
       const r = await api<{ ms: number; reply: string }>("/api/admin/ai/test", { method: "POST", json: { ...draft, model } });
-      setTest({ ok: true, text: `已连通 · ${(r.ms / 1000).toFixed(1)} s${r.reply ? ` · ${r.reply}` : ""}` });
+      setTest({ ok: true, text: `${t("dialog.tested", { seconds: (r.ms / 1000).toFixed(1) })}${r.reply ? ` · ${r.reply}` : ""}` });
     } catch (e) {
-      setTest({ ok: false, text: describe(e, "测试失败") });
+      setTest({ ok: false, text: describe(e, t, t("dialog.testFailed")) });
     } finally {
       setBusy(null);
     }
@@ -90,13 +93,13 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
       onSaved(view);
       onOpenChange(false);
     } catch (e) {
-      setTest({ ok: false, text: describe(e, "保存失败") });
+      setTest({ ok: false, text: describe(e, t, t("dialog.saveFailed")) });
     } finally {
       setBusy(null);
     }
   }
 
-  const name = isCustom ? "自定义" : (preset?.name ?? current?.name ?? "");
+  const name = isCustom ? t("dialog.custom") : providerName(presetId, current?.name ?? "", t);
   const listed = discovery?.key === draftKey ? discovery : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -107,7 +110,7 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
             {name}
             {preset?.keyUrl && (
               <a href={preset.keyUrl} target="_blank" rel="noreferrer" className="ml-auto mr-8 flex items-center gap-1 text-xs font-normal text-muted-foreground hover:text-foreground">
-                获取 key <ExternalLink className="h-3 w-3" />
+                {t("dialog.getKey")} <ExternalLink className="h-3 w-3" />
               </a>
             )}
           </DialogTitle>
@@ -119,10 +122,10 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
               <Input id="ai-base-url" value={baseUrl} onChange={(e) => { setBaseUrl(e.target.value); setTest(null); }} placeholder="https://api.example.com/v1" autoComplete="off" spellCheck={false} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ai-kind">接口</Label>
-              <select id="ai-kind" value={kind} onChange={(e) => { setKind(e.target.value as AiKind); setTest(null); }} className="h-9 rounded-md border border-border bg-surface px-2 text-sm">
-                <option value="openai">OpenAI 兼容</option>
-                <option value="anthropic">Anthropic 兼容</option>
+              <Label htmlFor="ai-kind">{t("dialog.api")}</Label>
+              <select id="ai-kind" value={kind} onChange={(e) => { setKind(e.target.value as AiKind); setTest(null); }} className="block h-9 rounded-md border border-border bg-surface px-2 text-sm">
+                <option value="openai">{t("dialog.openaiCompatible")}</option>
+                <option value="anthropic">{t("dialog.anthropicCompatible")}</option>
               </select>
             </div>
           </div>
@@ -133,7 +136,7 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
               type="password"
               value={apiKey}
               onChange={(e) => { setApiKey(e.target.value); setTest(null); }}
-              placeholder={savedKeyUsable ? (current?.keyHint ? `•••• ${current.keyHint}` : "已保存") : preset?.noKey || isCustom ? "可不填" : ""}
+              placeholder={savedKeyUsable ? (current?.keyHint ? `•••• ${current.keyHint}` : t("dialog.savedKey")) : preset?.noKey || isCustom ? t("dialog.keyOptional") : ""}
               autoComplete="new-password"
               spellCheck={false}
               data-1p-ignore
@@ -142,11 +145,11 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label>模型</Label>
+              <Label>{t("dialog.model")}</Label>
               {checking ? (
-                <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />连接中</span>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />{t("dialog.connecting")}</span>
               ) : listed && !listed.error ? (
-                <span className="flex items-center gap-1 text-xs text-success"><Check className="h-3 w-3" />已连接</span>
+                <span className="flex items-center gap-1 text-xs text-success"><Check className="h-3 w-3" />{t("dialog.connectedShort")}</span>
               ) : null}
             </div>
             {listed?.error && <p role="alert" className="text-xs text-danger">{listed.error}</p>}
@@ -156,11 +159,11 @@ export function AdvancedDialog({ open, onOpenChange, slot, presetId, current, on
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="outline" onClick={() => void runTest()} disabled={!model || !baseUrl.trim() || busy !== null}>
               {busy === "test" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-              测试连接
+              {t("dialog.test")}
             </Button>
             <Button onClick={() => void save()} disabled={!model || !baseUrl.trim() || busy !== null}>
               {busy === "save" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              保存
+              {t("dialog.save")}
             </Button>
           </div>
         </div>

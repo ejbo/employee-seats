@@ -17,10 +17,10 @@ export function parseMcpCredentials(raw: string | undefined): McpCredential[] | 
   try {
     json = JSON.parse(raw);
   } catch {
-    throw new Error("MCP_CREDENTIALS 不是合法的 JSON");
+    throw new Error("MCP_CREDENTIALS is not valid JSON");
   }
   const parsed = credentialsSchema.safeParse(json);
-  if (!parsed.success) throw new Error(`MCP_CREDENTIALS 格式错误：需要 [{ "tokenHash": "<64 位 SHA-256 十六进制>", "userId": "<用户 id>" }]`);
+  if (!parsed.success) throw new Error(`MCP_CREDENTIALS is malformed: expected [{ "tokenHash": "<64-hex SHA-256>", "userId": "<user id>" }]`);
   return parsed.data.length ? parsed.data : null;
 }
 
@@ -52,9 +52,9 @@ export function mcpClientSnippets(endpoint: string, token: string): { label: str
   return [
     { label: "Claude Code", code: `claude mcp add --transport http employee-seats ${endpoint} \\\n  --header "Authorization: ${bearer}"` },
     {
-      label: "Claude Desktop（claude_desktop_config.json）",
+      label: "Claude Desktop (claude_desktop_config.json)",
       code: JSON.stringify({ mcpServers: { "employee-seats": { command: "npx", args: ["-y", "mcp-remote", endpoint, "--header", "Authorization:${AUTH_HEADER}"], env: { AUTH_HEADER: bearer } } } }, null, 2),
     },
-    { label: "Cursor（.cursor/mcp.json）及其他支持 HTTP 的客户端", code: JSON.stringify({ mcpServers: { "employee-seats": { url: endpoint, headers: { Authorization: bearer } } } }, null, 2) },
+    { label: "Cursor (.cursor/mcp.json) and other HTTP clients", code: JSON.stringify({ mcpServers: { "employee-seats": { url: endpoint, headers: { Authorization: bearer } } } }, null, 2) },
   ];
 }

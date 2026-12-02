@@ -1,11 +1,1 @@
-{
-  "src/app/api/ai/floorplan/recognize": 1,
-  "src/app/api/assistant/chat": 1,
-  "src/app/api/assistant/upload": 7,
-  "src/components/ai-settings": 91,
-  "src/components/assistant": 36,
-  "src/components/ui": 6,
-  "src/lib/ai": 29,
-  "src/lib/assistant": 71,
-  "src/lib/llm": 122
-}
+{}

@@ -6,6 +6,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { Actor } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { ApiError } from "@/lib/api";
+import { translatorForHeaders } from "@/i18n/for-locale";
 import { isGuestAccount } from "@/lib/demo/mode";
 import { fileLimits } from "@/lib/demo/guest";
 import { parseUpload } from "@/lib/import/parse";
@@ -33,29 +34,31 @@ export async function mcpActor(req: Request, credentials: McpCredential[]): Prom
 export async function handleMcp(req: Request, actor: Actor) {
   const server = new Server({ name: "employee-seats", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS });
   const tools = mcpToolDefinitions();
+  // 预览与报错的文字跟着客户端的 Accept-Language / 语言 cookie（没有 = 默认语言）
+  const t = translatorForHeaders(req.headers);
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
       let result: unknown;
       if (request.params.name === "execute_proposal") {
         const input = executeSchema.parse(request.params.arguments);
-        result = await executeProposal(actor, input.token);
+        result = await executeProposal(actor, input.token, t);
       } else if (request.params.name === "preview_roster_file") {
         const input = fileSchema.parse(request.params.arguments);
-        await requireOffice(prisma, actor, input.officeId);
+        await requireOffice(prisma, actor, input.officeId, 2, t);
         const bytes = Buffer.from(input.base64, "base64");
         if (bytes.length > fileLimits.maxUploadMb * 1024 * 1024) throw new ApiError(413, "file_too_large", { maxMb: fileLimits.maxUploadMb });
         const parsed = await parseUpload(input.filename, bytes);
         if (parsed.rows.length > fileLimits.maxImportRows) throw new ApiError(413, "too_many_rows", { max: fileLimits.maxImportRows });
-        result = { ...await runAssistantTool(actor, "preview_roster", { officeId: input.officeId, mode: input.mode, rows: parsed.rows }), unknownHeaders: parsed.unknownHeaders };
+        result = { ...await runAssistantTool(actor, "preview_roster", { officeId: input.officeId, mode: input.mode, rows: parsed.rows }, req.signal, t), unknownHeaders: parsed.unknownHeaders };
       } else {
         if (!Object.hasOwn(toolSchemas, request.params.name)) throw new ApiError(400, "unknown_tool");
-        result = await runAssistantTool(actor, request.params.name as AssistantTool, request.params.arguments ?? {}, req.signal);
+        result = await runAssistantTool(actor, request.params.name as AssistantTool, request.params.arguments ?? {}, req.signal, t);
       }
       return { content: [{ type: "text", text: JSON.stringify(result) }] };
     } catch (e) {
       if (!(e instanceof ApiError) && !(e instanceof z.ZodError)) console.error("[mcp] tool failed", request.params.name, e);
-      const error = e instanceof ApiError ? { error: e.code, ...e.extra } : e instanceof z.ZodError ? { error: "invalid_input", issues: e.issues } : { error: "tool_failed", message: "操作未完成，请检查服务器日志或重试" };
+      const error = e instanceof ApiError ? { error: e.code, ...e.extra } : e instanceof z.ZodError ? { error: "invalid_input", issues: e.issues } : { error: "tool_failed", message: "The tool failed. Check the server log or try again." };
       return { isError: true, content: [{ type: "text", text: JSON.stringify(error) }] };
     }
   });

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { normalizeRecognized, rectilinearize, recognizedSchema, toFloorElements } from "../src/lib/ai/floorplan";
+import { createTranslator } from "../src/i18n/core";
+import { zh } from "../src/i18n/messages/zh";
+const tAi = createTranslator<typeof zh.ai>("zh", zh, "ai");
 
 describe("floorplan normalize", () => {
   it("straightens nearly axis-aligned edges", () => {
@@ -34,7 +37,7 @@ describe("floorplan normalize", () => {
       }),
     );
     // 1000 单位 = 20 m → 2 cm / 单位；正方形图
-    const g = toFloorElements(r, { cmPerUnit: 2, aspect: 1, gridSize: 10 });
+    const g = toFloorElements(r, { cmPerUnit: 2, aspect: 1, gridSize: 10, t: tAi });
     const room = g.elements.find((e) => e.kind === "room")!;
     expect(room.kind === "room" && room.points).toEqual([[200, 200], [1000, 200], [1000, 1000], [200, 1000]]);
     const doors = g.elements.filter((e) => e.kind === "door");

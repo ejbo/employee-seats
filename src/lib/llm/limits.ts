@@ -1,3 +1,5 @@
+import type { Translator } from "@/i18n/core";
+
 /**
  * 并发上限（进程内 FIFO）与超时。数值直接读 process.env（每次读取，改 env 重启即可）。
  */
@@ -43,10 +45,12 @@ export interface LLMDeadline {
   dispose(): void;
 }
 
-export function completeDeadline(parent?: AbortSignal): LLMDeadline {
+/** t：请求的语言（超时的报错直接给人看）；没有时用英文。 */
+export function completeDeadline(parent?: AbortSignal, t?: Translator): LLMDeadline {
   const ms = llmCompleteTimeoutMs();
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(new LLMTimeoutError(`模型在 ${Math.round(ms / 1000)} 秒内没有返回结果，请求已取消`)), ms);
+  const seconds = Math.round(ms / 1000);
+  const timer = setTimeout(() => ac.abort(new LLMTimeoutError(t ? t("ai.server.timeout", { seconds }) : `The model didn't answer within ${seconds} s; the request was cancelled`)), ms);
   const onParent = () => ac.abort(abortError());
   if (parent) {
     if (parent.aborted) ac.abort(abortError());

@@ -1,2 +1,114 @@
-/** Reserved for the assistant conversion — add keys here (see CLAUDE.md › i18n). */
-export default {} as const;
+/**
+ * AI assistant: the floating window (components/assistant, components/ui/floating-window) and what the server
+ * says in the conversation — replies, previews, errors (lib/assistant, api/assistant). The model itself replies
+ * in the user's language (chat.ts tells it which).
+ */
+export default {
+  title: "AI 助手",
+  window: {
+    expand: "展开",
+    minimize: "收起",
+    close: "关闭",
+  },
+  panel: {
+    chooseOfficeFirst: "请先选择办公室",
+    chooseManagedFloor: "请选择有管理权限的目标楼层",
+    importOpened: "已在目标楼层打开户型与工位导入。识别后可叠图校对，再按工位编号匹配员工。",
+    defaultFileMessage: "按文件内容合并导入花名册和工位",
+    saveLayoutFirst: "请先保存编辑器中的布局，再执行批量调整",
+    executed: "已完成确认的变更，并记录操作日志。",
+    executeFailed: "执行未完成：{reason}。数据变化或预览过期时，请重新发送指令生成预览。",
+    officeLabel: "助手当前办公室",
+    chooseOffice: "选择办公室",
+    floorLabel: "助手当前楼层",
+    wholeOffice: "整个办公室",
+    working: "正在查询并整理预览…",
+    removeAttachment: "移除附件",
+    inputLabel: "给 AI 助手的指令",
+    placeholder: "例如：把 2F 的研发一部搬到 3F（先预览）",
+    attach: "发送文件",
+    send: "发送",
+    attachmentTooLarge: "附件最大 {mb} MB",
+  },
+  /** 空对话时的几个起手式（点一下填进输入框；floorplan = 选一张户型图）。 */
+  suggestions: {
+    freeSeats: "查看当前楼层的空闲工位",
+    exportSeats: "导出当前楼层的座位表",
+    moveDepartment: "把一个部门搬到另一个楼层",
+    floorplan: "发送户型图，生成房间和工位",
+  },
+  proposal: {
+    changes: "{count} 条变更",
+    validFor: "预览有效期 {minutes} 分钟",
+    who: "员工 / 元素",
+    from: "从",
+    to: "到 / 变更",
+    applied: "已执行",
+    expired: "预览已过期，请重新生成",
+    execute: "确认执行以上变更",
+    waiting: "请等待当前操作完成，并保存编辑器中的布局。",
+  },
+  /** 服务端在对话里说的话（chat.ts / service.ts / api/assistant）。 */
+  server: {
+    noAiFilePreview: "AI 尚未配置。已按文件内容生成合并导入预览；附加指令未执行，请核对下方变更。",
+    invalidReply: "模型未返回有效操作，请缩小指令范围后重试。",
+    askScope: "请告诉我办公室、楼层和想完成的操作。",
+    missingEmployeeNo: "搬迁名单的每一行都必须有工号，请补齐后重试",
+    notDone: "操作未完成：{reason}。请核对权限和范围。",
+    previewReady: "已生成变更预览，尚未执行。请核对名单、来源和目标后确认。",
+    exportReady: "座位表已生成，可以下载。",
+    tooBroad: "查询范围较大，请指定具体楼层、部门或工号后继续。尚未修改任何数据。",
+    unavailable: "助手暂时无法响应",
+    chooseOffice: "请选择办公室",
+    unsupportedFile: "员工表支持 CSV / XLSX / TXT；图纸请从户型导入入口上传",
+    noRows: "没有识别到员工或座位行。未识别表头：{headers}",
+    unknownColumns: "未识别的列：{columns}。",
+    demoReadOnly: "演示中这个办公室只读：示例办公室和你自己建的办公室可以修改",
+    noOfficeAccess: "没有该办公室的操作权限",
+    tooManyPeople: "单次搬迁最多 {max} 人，请按部门分批",
+    notOnSourceFloor: "部分工号不在来源楼层或部门，请核对范围",
+    stale: "数据已变化，请重新预览",
+    seatsStale: "工位或员工已变化，请重新预览",
+  },
+  /** 预览卡片的内容（service.ts 生成）。 */
+  preview: {
+    rosterReplace: "全量替换座位表",
+    rosterMerge: "合并花名册与工位",
+    rowError: "第 {row} 行：{message}",
+    keepSeat: "保持原工位",
+    unseated: "未落座",
+    fieldValue: "{field}：{value}",
+    moveTitle: "{from} → {to} 批量搬迁",
+    layoutTitle: "导入 {floor} 户型与工位",
+    seatExists: "本楼层已有工位 {code}",
+    create: "新建",
+    action: {
+      create: "新建",
+      update: "更新",
+      reactivate: "复职",
+      deactivate: "离职",
+      unchanged: "信息不变",
+    },
+    field: {
+      name: "姓名",
+      department: "部门",
+      team: "团队",
+      title: "职位",
+      email: "邮箱",
+      phone: "电话",
+      note: "备注",
+      status: "状态",
+    },
+  },
+  /** 批量搬迁的检查（move.ts::planMove）。 */
+  move: {
+    noPeople: "来源楼层没有符合条件的在职员工",
+    countMismatch: "目标编号数量必须与员工数量相同",
+    notEnoughSeats: "可用工位不足：需要 {need} 个，只有 {have} 个",
+    noTarget: "找不到 {name} 的目标工位",
+    noTargetCode: "找不到 {name} 的目标工位 {code}",
+    duplicateTarget: "目标工位 {code} 重复",
+    notAssignable: "{code} 不是可分配工位",
+    occupied: "{code} 已被其他员工占用",
+  },
+} as const;

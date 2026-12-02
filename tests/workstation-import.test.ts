@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { recognizedSchema, toFloorElements } from "@/lib/ai/floorplan";
+import { createTranslator } from "@/i18n/core";
+import { zh } from "@/i18n/messages/zh";
+const tAi = createTranslator<typeof zh.ai>("zh", zh, "ai");
 import { expandWorkstations, mergeWorkstations, seatAreaSchema, workstationSchema } from "@/lib/ai/workstations";
 import { computeLayoutOps } from "@/lib/map/diff";
 import { layoutSaveSchema } from "@/lib/floors/ops-schema";
@@ -31,7 +34,7 @@ describe("floorplan workstations", () => {
   });
   it("converts rotated bounding boxes with image aspect correction", () => {
     const r = recognizedSchema.parse({ workstations: [desk({ rotation: 90, w: 20, h: 80 })], seatAreas: [area()] });
-    const g = toFloorElements(r, { cmPerUnit: 3, aspect: 0.5 });
+    const g = toFloorElements(r, { cmPerUnit: 3, aspect: 0.5, t: tAi });
     const s = g.elements.find((e) => e.kind === "seat")!;
     expect(s.kind === "seat" && [s.w, s.h, s.x + s.w / 2, s.y + s.h / 2, s.rotation]).toEqual([120, 60, 330, 360, 90]);
     expect(s.kind === "seat" && s.zoneId).toBe(g.elements.find((e) => e.kind === "zone")?.id);
@@ -39,12 +42,12 @@ describe("floorplan workstations", () => {
   });
   it("preserves legible codes, labels unknown codes and reports duplicates", () => {
     const r = recognizedSchema.parse({ workstations: [desk(), desk({ x: 160 }), desk({ x: 220, code: "" })] });
-    const g = toFloorElements(r, { cmPerUnit: 3, aspect: 1 });
+    const g = toFloorElements(r, { cmPerUnit: 3, aspect: 1, t: tAi });
     expect(g.elements.filter((e) => e.kind === "seat").map((e) => e.code)).toEqual(["2N01", "待确认-001"]);
     expect(g.skippedSeats).toBe(1); expect(g.provisionalCodes).toBe(1); expect(g.warnings[0]).toContain("重复");
   });
   it("rejects impossible geometry instead of silently stretching it", () => {
-    const g = toFloorElements(recognizedSchema.parse({ workstations: [desk({ w: 1 }), desk({ x: 995 })] }), { cmPerUnit: 3, aspect: 1 });
+    const g = toFloorElements(recognizedSchema.parse({ workstations: [desk({ w: 1 }), desk({ x: 995 })] }), { cmPerUnit: 3, aspect: 1, t: tAi });
     expect(g.skippedSeats).toBe(2); expect(g.elements).toHaveLength(0);
     expect(g.width).toBeGreaterThanOrEqual(500);
   });
@@ -52,7 +55,7 @@ describe("floorplan workstations", () => {
     const scene: FloorScene = { floor: { id: "floor", officeId: "office", name: "2F", width: 3000, height: 2000, gridSize: 20, backgroundKey: null, version: 1 }, decor: { schemaVersion: 2, background: null, elements: [] }, seats: [], zones: [], employees: {}, departments: {} };
     useEditorStore.getState().hydrate(scene);
     const before = useEditorStore.getState().lastSaved!;
-    const g = toFloorElements(recognizedSchema.parse({ seatAreas: [area()], workstations: [desk()] }), { cmPerUnit: 3, aspect: 1 });
+    const g = toFloorElements(recognizedSchema.parse({ seatAreas: [area()], workstations: [desk()] }), { cmPerUnit: 3, aspect: 1, t: tAi });
     useEditorStore.setState({ elements: Object.fromEntries(g.elements.map((e) => [e.id, e])), order: [], saveStatus: "dirty" });
     const ops = computeLayoutOps(before, useEditorStore.getState());
     expect(ops.map((o) => o.type)).toEqual(["zone.upsert", "seat.upsert"]);
@@ -63,7 +66,7 @@ describe("floorplan workstations", () => {
 
 describe("open office and scale safeguards", () => {
   it("turns an open office into a zone without creating enclosing walls", () => {
-    const result = toFloorElements(recognizedSchema.parse({ rooms: [{ name: "西北开放办公区", type: "office", polygon: [[0, 0], [300, 0], [300, 300], [0, 300]] }] }), { cmPerUnit: 3, aspect: 1 });
+    const result = toFloorElements(recognizedSchema.parse({ rooms: [{ name: "西北开放办公区", type: "office", polygon: [[0, 0], [300, 0], [300, 300], [0, 300]] }] }), { cmPerUnit: 3, aspect: 1, t: tAi });
     expect(result.elements.filter((e) => e.kind === "room")).toHaveLength(0);
     expect(result.elements.filter((e) => e.kind === "zone")).toHaveLength(1);
   });

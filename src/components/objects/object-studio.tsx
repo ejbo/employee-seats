@@ -400,9 +400,9 @@ function PartsPanel({
         })}
         {spec.parts.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t("studio.emptyParts")}</p>}
       </div>
-      <div className="grid grid-cols-5 gap-1" data-tour="object-studio-add-part">
+      <div className="flex flex-wrap gap-1" data-tour="object-studio-add-part">
         {SHAPES.map(({ key, icon: Icon }) => (
-          <Button key={key} variant="outline" size="sm" className="h-8 gap-1 px-1 text-[11px]" disabled={atLimit} onClick={() => onReplace({ ...spec, parts: [...spec.parts, newPart(spec, key)] }, spec.parts.length)}>
+          <Button key={key} variant="outline" size="sm" className="h-8 flex-auto gap-1 px-1.5 text-[11px]" disabled={atLimit} onClick={() => onReplace({ ...spec, parts: [...spec.parts, newPart(spec, key)] }, spec.parts.length)}>
             <Plus className="h-3 w-3" />
             <Icon className="h-3.5 w-3.5" />
             {t(`shapes.${key}`)}

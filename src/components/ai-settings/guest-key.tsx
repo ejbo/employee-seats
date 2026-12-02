@@ -5,8 +5,9 @@ import { toast } from "sonner";
 import { ChevronDown, ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
+import { useT } from "@/i18n/client";
 import type { AiModelInfo } from "@/lib/llm/connect";
-import { presetById, presetForKey } from "@/lib/llm/presets";
+import { noteText, presetById, presetForKey, providerName } from "@/lib/llm/presets";
 import { BYOK_HEADER, GUEST_PRESETS, isPlausibleKey } from "@/lib/llm/byok-shared";
 import { clearGuestKey, rememberedGuestModels, rememberGuestModels, saveGuestKey, useGuestKey, type GuestKey } from "@/lib/ai/byok-client";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function GuestKeySettings() {
 
 /** 服务商 + 模型 + key。粘贴 key 即连接（key 前缀认出别家时换到对的那家）。 */
 function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
+  const t = useT("ai");
   const [presetId, setPresetId] = useState(GUEST_PRESETS[0].id);
   const preset = GUEST_PRESETS.find((p) => p.id === presetId) ?? GUEST_PRESETS[0];
   const [model, setModel] = useState<string | null>(null);
@@ -67,9 +69,9 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
       rememberGuestModels(r.preset, r.models);
       saveGuestKey({ preset: r.preset, region: r.region, model: connectedModel, apiKey: typed });
       setKey("");
-      toast.success(`已连接 ${presetById(r.preset)?.name ?? target.name} · ${connectedModel}`);
+      toast.success(t("dialog.connected", { name: providerName(r.preset, target.name, t), model: connectedModel }));
     } catch (e) {
-      setError(describe(e, "连接失败"));
+      setError(describe(e, t, t("dialog.connectFailed")));
     } finally {
       setPending(false);
     }
@@ -92,15 +94,15 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
     <form onSubmit={submit} className="space-y-2" data-ai-key-form>
       <div className="flex flex-wrap gap-2">
         <Select value={preset.id} onValueChange={pickPreset} disabled={pending}>
-          <SelectTrigger className="h-9 min-w-0 flex-1 basis-36" aria-label="服务商">
+          <SelectTrigger className="h-9 min-w-0 flex-1 basis-36" aria-label={t("guest.provider")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="max-h-72">
             {GUEST_PRESETS.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 <span className="flex items-center gap-2">
-                  <ProviderMark preset={p.id} name={p.name} className="h-5 w-5 rounded-md [&_img]:h-3 [&_img]:w-3" />
-                  {p.name}
+                  <ProviderMark preset={p.id} name={providerName(p.id, p.name, t)} className="h-5 w-5 rounded-md [&_img]:h-3 [&_img]:w-3" />
+                  {providerName(p.id, p.name, t)}
                 </span>
               </SelectItem>
             ))}
@@ -108,14 +110,14 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
         </Select>
         {models.length > 0 && (
           <Select value={chosen} onValueChange={setModel} disabled={pending}>
-            <SelectTrigger className="h-9 min-w-0 flex-1 basis-36 font-mono text-xs" aria-label="模型">
+            <SelectTrigger className="h-9 min-w-0 flex-1 basis-36 font-mono text-xs" aria-label={t("dialog.model")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="max-h-72">
               {models.map((m) => (
                 <SelectItem key={m} value={m}>
                   <span className="font-mono text-xs">{m}</span>
-                  {preset.notes?.[m] && <span className="ml-2 text-xs text-muted-foreground">{preset.notes[m]}</span>}
+                  {preset.notes?.[m] && <span className="ml-2 text-xs text-muted-foreground">{noteText(preset.notes[m], t)}</span>}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -131,8 +133,8 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
           }}
           onPaste={paste}
           disabled={pending}
-          placeholder="粘贴 API key"
-          aria-label={`${preset.name} API key`}
+          placeholder={t("guest.pasteKey")}
+          aria-label={`${providerName(preset.id, preset.name, t)} API key`}
           type="password"
           name={`ai-key-${preset.id}`}
           autoComplete="new-password"
@@ -144,7 +146,7 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
         />
         <Button type="submit" disabled={pending || !isPlausibleKey(key.trim())} className="h-9">
           {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          连接
+          {t("dialog.connect")}
         </Button>
       </div>
       {error && (
@@ -155,13 +157,13 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
         {preset.keyUrl ? (
           <a href={preset.keyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
-            获取 key
+            {t("dialog.getKey")}
             <ExternalLink className="h-3 w-3" />
           </a>
         ) : (
           <span />
         )}
-        <span>key 只存在本浏览器</span>
+        <span>{t("guest.keyStaysHere")}</span>
       </div>
     </form>
   );
@@ -169,18 +171,19 @@ function GuestKeyForm({ autoFocus }: { autoFocus?: boolean }) {
 
 /** 访客已连接的 key：服务商、换模型、清除。 */
 function GuestKeyCard({ className }: { className?: string }) {
+  const t = useT("ai");
   const key = useGuestKey();
   if (!key) return null;
-  const preset = presetById(key.preset);
+  const name = providerName(key.preset, key.preset, t);
   return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface p-3", className)}>
-      <ProviderMark preset={key.preset} name={preset?.name ?? key.preset} />
+      <ProviderMark preset={key.preset} name={name} />
       <div className="min-w-0 flex-1 basis-28">
-        <div className="truncate font-medium">{preset?.name ?? key.preset}</div>
+        <div className="truncate font-medium">{name}</div>
         <div className="font-mono text-xs text-muted-foreground">•••• {key.apiKey.slice(-4)}</div>
       </div>
       <GuestModelMenu guestKey={key} />
-      <Button variant="ghost" size="icon-sm" aria-label="清除 key" title="清除 key" onClick={() => clearGuestKey()}>
+      <Button variant="ghost" size="icon-sm" aria-label={t("guest.clearKey")} title={t("guest.clearKey")} onClick={() => clearGuestKey()}>
         <Trash2 className="h-4 w-4" />
       </Button>
     </div>
@@ -188,6 +191,7 @@ function GuestKeyCard({ className }: { className?: string }) {
 }
 
 function GuestModelMenu({ guestKey }: { guestKey: GuestKey }) {
+  const t = useT("ai");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +207,7 @@ function GuestModelMenu({ guestKey }: { guestKey: GuestKey }) {
       rememberGuestModels(r.preset, r.models);
       setListed(r.models);
     } catch (e) {
-      setError(describe(e, "无法列出模型"));
+      setError(describe(e, t, t("dialog.listFailed")));
     } finally {
       setLoading(false);
     }
@@ -218,7 +222,7 @@ function GuestModelMenu({ guestKey }: { guestKey: GuestKey }) {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-52" aria-label={`模型：${guestKey.model}`}>
+        <Button variant="outline" size="sm" className="max-w-52" aria-label={t("dialog.modelLabel", { model: guestKey.model })}>
           <span className="truncate font-mono">{guestKey.model}</span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0" />
         </Button>
@@ -227,7 +231,7 @@ function GuestModelMenu({ guestKey }: { guestKey: GuestKey }) {
         {loading ? (
           <div className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            载入模型…
+            {t("dialog.loadingModels")}
           </div>
         ) : (
           <>

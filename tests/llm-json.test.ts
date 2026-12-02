@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "../src/i18n/core";
+import { zh } from "../src/i18n/messages/zh";
+const t = createTranslator("zh", zh);
 import { extractJsonObject, explainParseFailure } from "../src/lib/llm/json";
 import { isConfigured, resolveLLMConfig } from "../src/lib/llm/config";
 
@@ -16,9 +19,9 @@ describe("extractJsonObject", () => {
     expect(extractJsonObject("no json here {broken")).toBeNull();
   });
   it("explains truncation and empty replies", () => {
-    expect(explainParseFailure("识别", { text: "", finishReason: "length", reasoning: "…" })).toContain("截断");
-    expect(explainParseFailure("识别", { text: "", finishReason: "stop", reasoning: "thinking" })).toContain("思考过程");
-    expect(explainParseFailure("识别", { text: "nope", finishReason: "stop", reasoning: null })).toContain("nope");
+    expect(explainParseFailure("识别", { text: "", finishReason: "length", reasoning: "…" }, t)).toContain("截断");
+    expect(explainParseFailure("识别", { text: "", finishReason: "stop", reasoning: "thinking" }, t)).toContain("思考过程");
+    expect(explainParseFailure("识别", { text: "nope", finishReason: "stop", reasoning: null }, t)).toContain("nope");
   });
 });
 

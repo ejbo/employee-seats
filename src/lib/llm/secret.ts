@@ -11,7 +11,7 @@ const SALT = "employee-seats";
 const INFO = "employee-seats/ai-api-key/v1";
 
 function deriveKey(secret: string): Buffer {
-  if (!secret) throw new Error("缺少 AUTH_SECRET，无法加密 API key");
+  if (!secret) throw new Error("AUTH_SECRET is missing; cannot encrypt the API key");
   return Buffer.from(hkdfSync("sha256", secret, SALT, INFO, 32));
 }
 

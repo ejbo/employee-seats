@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { gateApi } from "@/lib/auth/guards";
 import { apiError, parseBody } from "@/lib/api";
+import { translatorForHeaders } from "@/i18n/for-locale";
 import { aiSettingsView, removeSetting, saveSchema, saveSetting } from "@/lib/llm/admin";
 
 /**
@@ -23,7 +24,7 @@ export async function PUT(req: Request) {
   try {
     const gate = await gateApi({ role: "ADMIN", guest: "deny" });
     if (!gate.ok) return gate.response;
-    await saveSetting(gate.actor, await parseBody(req, saveSchema));
+    await saveSetting(gate.actor, await parseBody(req, saveSchema), translatorForHeaders(req.headers));
     return NextResponse.json(await aiSettingsView(gate.actor));
   } catch (e) {
     return apiError(e);

@@ -59,6 +59,16 @@ const errors: Translation<typeof zh> = {
     zone_wrong_floor: "That zone isn't on this floor",
     file_required: "Choose a file",
     unknown_object_type: "A custom object is missing or turned off. Refresh and try again.",
+    demo_ai_off: "The public demo doesn't run AI",
+    ai_busy: "The demo's AI is busy. Try again in a moment.",
+    no_file: "Choose a file",
+    too_many_rows: "Too many rows. Import them in batches.",
+    missing_employee_no: "Every row needs an employee number",
+    duplicate_employee: "The list has duplicate employee numbers",
+    employee_not_on_source_floor: "Some employee numbers aren't on the source floor or department",
+    unknown_tool: "The assistant can't do that",
+    invalid_proposal: "This preview is invalid. Ask again for a new one.",
+    proposal_expired: "This preview has expired. Ask again for a new one.",
   },
 };
 

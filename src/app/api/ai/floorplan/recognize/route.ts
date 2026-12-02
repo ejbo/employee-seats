@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { prisma } from "@/lib/db";
 import { gateApi, guestPrecheck } from "@/lib/auth/guards";
 import { ApiError, apiError, parseBody } from "@/lib/api";
+import { translatorForHeaders } from "@/i18n/for-locale";
 import { isLlmTimeout, LLMNetworkError } from "@/lib/llm";
 import { requestAi } from "@/lib/llm/byok";
 import { recognizeFloorPlan } from "@/lib/ai/floorplan-recognize";
@@ -29,13 +30,14 @@ export async function POST(req: Request) {
     if (!gate.ok) return gate.response;
     const provider = await requestAi(gate.actor, req.headers, "vision", { required: true });
     const started = Date.now();
-    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal, provider });
+    const { result } = await recognizeFloorPlan({ image: body.image, hints: body.hints, pass: body.pass, signal: req.signal, provider, t: translatorForHeaders(req.headers) });
     await writeAudit(prisma, gate.actor, {
       action: "floorplan.recognize",
       targetType: "floor",
       targetId: floor.id,
       officeId: floor.officeId,
       floorId: floor.id,
+      // i18n-exempt: audit summary, stored in Chinese (CLAUDE.md › i18n)
       summary: `识别楼层 ${floor.name} 的户型图：${result.rooms.length} 个房间、${result.walls.length} 段墙、${result.doors.length} 扇门、${result.workstations?.length ?? 0} 个工位（${Math.round((Date.now() - started) / 1000)}s）`,
     });
     return NextResponse.json({ result });

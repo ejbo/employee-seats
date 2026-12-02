@@ -1,6 +1,8 @@
+import type { Translator } from "@/i18n/core";
 import { LLMHttpError, type LLMCompleteOptions, type LLMCompletion, type LLMMessage, type LLMProvider } from "./types";
 import { acquireLlmSlot, completeDeadline } from "./limits";
-import { describeProviderFailure, scrubKey } from "./connect";
+import { describeProviderFailure, rejectsKey, scrubKey } from "./connect";
+import { localizeNetworkError } from "./localize";
 
 interface AnthropicMessagesResponse {
   content: Array<{ type: string; text?: string }>;
@@ -15,6 +17,8 @@ export interface AnthropicProviderOptions {
   /** 报错里的服务商名 */
   name?: string;
   fetchImpl?: typeof fetch;
+  /** 报错用的语言（请求的语言） */
+  t: Translator;
 }
 
 const DEFAULT_MAX_TOKENS = 8192;
@@ -31,8 +35,10 @@ export class AnthropicProvider implements LLMProvider {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly name: string;
+  private readonly t: Translator;
 
   constructor(opts: AnthropicProviderOptions) {
+    this.t = opts.t;
     this.apiKey = opts.apiKey;
     this.name = opts.name ?? "Anthropic";
     this.baseUrl = opts.baseUrl.replace(/\/$/, "");
@@ -42,7 +48,7 @@ export class AnthropicProvider implements LLMProvider {
 
   async complete(opts: LLMCompleteOptions): Promise<LLMCompletion> {
     const release = await acquireLlmSlot(opts.signal);
-    const deadline = completeDeadline(opts.signal);
+    const deadline = completeDeadline(opts.signal, this.t);
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/v1/messages`, {
         method: "POST",
@@ -54,11 +60,11 @@ export class AnthropicProvider implements LLMProvider {
           messages: opts.messages.map((m) => ({ role: m.role, content: toAnthropicContent(m) })),
         }),
         signal: deadline.signal,
-      });
+      }).catch((e: unknown) => Promise.reject(localizeNetworkError(e, this.t)));
       if (!res.ok) {
         const text = scrubKey(await res.text().catch(() => ""), this.apiKey);
         console.error("[llm] anthropic error", res.status, text.slice(0, 500));
-        throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text));
+        throw new LLMHttpError(res.status, describeProviderFailure(this.name, res.status, text, this.t), rejectsKey(res.status, text));
       }
       const json = (await res.json()) as AnthropicMessagesResponse;
       const text = json.content

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Sparkles } from "lucide-react";
 import { useAssistantWindow } from "@/stores/assistant-window-store";
+import { useT } from "@/i18n/client";
 
 const AssistantWindow = dynamic(() => import("./assistant-window").then((m) => m.AssistantWindow), { ssr: false });
 
@@ -12,6 +13,7 @@ const AssistantWindow = dynamic(() => import("./assistant-window").then((m) => m
  * 开关、收起、位置与大小按浏览器记住（stores/assistant-window-store.ts）。
  */
 export default function AssistantDock() {
+  const t = useT("assistant");
   const open = useAssistantWindow((s) => s.open);
   const show = useAssistantWindow((s) => s.show);
   const [mounted, setMounted] = useState(false);
@@ -23,8 +25,8 @@ export default function AssistantDock() {
           ref={launcher}
           type="button"
           data-tour="assistant"
-          aria-label="AI 助手"
-          title="AI 助手"
+          aria-label={t("title")}
+          title={t("title")}
           onClick={() => {
             setMounted(true);
             show();
