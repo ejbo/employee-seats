@@ -9,7 +9,7 @@ import { loginHref } from "@/lib/auth/callback-path";
 import { json } from "@/lib/api";
 import { bodyTooLarge, guestOfficeCapabilities, isGuestAccount } from "@/lib/demo/mode";
 import { clientIp } from "@/lib/demo/rate-limit";
-import { demoSettings, guestAccessToOffice, isDemoMode, rateLimited, takeDemoToken } from "@/lib/demo/guest";
+import { demoAiOff, demoSettings, guestAccessToOffice, isDemoMode, rateLimited, takeDemoToken } from "@/lib/demo/guest";
 import {
   ROLE_RANK,
   globalRank,
@@ -118,22 +118,31 @@ export interface GateOptions {
   need?: OfficeRole;
   /** 只读请求：演示访客走读配额；其余请求一律按写计数。 */
   read?: boolean;
-  /** "deny"：演示访客一律 403 demo_forbidden（账号 / 授权管理、AI、示例数据加载 / 移除等）。 */
+  /** "deny"：演示访客一律 403 demo_forbidden（账号 / 授权管理、服务器的 AI 设置、示例数据加载 / 移除等）。 */
   guest?: "deny";
+  /** 用 AI 的路由（助手、识别、访客连接检查）：公开演示不运行 AI（DEMO_AI=off）时访客一律 403 demo_ai_off。 */
+  ai?: boolean;
 }
+
+const demoAiOffResponse = () => {
+  const e = demoAiOff();
+  return json(e.status, { error: e.code, ...e.extra });
+};
 
 /**
  * API 路由门禁：
  *   const gate = await gateApi({ office: officeId, need: "MANAGER" });
  *   if (!gate.ok) return gate.response;
  *
- * 演示访客（DEMO_MODE）另外：`guest: "deny"` 的路由拒绝；请求体超过演示上限 413；按 IP 限速 429。
+ * 演示访客（DEMO_MODE）另外：`guest: "deny"` 的路由拒绝；`ai: true` 的路由在公开演示不运行 AI 时拒绝；
+ * 请求体超过演示上限 413；按 IP 限速 429。
  */
 export async function gateApi(opts: GateOptions = {}): Promise<ApiGate> {
   const actor = await getActor();
   if (!actor) return { ok: false, response: json(401, { error: "unauthenticated" }) };
   if (actor.guest && demoSettings) {
     if (opts.guest === "deny") return { ok: false, response: json(403, { error: "demo_forbidden" }) };
+    if (opts.ai && demoSettings.ai !== "byok") return { ok: false, response: demoAiOffResponse() };
     const h = await headers();
     if (bodyTooLarge(h.get("content-length"), demoSettings.maxBodyBytes)) {
       return { ok: false, response: json(413, { error: "body_too_large", maxMb: demoSettings.maxUploadMb }) };
@@ -159,11 +168,12 @@ export async function gateApi(opts: GateOptions = {}): Promise<ApiGate> {
  * 要先读请求体才知道去哪个办公室的路由（导入、户型图识别）在读之前调用：演示访客的拒绝与请求体上限
  * 提前生效，免得先把一大块请求体读进内存。限速仍在随后的 gateApi 里计数。
  */
-export async function guestPrecheck(opts: Pick<GateOptions, "guest"> = {}): Promise<Response | null> {
+export async function guestPrecheck(opts: Pick<GateOptions, "guest" | "ai"> = {}): Promise<Response | null> {
   if (!demoSettings) return null;
   const actor = await getActor();
   if (!actor?.guest) return null;
   if (opts.guest === "deny") return json(403, { error: "demo_forbidden" });
+  if (opts.ai && demoSettings.ai !== "byok") return demoAiOffResponse();
   const h = await headers();
   if (bodyTooLarge(h.get("content-length"), demoSettings.maxBodyBytes)) {
     return json(413, { error: "body_too_large", maxMb: demoSettings.maxUploadMb });

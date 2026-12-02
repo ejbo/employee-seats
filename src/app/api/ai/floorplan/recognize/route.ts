@@ -17,15 +17,15 @@ const bodySchema = z.object({
   hints: z.string().max(500).optional(),
 });
 
-/** 户型图识别：办公室管理员；演示访客在可编辑的办公室里用自己的 key（llm/byok.ts）。 */
+/** 户型图识别：办公室管理员；演示访客只在 DEMO_AI=byok 时、在可编辑的办公室里用自己的 key（llm/byok.ts）。 */
 export async function POST(req: Request) {
   try {
-    const refused = await guestPrecheck();
+    const refused = await guestPrecheck({ ai: true });
     if (refused) return refused;
     const body = await parseBody(req, bodySchema);
     const floor = await prisma.floor.findUnique({ where: { id: body.floorId }, select: { id: true, name: true, officeId: true } });
     if (!floor) throw new ApiError(404, "not_found");
-    const gate = await gateApi({ office: floor.officeId, need: "MANAGER" });
+    const gate = await gateApi({ office: floor.officeId, need: "MANAGER", ai: true });
     if (!gate.ok) return gate.response;
     const provider = await requestAi(gate.actor, req.headers, "vision", { required: true });
     const started = Date.now();

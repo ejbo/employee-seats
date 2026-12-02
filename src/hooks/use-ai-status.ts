@@ -3,21 +3,9 @@
 import useSWR, { mutate as globalMutate } from "swr";
 import { fetcher } from "@/lib/api-client";
 import { guestKeyHeaders, useGuestKey } from "@/lib/ai/byok-client";
+import type { AiStatus } from "@/lib/ai/status";
 
-export interface AiStatus {
-  /** 服务器的主模型可用（AI 助手） */
-  configured: boolean;
-  /** 服务器的识图模型可用（户型图 / 照片识别；未单独设置时同主模型） */
-  vision: boolean;
-  provider: string | null;
-  model: string | null;
-  /** 当前用户能在「管理 → AI 模型」设置服务器的模型 */
-  canConfigure: boolean;
-  /** 公开演示的访客 */
-  demo: boolean;
-  /** 访客自带 key：服务器的模型对访客不可用，可用与否看浏览器里存的 key */
-  byok: boolean;
-}
+export type { AiStatus } from "@/lib/ai/status";
 
 export const AI_STATUS_KEY = "/api/ai/status";
 
@@ -25,27 +13,27 @@ export const AI_STATUS_KEY = "/api/ai/status";
 const byokHeaders = (): Record<string, string> => guestKeyHeaders();
 const noHeaders = (): Record<string, string> => ({});
 
-/** 管理员在别处改了设置后刷新所有用到 AI 状态的地方。 */
+/** 在顶栏「AI 模型」里改了设置后刷新所有用到 AI 状态的地方。 */
 export function refreshAiStatus() {
   return globalMutate(AI_STATUS_KEY);
 }
 
 /**
- * AI 状态（服务器配置 + 访客浏览器里的 key）。chat = 助手可用，vision = 识图可用（configured 同 vision，
- * 本 hook 的老调用方都是识别功能）。headers() 给 AI 请求带上访客的 key。enabled=false 时不请求。
+ * AI 状态（服务器配置 + 演示访客浏览器里的 key）。chat = 助手可用，vision = 识图可用；
+ * mode = off（公开演示不运行 AI）时两者恒为 false。headers() 给 AI 请求带上访客的 key（只在 byok 时有）。
+ * enabled=false 时不请求。
  */
 export function useAiStatus(enabled = true) {
-  const { data, isLoading } = useSWR<AiStatus>(enabled ? AI_STATUS_KEY : null, fetcher, { revalidateOnFocus: false, dedupingInterval: 60_000 });
+  const { data, isLoading, error } = useSWR<AiStatus>(enabled ? AI_STATUS_KEY : null, fetcher, { revalidateOnFocus: false, dedupingInterval: 60_000 });
   const guestKey = useGuestKey();
-  const byok = Boolean(data?.byok);
-  const chat = byok ? Boolean(guestKey) : Boolean(data?.configured);
-  const vision = byok ? Boolean(guestKey) : Boolean(data?.vision);
+  const byok = data?.mode === "byok";
+  const server = data?.mode === "server";
   return {
     ai: data ?? null,
     loading: isLoading,
-    chat,
-    vision,
-    configured: vision,
+    error,
+    chat: byok ? Boolean(guestKey) : server && Boolean(data?.configured),
+    vision: byok ? Boolean(guestKey) : server && Boolean(data?.vision),
     byok,
     headers: byok ? byokHeaders : noHeaders,
   };

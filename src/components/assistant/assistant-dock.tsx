@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Sparkles } from "lucide-react";
 import { useAssistantWindow } from "@/stores/assistant-window-store";
-import type { AssistantState } from "./state";
 
 const AssistantWindow = dynamic(() => import("./assistant-window").then((m) => m.AssistantWindow), { ssr: false });
 
@@ -12,7 +11,7 @@ const AssistantWindow = dynamic(() => import("./assistant-window").then((m) => m
  * 右下角的「AI 助手」入口与浮窗。浮窗第一次打开时才加载；关上后保持挂载（对话还在）。
  * 开关、收起、位置与大小按浏览器记住（stores/assistant-window-store.ts）。
  */
-export default function AssistantDock({ state, admin }: { state: AssistantState; admin: boolean }) {
+export default function AssistantDock() {
   const open = useAssistantWindow((s) => s.open);
   const show = useAssistantWindow((s) => s.show);
   const [mounted, setMounted] = useState(false);
@@ -37,8 +36,6 @@ export default function AssistantDock({ state, admin }: { state: AssistantState;
       )}
       {(open || mounted) && (
         <AssistantWindow
-          state={state}
-          admin={admin}
           onClosed={() => {
             setMounted(true);
             // 关闭后把焦点还给入口按钮（它在下一帧才重新出现）

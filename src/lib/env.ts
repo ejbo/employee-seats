@@ -87,7 +87,7 @@ const fields = z.object({
 
   // ── AI（户型图识别 / 照片生成物件；未配置时相关功能退化为手动）─────────────
   // LLM_PROVIDER=anthropic | openai-compatible（OpenAI、vLLM、Ollama 等），见 .env.example。
-  // 「管理 → AI 模型」里有设置时以界面为准，这些只是后备（src/lib/llm/settings.ts）。
+  // 顶栏「AI 模型」里有设置时以界面为准，这些只是后备（src/lib/llm/settings.ts）。
   LLM_PROVIDER: optStr(),
   LLM_BASE_URL: optStr(),
   LLM_API_KEY: optStr(),
@@ -118,8 +118,15 @@ const fields = z.object({
   DEMO_MAX_IMPORT_ROWS: num(500, 1),
   DEMO_MAX_OFFICES: num(20, 0),
   DEMO_MAX_OBJECTS: num(40, 0),
-  // 访客自带 key 调用 AI（助手 / 户型图识别 / 照片生成物件 / 连接检查）：每个 IP 每小时的次数
+  // 演示里的 AI：off（默认）= 不运行 AI，访客的所有 AI 请求在服务端拒绝；byok = 访客用自己的 key（只存在访客浏览器里）。
+  // 写错的值按 off 处理。
+  DEMO_AI: z
+    .string()
+    .optional()
+    .transform((v): "off" | "byok" => (v?.trim().toLowerCase() === "byok" ? "byok" : "off")),
+  // byok 时：访客自带 key 调用 AI（助手 / 户型图识别 / 照片生成物件 / 连接检查）每个 IP 每小时的次数，与全站同时进行的上限
   DEMO_AI_CALLS_PER_HOUR: num(30, 1),
+  DEMO_AI_MAX_CONCURRENT: num(2, 1),
 });
 
 const schema = fields.superRefine((e, ctx) => {

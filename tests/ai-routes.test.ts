@@ -1,9 +1,10 @@
 /**
- * AI 路由：「管理 → AI 模型」（管理员，演示访客一律拒绝）与演示访客自带 key（BYOK）。
+ * AI 路由：顶栏「AI 模型」背后的服务器设置（管理员，其他人只读，演示访客一律拒绝）与演示访客自带 key（DEMO_AI=byok）。
  * 会话、请求头、数据库都是假的（真实的 gateApi 门禁、真实的 byok / 预设 / 服务商代码，出站 fetch 被替换）。
+ * DEMO_AI=off（默认）的拒绝见 ai-demo-off.test.ts。
  *
  * BYOK 的安全要求逐条覆盖：只连预设服务商的官方地址（自定义 / 本机 / 局域网地址即使手工构造也拒绝）、
- * key 不进数据库 / 审计 / 日志 / 响应、服务器配置的模型从不用于访客、访客 AI 调用按 IP 限次。
+ * key 不进数据库 / 审计 / 日志 / 响应、服务器配置的模型从不用于访客、访客 AI 调用按 IP 限次、全站同时进行的有上限。
  */
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +29,7 @@ vi.mock("@/lib/auth/registry", () => ({ isLocalAuthEnabled: false }));
 vi.mock("@/lib/env", () => ({
   env: {
     DEMO_MODE: true, DEMO_WRITES_PER_MINUTE: 1000, DEMO_READS_PER_MINUTE: 1000, DEMO_MAX_UPLOAD_MB: 5, DEMO_MAX_IMPORT_ROWS: 500, DEMO_MAX_OFFICES: 20, DEMO_MAX_OBJECTS: 40,
-    DEMO_AI_CALLS_PER_HOUR: 6,
+    DEMO_AI: "byok", DEMO_AI_CALLS_PER_HOUR: 6, DEMO_AI_MAX_CONCURRENT: 2,
     MAX_UPLOAD_MB: 20, MAX_IMPORT_ROWS: 5000,
     AUTH_SECRET: "route-test-auth-secret-0123", AUTH_URL: "http://localhost:3000",
     LLM_PROVIDER: "anthropic", LLM_MODEL: "claude-env", ANTHROPIC_API_KEY: "sk-ant-owner-env-key-0000",
@@ -88,6 +89,7 @@ import * as objectRoute from "@/app/api/ai/object/recognize/route";
 import { invalidateAiSettings, currentLLMConfig } from "@/lib/llm";
 import { GUEST_PRESETS, officialAddresses } from "@/lib/llm/byok-shared";
 import { sealSecret } from "@/lib/llm/secret";
+import { AI_BUSY, AI_REMINDERS } from "@/lib/ai/status";
 
 const GUEST = { id: "guest", name: "访客", email: null, employeeNo: null, role: "ADMIN", isActive: true, passwordHash: null, provider: "demo", subject: "guest" };
 const OWNER = { id: "owner", name: "Owner", email: "owner@example.com", employeeNo: null, role: "SUPER_ADMIN", isActive: true, passwordHash: null, provider: "local", subject: "s1" };
@@ -125,7 +127,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("「管理 → AI 模型」 for demo guests", () => {
+describe("server AI settings (top-bar 「AI 模型」) for demo guests", () => {
   beforeEach(() => {
     h.session = "guest";
   });
@@ -152,7 +154,7 @@ describe("「管理 → AI 模型」 for demo guests", () => {
   it("see byok status and nothing about the server's model", async () => {
     h.settings.set("chat", { slot: "chat", preset: "openai", kind: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-db", apiKeyEnc: null, keyHint: "9999", updatedAt: new Date() });
     const status = await (await statusRoute.GET()).json();
-    expect(status).toEqual({ configured: false, vision: false, provider: null, model: null, canConfigure: false, demo: true, byok: true });
+    expect(status).toEqual({ mode: "byok", configured: false, vision: false, chat: null, visionModel: null, visionSame: true, canConfigure: false });
   });
 });
 
@@ -247,7 +249,7 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
     }
   });
 
-  it("never falls back to the server's model: no key → 503 with byok, and the owner's keys are never sent", async () => {
+  it("never falls back to the server's model: no key → 503 pointing to the top-bar 「AI 模型」, and the owner's keys are never sent", async () => {
     h.settings.set("chat", { slot: "chat", preset: "deepseek", kind: "openai", baseUrl: "https://api.deepseek.com", model: "deepseek-v4-pro", apiKeyEnc: sealSecret(OWNER_DB_KEY, "route-test-auth-secret-0123"), keyHint: "1111", updatedAt: new Date() });
     const headers = { "cf-connecting-ip": "198.51.100.7" };
     const noKey = [
@@ -257,7 +259,7 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
     ];
     for (const res of noKey) {
       expect(res.status).toBe(503);
-      expect(await res.json()).toMatchObject({ error: "ai_not_configured", byok: true });
+      expect(await res.json()).toMatchObject({ error: "ai_not_configured", message: AI_REMINDERS["guest-key"] });
     }
     expect(h.fetch).not.toHaveBeenCalled();
     h.fetch.mockResolvedValue(reply('{"message":"你好","tool":null}'));
@@ -288,6 +290,31 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
     expect(limited.status).toBe(429);
   });
 
+  it("caps guest AI calls running at once across the site (DEMO_AI_MAX_CONCURRENT) with a friendly 429", async () => {
+    const pending: ((r: Response) => void)[] = [];
+    h.fetch.mockImplementation(() => new Promise<Response>((resolve) => pending.push(resolve)));
+    const first = chatRoute.POST(json({ message: "一" }, "POST", byok({}, "198.51.100.21")));
+    const second = chatRoute.POST(json({ message: "二" }, "POST", byok({}, "198.51.100.22")));
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    // 第三个（另一个 IP，每小时的次数还很多）：全站已满，直接请稍后再试，不排队、不出站
+    const third = await chatRoute.POST(json({ message: "三" }, "POST", byok({}, "198.51.100.23")));
+    expect(third.status).toBe(429);
+    expect(await third.json()).toMatchObject({ error: "ai_busy", message: AI_BUSY });
+    // 连接检查也占名额
+    const connect = await byokRoute.POST(json({ preset: "openai" }, "POST", { "x-ai-key": GUEST_KEY, "cf-connecting-ip": "198.51.100.24" }));
+    expect(connect.status).toBe(429);
+    expect(await errorOf(connect)).toBe("ai_busy");
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    for (const resolve of pending.splice(0)) resolve(reply('{"message":"好","tool":null}'));
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    // 名额还回来了；被「正忙」拒掉的那次没扣这个 IP 每小时的次数（6 次都还在）
+    h.fetch.mockImplementation(async () => reply('{"message":"好","tool":null}'));
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await chatRoute.POST(json({ message: "你好" }, "POST", byok({}, "198.51.100.23")))).status);
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 429]);
+  });
+
   it("is not accepted from signed-in users: they use the server's model and the guest connect route is refused", async () => {
     h.session = "owner";
     expect((await byokRoute.POST(json({ preset: "openai" }, "POST", { "x-ai-key": GUEST_KEY }))).status).toBe(403);
@@ -299,7 +326,7 @@ describe("guest bring-your-own-key: the key stays the guest's", () => {
   });
 });
 
-describe("AI settings saved from the admin page", () => {
+describe("AI settings saved from the top-bar 「AI 模型」 dialog", () => {
   beforeEach(() => {
     h.session = "owner";
   });
@@ -319,7 +346,7 @@ describe("AI settings saved from the admin page", () => {
     // 不用重启：下一次读取就是库里的配置
     const cfg = await currentLLMConfig();
     expect(cfg).toMatchObject({ source: "db", model: "deepseek-v4-pro", apiKey: "sk-deepseek-secret-4321" });
-    expect((await (await statusRoute.GET()).json())).toMatchObject({ configured: true, canConfigure: true, byok: false });
+    expect((await (await statusRoute.GET()).json())).toMatchObject({ mode: "server", configured: true, canConfigure: true, chat: { name: "DeepSeek", model: "deepseek-v4-pro" } });
   });
 
   it("keep the saved key when only the model changes, but never send it to a new address", async () => {
@@ -356,10 +383,29 @@ describe("AI settings saved from the admin page", () => {
     expect(h.audit.at(-1)).toMatchObject({ action: "ai.remove" });
   });
 
-  it("are admin-only", async () => {
+  it("are admin-only: other signed-in users see which provider and model are in use, read-only and without secrets", async () => {
+    await aiRoute.PUT(json({ slot: "chat", preset: "deepseek", kind: "openai", baseUrl: "https://api.deepseek.com", apiKey: "sk-deepseek-secret-4321", model: "deepseek-v4-pro" }, "PUT"));
     h.session = "staff";
-    expect((await aiRoute.GET()).status).toBe(403);
-    expect((await aiRoute.PUT(json({ slot: "chat", kind: "openai", baseUrl: "https://x.example/v1", model: "m" }, "PUT"))).status).toBe(403);
-    expect((await (await statusRoute.GET()).json())).toMatchObject({ canConfigure: false, byok: false });
+    const writes = [
+      await aiRoute.GET(),
+      await aiRoute.PUT(json({ slot: "chat", kind: "openai", baseUrl: "https://x.example/v1", model: "m" }, "PUT")),
+      await aiRoute.DELETE(json({ slot: "chat" }, "DELETE")),
+      await connectRoute.POST(json({ slot: "chat", preset: "openai", apiKey: "sk-proj-abcdefghijk" })),
+      await modelsRoute.POST(json({ slot: "chat" })),
+      await testRoute.POST(json({ slot: "chat" })),
+    ];
+    for (const res of writes) expect(res.status).toBe(403);
+    expect(h.fetch).not.toHaveBeenCalled();
+    const status = await (await statusRoute.GET()).json();
+    expect(status).toEqual({
+      mode: "server",
+      configured: true,
+      vision: true,
+      chat: { name: "DeepSeek", preset: "deepseek", model: "deepseek-v4-pro" },
+      visionModel: { name: "DeepSeek", preset: "deepseek", model: "deepseek-v4-pro" },
+      visionSame: true,
+      canConfigure: false,
+    });
+    expect(JSON.stringify(status)).not.toMatch(/4321|secret|api\.deepseek\.com/);
   });
 });

@@ -14,7 +14,7 @@ import {
 } from "@/lib/demo/mode";
 import { DEMO_OFFICES, DEMO_DEPARTMENTS, buildDemoDataset } from "@/lib/demo";
 import { DEMO_OFFICE_MARKER } from "@/lib/demo/marker";
-import { RateLimiter, clientIp } from "@/lib/demo/rate-limit";
+import { ConcurrencyGate, RateLimiter, clientIp } from "@/lib/demo/rate-limit";
 import { frameAncestorsCsp, parseFrameAncestors } from "@/lib/jboo/headers";
 import { canEditObject } from "@/lib/objects/summary";
 import { ROLE_RANK } from "@/lib/permissions";
@@ -51,6 +51,16 @@ describe("demo settings", () => {
   it("limits guests' own-key AI calls per hour (30 unless DEMO_AI_CALLS_PER_HOUR says otherwise)", () => {
     expect(resolveDemoSettings(ENV)!.aiCallsPerHour).toBe(30);
     expect(resolveDemoSettings({ ...ENV, DEMO_AI_CALLS_PER_HOUR: 5 })!.aiCallsPerHour).toBe(5);
+  });
+
+  it("runs no AI for guests unless DEMO_AI=byok (typos stay off), with a site-wide cap of 2 concurrent guest calls by default", () => {
+    expect(resolveDemoSettings(ENV)!.ai).toBe("off");
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI: "off" })!.ai).toBe("off");
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI: " BYOK " })!.ai).toBe("byok");
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI: "byo" })!.ai).toBe("off");
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI: "true" })!.ai).toBe("off");
+    expect(resolveDemoSettings(ENV)!.aiMaxConcurrent).toBe(2);
+    expect(resolveDemoSettings({ ...ENV, DEMO_AI_MAX_CONCURRENT: 5 })!.aiMaxConcurrent).toBe(5);
   });
 
   it("refuses bodies above the cap only when the length is known", () => {
@@ -115,6 +125,26 @@ describe("guest scope", () => {
     expect(canEditObject(guest, { createdById: "owner" })).toBe(false);
     expect(canEditObject(guest, { createdById: null })).toBe(false);
     expect(canEditObject({ id: "a", role: "ADMIN" }, { createdById: "owner" })).toBe(true);
+  });
+});
+
+describe("concurrency gate", () => {
+  it("hands out at most max slots, refuses the rest without queueing, and releases each slot once", () => {
+    const gate = new ConcurrencyGate(2);
+    const a = gate.tryAcquire();
+    const b = gate.tryAcquire();
+    expect(a && b).toBeTruthy();
+    expect(gate.full).toBe(true);
+    expect(gate.tryAcquire()).toBeNull();
+    a!();
+    a!(); // 重复释放不会多还一个名额
+    expect(gate.active).toBe(1);
+    const c = gate.tryAcquire();
+    expect(c).not.toBeNull();
+    expect(gate.tryAcquire()).toBeNull();
+    b!();
+    c!();
+    expect(gate.active).toBe(0);
   });
 });
 

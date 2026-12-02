@@ -12,7 +12,6 @@ import type { ObjectTypeSummary, SeatStyle } from "@/lib/map/types";
 import { useObjectTypesStore } from "@/stores/object-types-store";
 import { CATALOG, CATEGORY_LABELS, SEAT_PRESETS, specFor, type ObjectCategory, type ObjectDef } from "@/lib/map/catalog";
 import { workstationSpec } from "@/lib/map/object-specs";
-import { useAiStatus } from "@/hooks/use-ai-status";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ObjectGlyph, SeatGlyph } from "@/components/map2d/glyphs";
@@ -127,7 +126,6 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<ObjectCategory | "seat" | "custom" | "all">("all");
   const [studio, setStudio] = useState<StudioTarget | null>(null);
-  const { ai, vision } = useAiStatus();
   const { data: customData, mutate: refetchCustom } = useSWR<{ objects: CustomRow[] }>("/api/objects", fetcher);
   const merge = useObjectTypesStore((s) => s.merge);
   useEffect(() => {
@@ -165,7 +163,6 @@ export function LibraryPanel({ placement, onPick, onClose }: { placement: Placem
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "photo" })} data-tour="library-photo">
             <Sparkles className="h-3.5 w-3.5" />
             从照片生成
-            {ai && !vision && <span className="rounded bg-muted px-1 text-[9px] font-normal text-muted-foreground">未配置</span>}
           </Button>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2" onClick={() => setStudio({ kind: "new", source: "parts" })} data-tour="library-custom">
             <Plus className="h-3.5 w-3.5" />

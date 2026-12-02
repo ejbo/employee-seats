@@ -219,7 +219,7 @@ The seat-table export uses the same headers as the import, so export → edit �
 Without model configuration the AI buttons fall back to manual flows; the APIs answer
 `503 ai_not_configured`, and model-side failures return `502 ai_failed` with a message.
 
-- **Configuration** (`src/lib/llm/settings.ts`, `admin.ts`, page 「管理 → AI 模型」 at `/admin/ai`, ADMIN):
+- **Configuration** (`src/lib/llm/settings.ts`, `admin.ts`; UI: the top-bar 「AI 模型」 dialog, ADMIN to edit):
   one instance-wide main model (`chat`: assistant) and an optional vision model (`vision`: floor-plan and
   photo recognition; absent = same as main). Saved settings live in the `AiModelSetting` table and win over
   the `LLM_*` environment variables, which remain the fallback. Reads are cached for a few seconds on
@@ -229,17 +229,30 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
   saved for, and a keyless vision setting borrows the main key only at the very same address. A key that
   can no longer be decrypted (rotated `AUTH_SECRET`) counts as not configured and asks for a new one.
   Changes are audited (`ai.update` / `ai.remove`) without keys.
-- **Where the key is asked for**: besides the full page (also in the admin user menu), every feature that needs
-  AI and finds none offers it in place (`components/ai-settings/ai-key-form.tsx`): the assistant window, the
-  floor-plan wizard's recognition step and 「从照片生成」 in the object studio show admins a compact provider +
-  key + model form that calls the same `/api/admin/ai/connect` (same key detection and validation, same stored
-  setting) plus a link to `/admin/ai?back=<current page>`; everyone else sees one line. `/api/ai/status`
-  feeds these (`useAiStatus`, which also exposes the request headers for guests' own keys).
+- **One entry point**: AI is configured only in the 「AI 模型」 button in the top bar, right next to the theme
+  toggle and visible to everyone (`components/ai-settings/ai-button.tsx`, open state in
+  `stores/ai-dialog-store.ts`, content `ai-dialog-body.tsx` loaded on first open). Admins get the full settings
+  (`ai-settings.tsx`: providers, paste-a-key detection, model picker, 「测试连接」, the optional vision model
+  defaulting to 同主模型, with a note when the main model is known not to read images, `presets.ts::knownTextOnly`);
+  other signed-in users get a read-only view (provider and model, no address or key); demo guests get their key
+  form (`DEMO_AI=byok`, `guest-key.tsx`) or one line that the public demo runs no AI with a link to the repository
+  (`DEMO_AI=off`). Every other place that needs AI and can't use it (assistant window, floor-plan wizard's
+  recognition box, 「从照片生成」) shows one line (`ai-reminder.tsx`, texts in `lib/ai/status.ts`) pointing back to
+  the top-bar 「AI 模型」, whose name opens the same dialog; there are no embedded forms. Server errors
+  (`503 ai_not_configured`, `llm/not-configured.ts`) use the same sentences. Old `/admin/ai` links redirect to the
+  app with `?ai`, which opens the dialog. `/api/ai/status` (`AiStatus`: mode `server` / `byok` / `off`, which
+  provider and model, `canConfigure`) feeds all of this through `useAiStatus`, which also exposes the request
+  headers for guests' own keys.
 - **Request-scoped model choice** (`src/lib/llm/byok.ts::requestAi`): every AI route asks for the model of the
-  current request. Signed-in users get the server configuration. Demo guests only ever get their own key
-  (bring-your-own-key, below); the server configuration is never used for them.
-- **Guest bring-your-own-key** (demo mode): the guest pastes a key into the same compact form (or the guest view
-  of `/admin/ai`); it is kept in that browser's localStorage (`lib/ai/byok-client.ts`) and sent with each AI
+  current request. Signed-in users get the server configuration. Demo guests never get it: with `DEMO_AI=off`
+  (default) they get nothing (below), with `DEMO_AI=byok` only their own key.
+- **Demo without AI** (`DEMO_AI=off`, the default): the public demo is a showcase and doesn't spend the owner's
+  compute. AI routes pass `gateApi({ ai: true })` (`guestPrecheck({ ai: true })` before large bodies), which
+  refuses guests with `403 demo_ai_off` before the body or any `x-ai-*` header is read; `requestAi` and
+  `guestConnect` check again. Covered routes: assistant chat / upload / context / execute, floor-plan and object
+  recognition, the guest key check. MCP refuses the guest account regardless.
+- **Guest bring-your-own-key** (`DEMO_AI=byok`): the guest pastes a key into the top-bar 「AI 模型」 dialog (the
+  only key form); it is kept in that browser's localStorage (`lib/ai/byok-client.ts`) and sent with each AI
   request as `x-ai-key` / `x-ai-provider` / `x-ai-region` / `x-ai-model` (`byok-shared.ts`). The server uses it
   for that request only: it is never stored, audited, logged or echoed, and provider error texts are scrubbed of
   it (`connect.ts::scrubKey`, applied in both providers and in discovery). SSRF guard: guests can only name a
@@ -247,8 +260,11 @@ Without model configuration the AI buttons fall back to manual flows; the APIs a
   an index into that preset's official addresses; the URL is looked up server-side, the guest connect route
   rejects any extra body field, and guest requests use a fetch that refuses redirects. The model must be a preset
   model or one the provider lists (lists cached per provider, never per key). Guest AI calls are rate-limited
-  per IP and hour (`DEMO_AI_CALLS_PER_HOUR`, default 30) on top of the per-minute demo limits; MCP stays closed
-  to guests.
+  per IP and hour (`DEMO_AI_CALLS_PER_HOUR`, default 30) on top of the per-minute demo limits, and every outbound
+  guest AI call (each model request, model listing, key check) holds one of `DEMO_AI_MAX_CONCURRENT` (default 2)
+  site-wide slots (`demo/guest.ts::withGuestAiSlot`, `rate-limit.ts::ConcurrencyGate`); when they're taken the
+  call gets `429 ai_busy` ("busy, try later") immediately, without queueing and without spending the hourly
+  quota. MCP stays closed to guests.
 - **Provider presets** (`src/lib/llm/presets.ts`, logos in `public/providers/`): OpenAI, Claude, Gemini,
   DeepSeek, 通义千问, 智谱 GLM, Kimi, 豆包 up front; Grok, OpenRouter, Mistral, Groq, Z.ai, MiniMax,
   硅基流动, Meta, Ollama, LM Studio, vLLM under 「更多」; plus custom OpenAI- or Anthropic-compatible
@@ -303,8 +319,8 @@ endpoint: `list_offices`, `find_employees`, `list_seats`, `preview_roster`, `pre
   stays mounted); key presses inside the window don't reach the page's shortcuts and Esc closes it; position,
   size and open state are remembered per browser (`stores/assistant-window-store.ts`, localStorage). Narrow
   screens get an undimmed bottom sheet. Right-docked floor panels and the 3D editing toolbar leave the corner
-  free. The window's content follows `AssistantState` (app layout): chat when a model is available, the compact
-  key form for admins (`setup`) and guests without a key (`byok`), one line otherwise.
+  free. The window shows the chat when a model is usable (`useAiStatus().chat`; guests' own key with
+  `DEMO_AI=byok`), otherwise the one-line reminder pointing to the top-bar 「AI 模型」.
 - **MCP** (`POST /api/mcp`): stateless Streamable HTTP with JSON responses via the official TypeScript SDK,
   configured in code: `MCP_CREDENTIALS` maps SHA-256 token hashes to existing user ids
   (`mcp-credentials.ts`). `pnpm mcp:token -- --user <email|id>` (`scripts/mcp-token.ts`) creates an `esk_` +

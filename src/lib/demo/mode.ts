@@ -8,8 +8,10 @@
  *     · 访客自己建的办公室：完全可管理（含删除）；
  *     · 其他账号建的办公室：只读；
  *     · 账号 / 角色 / 办公室授权管理、服务器的 AI 设置、MCP、示例数据加载 / 移除：一律拒绝（403 demo_forbidden）；
- *     · AI：只能用访客自己的 key（存在访客浏览器里，每次请求随头带来，见 src/lib/llm/byok.ts），
- *       从不使用服务器配置的模型；只接受预设服务商的官方地址；按 IP 每小时限次；
+ *     · AI（DEMO_AI）：off（默认）= 公开演示不运行 AI，访客的每个 AI 请求（助手、识别、连接检查）在服务端拒绝
+ *       （403 demo_ai_off），访客带来的 key 一概不读；byok = 只能用访客自己的 key（存在访客浏览器里，每次请求随头带来，
+ *       见 src/lib/llm/byok.ts），从不使用服务器配置的模型；只接受预设服务商的官方地址；按 IP 每小时限次，
+ *       全站同时进行的访客 AI 调用另有上限（DEMO_AI_MAX_CONCURRENT，满了 429 ai_busy）；
  *     · 变更记录只看得到访客自己的操作。
  * - 计算保护：访客的 API 请求按 IP 限速（读、写各一个令牌桶），上传 / 导入有更小的上限，
  *   访客新建的办公室 / 自定义物件 / 每个办公室的楼层 / 每层座位有数量上限。
@@ -33,6 +35,11 @@ export const DEMO_MAX_FLOORS_PER_OFFICE = 12;
 export const DEMO_MAX_SEATS_PER_FLOOR = 2000;
 /** 访客自带 key 调用 AI 的缺省限次（每个 IP 每小时）。 */
 export const DEMO_AI_CALLS_PER_HOUR = 30;
+/** 访客自带 key 的 AI 调用：全站同时进行的缺省上限。 */
+export const DEMO_AI_MAX_CONCURRENT = 2;
+
+/** 演示里的 AI：off = 不运行（默认）；byok = 访客自带 key。 */
+export type DemoAiMode = "off" | "byok";
 /** 被拒绝的请求体上限 = 上传上限 + 这点余量（multipart 边界、JSON 外壳）。 */
 const BODY_SLACK_BYTES = 1024 * 1024;
 
@@ -44,8 +51,12 @@ export interface DemoEnvInput {
   DEMO_MAX_IMPORT_ROWS: number;
   DEMO_MAX_OFFICES: number;
   DEMO_MAX_OBJECTS: number;
+  /** 演示里的 AI（缺省 off） */
+  DEMO_AI?: string;
   /** 访客自带 key 的 AI 调用：每个 IP 每小时（缺省 30） */
   DEMO_AI_CALLS_PER_HOUR?: number;
+  /** 访客自带 key 的 AI 调用：全站同时进行的上限（缺省 2） */
+  DEMO_AI_MAX_CONCURRENT?: number;
   MAX_UPLOAD_MB: number;
   MAX_IMPORT_ROWS: number;
 }
@@ -63,8 +74,12 @@ export interface DemoSettings {
   maxSeatsPerFloor: number;
   /** 访客请求体上限（字节）。 */
   maxBodyBytes: number;
+  /** 访客的 AI：off = 不运行，byok = 访客自带 key。 */
+  ai: DemoAiMode;
   /** 访客自带 key 的 AI 调用：每个 IP 每小时。 */
   aiCallsPerHour: number;
+  /** 访客自带 key 的 AI 调用：全站同时进行的上限。 */
+  aiMaxConcurrent: number;
 }
 
 export function resolveDemoSettings(e: DemoEnvInput): DemoSettings | null {
@@ -80,7 +95,10 @@ export function resolveDemoSettings(e: DemoEnvInput): DemoSettings | null {
     maxFloorsPerOffice: DEMO_MAX_FLOORS_PER_OFFICE,
     maxSeatsPerFloor: DEMO_MAX_SEATS_PER_FLOOR,
     maxBodyBytes: maxUploadMb * 1024 * 1024 + BODY_SLACK_BYTES,
+    // 只有明确写 byok 才开：写错 / 不写都按 off（不运行 AI）
+    ai: e.DEMO_AI?.trim().toLowerCase() === "byok" ? "byok" : "off",
     aiCallsPerHour: e.DEMO_AI_CALLS_PER_HOUR ?? DEMO_AI_CALLS_PER_HOUR,
+    aiMaxConcurrent: e.DEMO_AI_MAX_CONCURRENT ?? DEMO_AI_MAX_CONCURRENT,
   };
 }
 

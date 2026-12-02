@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
-import { ChevronDown, Compass, KeyRound, Loader2, LogOut, Sparkles } from "lucide-react";
+import { ChevronDown, Compass, KeyRound, Loader2, LogOut } from "lucide-react";
 import type { Actor } from "@/lib/auth/guards";
 import { api, ApiClientError } from "@/lib/api-client";
 import { errorMessage, ROLE_LABELS } from "@/lib/labels";
-import { isAdmin } from "@/lib/permissions";
 import { withBasePath } from "@/lib/base-path";
 import { Button } from "@/components/ui/button";
 import { useGuideStore } from "@/components/guide/guide-store";
@@ -57,14 +55,6 @@ export function UserMenu({ user }: { user: Actor }) {
             )}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {isAdmin(user.role) && (
-            <DropdownMenuItem asChild>
-              <Link href="/admin/ai">
-                <Sparkles className="mr-2 h-4 w-4" />
-                AI 模型
-              </Link>
-            </DropdownMenuItem>
-          )}
           {replayGuide && (
             <DropdownMenuItem onSelect={() => replayGuide()}>
               <Compass className="mr-2 h-4 w-4" />

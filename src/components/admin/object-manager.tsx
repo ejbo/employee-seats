@@ -8,7 +8,6 @@ import { api, ApiClientError, fetcher } from "@/lib/api-client";
 import { errorMessage } from "@/lib/labels";
 import { CATEGORY_LABELS, type ObjectCategory } from "@/lib/map/catalog";
 import type { ObjectSpec } from "@/lib/map/object-spec";
-import { useAiStatus } from "@/hooks/use-ai-status";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ObjectThumbnail, specKey } from "@/components/map3d/object-thumbnail";
@@ -34,7 +33,6 @@ export function ObjectManager() {
   const { data, mutate, isLoading } = useSWR<{ objects: Row[] }>("/api/objects?all=1", fetcher);
   const [studio, setStudio] = useState<StudioTarget | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
-  const { ai, vision } = useAiStatus();
 
   async function patch(id: string, body: Record<string, unknown>) {
     try {
@@ -56,7 +54,6 @@ export function ObjectManager() {
         <Button variant="outline" onClick={() => setStudio({ kind: "new", source: "photo" })}>
           <Sparkles className="h-4 w-4" />
           从照片生成
-          {ai && !vision && <span className="rounded bg-muted px-1 text-[10px] font-normal text-muted-foreground">未配置</span>}
         </Button>
       </div>
 

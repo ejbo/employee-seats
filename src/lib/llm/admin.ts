@@ -1,11 +1,11 @@
 import "server-only";
 /**
- * 「管理 → AI 模型」的服务端：读视图、只凭 key 连接、保存 / 移除、列模型、测试连接。
+ * 顶栏「AI 模型」的服务端：读视图、只凭 key 连接、保存 / 移除、列模型、测试连接。
  *
  * 安全规则：
  * - 存库的 key 永不回传浏览器，视图里只有末 4 位（演示访客连末 4 位与地址都看不到）。
  * - 已保存的 key 只发往它被保存时的地址：草稿换了接口风格或地址，就必须重新输入 key
- *   （否则拿到管理页的人可以把地址指向自己的服务器，读出接口从不返回的 key）。
+ *   （否则拿到管理员会话的人可以把地址指向自己的服务器，读出接口从不返回的 key）。
  * - 有明显前缀的 key 贴错了行，会连到它真正的服务商，不会发给贴错的那一家（presets.ts::presetForKey）。
  * - 每次修改写审计，审计里不含 key。
  */
@@ -27,7 +27,7 @@ const MIN_KEY_LENGTH = 8;
 
 export interface AiSlotView {
   slot: AiSlot;
-  /** db = 管理页设置；env = 环境变量；none = 未配置；same = 识图模型同主模型 */
+  /** db = 顶栏「AI 模型」里的设置；env = 环境变量；none = 未配置；same = 识图模型同主模型 */
   source: "db" | "env" | "none" | "same";
   configured: boolean;
   preset: string | null;

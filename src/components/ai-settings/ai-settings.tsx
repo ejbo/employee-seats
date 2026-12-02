@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, type ClipboardEvent, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { ChevronDown, Loader2, MoreHorizontal, Plus, Wand2 } from "lucide-react";
 import { api, fetcher } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
 import type { AiModelInfo } from "@/lib/llm/connect";
-import { AI_PRESETS, CUSTOM_PRESET_ID, presetById, type AiPreset } from "@/lib/llm/presets";
+import { AI_PRESETS, CUSTOM_PRESET_ID, knownTextOnly, presetById, type AiPreset } from "@/lib/llm/presets";
 import type { AiSettingsView, AiSlotView } from "@/lib/llm/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,39 +25,40 @@ const FEATURED = AI_PRESETS.filter((p) => p.featured);
 const MORE = AI_PRESETS.filter((p) => !p.featured && p.id !== CUSTOM_PRESET_ID);
 
 /** 每个槽位的模型给哪些功能用（标题旁一行小字）。 */
-export const AI_USES: Record<Slot, string[]> = { chat: ["AI 助手"], vision: ["户型图识别", "照片生成物件"] };
+const AI_USES: Record<Slot, string[]> = { chat: ["AI 助手"], vision: ["户型图识别", "照片生成物件"] };
 
 /**
- * 「管理 → AI 模型」：主模型 + 可选的识图模型。服务商一行一个，粘贴 key 即连接（key 前缀认出别家时连到对的那家）；
- * 本机模型服务填地址即连接；自定义端点与改地址走完整表单。
+ * 顶栏「AI 模型」对话框里管理员看到的设置（全站唯一的 AI 配置处）：主模型 + 可选的识图模型（默认同主模型）。
+ * 服务商一行一个，粘贴 key 即连接（key 前缀认出别家时连到对的那家）；本机模型服务填地址即连接；
+ * 自定义端点与改地址走完整表单。
  */
-export function AiSettings({ readOnly }: { readOnly: boolean }) {
-  const router = useRouter();
+export function AiSettings() {
   const { data, mutate, error } = useSWR<AiSettingsView>("/api/admin/ai", fetcher);
   const apply = async (view: AiSettingsView) => {
     await mutate(view, { revalidate: false });
-    // 「AI 助手」的状态在布局里算，刷新服务端组件；用到 AI 状态的地方也刷新
+    // 用到 AI 状态的地方（助手、识别、提示语）随之刷新
     await refreshAiStatus();
-    router.refresh();
   };
-  if (error) return <p className="mt-6 text-sm text-danger">{describe(error, "加载失败")}</p>;
+  if (error) return <p className="text-sm text-danger">{describe(error, "加载失败")}</p>;
   if (!data) {
     return (
-      <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" /> 载入中…
       </div>
     );
   }
+  // 主模型已知不能看图（预设写明了）：识图同主模型时提醒另选
+  const textOnly = data.chat.configured && knownTextOnly(data.chat.preset, data.chat.model) ? data.chat.model : null;
   return (
-    <div className="mt-6 space-y-10">
-      <SlotSection slot="chat" view={data.chat} readOnly={readOnly} onChange={apply} />
-      <SlotSection slot="vision" view={data.vision} readOnly={readOnly} onChange={apply} borrowFrom={data.chat.configured && data.chat.hasKey ? data.chat.preset : null} />
+    <div className="space-y-8">
+      <SlotSection slot="chat" view={data.chat} onChange={apply} />
+      <SlotSection slot="vision" view={data.vision} onChange={apply} borrowFrom={data.chat.configured && data.chat.hasKey ? data.chat.preset : null} textOnlyMain={textOnly} />
     </div>
   );
 }
 
-/** borrowFrom：识图模型可以沿用主模型 key 的那家服务商 */
-function SlotSection({ slot, view, readOnly, onChange, borrowFrom = null }: { slot: Slot; view: AiSlotView; readOnly: boolean; onChange: (v: AiSettingsView) => Promise<void>; borrowFrom?: string | null }) {
+/** borrowFrom：识图模型可以沿用主模型 key 的那家服务商；textOnlyMain：主模型已知不能看图（模型 id） */
+function SlotSection({ slot, view, onChange, borrowFrom = null, textOnlyMain = null }: { slot: Slot; view: AiSlotView; onChange: (v: AiSettingsView) => Promise<void>; borrowFrom?: string | null; textOnlyMain?: string | null }) {
   const [changing, setChanging] = useState(false);
   const [separate, setSeparate] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -96,18 +96,23 @@ function SlotSection({ slot, view, readOnly, onChange, borrowFrom = null }: { sl
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             {switching && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             同主模型
-            <Switch checked={same} disabled={readOnly || switching} onCheckedChange={(v) => void setSame(v)} />
+            <Switch checked={same} disabled={switching} onCheckedChange={(v) => void setSame(v)} />
           </label>
         )}
       </div>
-      {showCard && <CurrentCard slot={slot} view={view} readOnly={readOnly} changing={changing} onChangeProvider={() => setChanging((v) => !v)} onChange={onChange} />}
-      {showList && <ProviderList slot={slot} readOnly={readOnly} current={view} borrowFrom={borrowFrom} onConnected={connected} />}
+      {same && textOnlyMain && (
+        <p role="status" className="mt-2 text-sm text-warning">
+          {textOnlyMain} 不能识图，请关掉「同主模型」另选
+        </p>
+      )}
+      {showCard && <CurrentCard slot={slot} view={view} changing={changing} onChangeProvider={() => setChanging((v) => !v)} onChange={onChange} />}
+      {showList && <ProviderList slot={slot} current={view} borrowFrom={borrowFrom} onConnected={connected} />}
     </section>
   );
 }
 
 /** 当前生效的配置：服务商、模型（可直接换）、key 末位、测试连接。 */
-function CurrentCard({ slot, view, readOnly, changing, onChangeProvider, onChange }: { slot: Slot; view: AiSlotView; readOnly: boolean; changing: boolean; onChangeProvider: () => void; onChange: (v: AiSettingsView) => Promise<void> }) {
+function CurrentCard({ slot, view, changing, onChangeProvider, onChange }: { slot: Slot; view: AiSlotView; changing: boolean; onChangeProvider: () => void; onChange: (v: AiSettingsView) => Promise<void> }) {
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [testing, setTesting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -156,14 +161,14 @@ function CurrentCard({ slot, view, readOnly, changing, onChangeProvider, onChang
             </div>
           )}
         </div>
-        {fromDb && !readOnly ? <ModelMenu slot={slot} view={view} onChange={onChange} /> : <span className="max-w-60 truncate rounded-md bg-muted px-2.5 py-1 font-mono text-xs">{view.model}</span>}
-        <Button variant="outline" size="sm" onClick={() => void runTest()} disabled={readOnly || testing}>
+        {fromDb ? <ModelMenu slot={slot} view={view} onChange={onChange} /> : <span className="max-w-60 truncate rounded-md bg-muted px-2.5 py-1 font-mono text-xs">{view.model}</span>}
+        <Button variant="outline" size="sm" onClick={() => void runTest()} disabled={testing}>
           {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
           测试连接
         </Button>
         {fromDb && (
           <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild disabled={readOnly}>
+            <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="更多">
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
@@ -238,10 +243,10 @@ function ModelMenu({ slot, view, onChange }: { slot: Slot; view: AiSlotView; onC
   );
 }
 
-function ProviderList({ slot, readOnly, current, borrowFrom, onConnected }: { slot: Slot; readOnly: boolean; current: AiSlotView; borrowFrom: string | null; onConnected: (v: AiSettingsView) => Promise<void> }) {
+function ProviderList({ slot, current, borrowFrom, onConnected }: { slot: Slot; current: AiSlotView; borrowFrom: string | null; onConnected: (v: AiSettingsView) => Promise<void> }) {
   const [showMore, setShowMore] = useState(() => Boolean(borrowFrom && MORE.some((p) => p.id === borrowFrom)));
   const [custom, setCustom] = useState(false);
-  const row = (p: AiPreset) => <ProviderRow key={p.id} slot={slot} preset={p} readOnly={readOnly} borrow={p.id === borrowFrom} onConnected={onConnected} />;
+  const row = (p: AiPreset) => <ProviderRow key={p.id} slot={slot} preset={p} borrow={p.id === borrowFrom} onConnected={onConnected} />;
   return (
     <div className="mt-3">
       <ul className="divide-y divide-border border-y border-border" aria-label="服务商">
@@ -253,7 +258,7 @@ function ProviderList({ slot, readOnly, current, borrowFrom, onConnected }: { sl
           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showMore && "rotate-180")} />
           {showMore ? "收起" : "更多"}
         </Button>
-        <Button variant="outline" size="sm" disabled={readOnly} onClick={() => setCustom(true)}>
+        <Button variant="outline" size="sm" onClick={() => setCustom(true)}>
           <Plus className="h-3.5 w-3.5" />
           自定义
         </Button>
@@ -264,7 +269,7 @@ function ProviderList({ slot, readOnly, current, borrowFrom, onConnected }: { sl
 }
 
 /** 一行一个服务商：粘贴 key 即连接；本机服务填地址点连接；borrow = 识图模型可直接沿用主模型的 key。 */
-function ProviderRow({ slot, preset, readOnly, borrow, onConnected }: { slot: Slot; preset: AiPreset; readOnly: boolean; borrow: boolean; onConnected: (v: AiSettingsView) => Promise<void> }) {
+function ProviderRow({ slot, preset, borrow, onConnected }: { slot: Slot; preset: AiPreset; borrow: boolean; onConnected: (v: AiSettingsView) => Promise<void> }) {
   const [value, setValue] = useState(preset.noKey ? preset.baseUrl : "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -311,7 +316,7 @@ function ProviderRow({ slot, preset, readOnly, borrow, onConnected }: { slot: Sl
           value={value}
           onChange={(e) => { setValue(e.target.value); setError(null); }}
           onPaste={paste}
-          disabled={readOnly || pending}
+          disabled={pending}
           placeholder={preset.noKey ? "地址" : borrow ? "沿用主模型的 key" : "API key"}
           aria-label={`${preset.name} ${preset.noKey ? "地址" : "API key"}`}
           name={`${preset.id}-${preset.noKey ? "url" : "key"}`}
@@ -326,7 +331,7 @@ function ProviderRow({ slot, preset, readOnly, borrow, onConnected }: { slot: Sl
           {pending ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin text-muted-foreground" />
           ) : ready || preset.noKey ? (
-            <Button type="submit" size="sm" variant={preset.noKey ? "outline" : "default"} disabled={readOnly || !ready}>连接</Button>
+            <Button type="submit" size="sm" variant={preset.noKey ? "outline" : "default"} disabled={!ready}>连接</Button>
           ) : preset.keyUrl ? (
             <a href={preset.keyUrl} target="_blank" rel="noreferrer" className="whitespace-nowrap text-xs text-muted-foreground hover:text-foreground">获取 key</a>
           ) : null}

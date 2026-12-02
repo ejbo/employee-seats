@@ -22,7 +22,7 @@ import type { ObjectTypeSummary } from "@/lib/map/types";
 import { useAiStatus } from "@/hooks/use-ai-status";
 import { useTheme } from "@/components/theme/theme-provider";
 import { resolveColor } from "@/components/map3d/procedural-object";
-import { AiSetupInline } from "@/components/ai-settings/ai-key-form";
+import { AiReminder } from "@/components/ai-settings/ai-reminder";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -521,7 +521,12 @@ function PhotoPanel({ current, onGenerated, onManual }: { current: { name: strin
       ) : (
         ai && (
           <>
-            <AiSetupInline title="从照片生成" />
+            {/* AI 只在顶栏「AI 模型」里配置：这里只有一句话 */}
+            <Button disabled>
+              <Sparkles className="h-4 w-4" />
+              生成 3D 物件
+            </Button>
+            <AiReminder />
             <Button variant="outline" size="sm" onClick={onManual}>
               改为手动搭建
             </Button>

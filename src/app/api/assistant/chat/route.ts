@@ -5,8 +5,9 @@ import { requestAi } from "@/lib/llm/byok";
 export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
-    // 演示访客用自己的 key（llm/byok.ts），工具按访客的办公室权限收窄；其余人按工具各自的办公室权限再查
-    const gate = await gateApi();
+    // 演示访客：公开演示不运行 AI 时拒绝；自带 key 时用自己的 key（llm/byok.ts），工具按访客的办公室权限收窄。
+    // 其余人按工具各自的办公室权限再查
+    const gate = await gateApi({ ai: true });
     if (!gate.ok) return gate.response;
     const input = await parseBody(req, chatInputSchema);
     const provider = await requestAi(gate.actor, req.headers, "chat");

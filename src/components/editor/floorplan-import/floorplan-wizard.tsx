@@ -21,7 +21,7 @@ import type { RoomType } from "@/lib/map/types";
 import { ROOM_TYPE_LABELS } from "@/lib/map/types";
 import { useEditorStore } from "@/stores/editor-store";
 import { useAiStatus } from "@/hooks/use-ai-status";
-import { AiSetupInline } from "@/components/ai-settings/ai-key-form";
+import { AiReminder } from "@/components/ai-settings/ai-reminder";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -314,20 +314,25 @@ export function FloorplanWizard({
                 <PenLine className="h-4 w-4" />
                 描摹房间
               </Button>
-              {aiReady ? (
+              {ai && (
                 <div className="space-y-1.5 rounded-xl border border-border p-2.5">
-                  <Button variant="outline" className="w-full justify-start" disabled={!img || busy} onClick={() => void recognize()} data-tour="floorplan-ai">
+                  <Button variant="outline" className="w-full justify-start" disabled={!aiReady || !img || busy} onClick={() => void recognize()} data-tour="floorplan-ai">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                     AI 识别房间与工位
                   </Button>
-                  <Input value={hints} onChange={(e) => setHints(e.target.value)} placeholder="补充说明（可选）：如 3F，灰色是走廊" className="h-8 text-xs" />
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title="另外读取 4 块重叠的高清局部，合并重复检测；多 4 次模型调用">
-                    <Switch checked={deepScan} onCheckedChange={setDeepScan} />
-                    分块精读工位编号
-                  </label>
+                  {aiReady ? (
+                    <>
+                      <Input value={hints} onChange={(e) => setHints(e.target.value)} placeholder="补充说明（可选）：如 3F，灰色是走廊" className="h-8 text-xs" />
+                      <label className="flex items-center gap-2 text-[11px] text-muted-foreground" title="另外读取 4 块重叠的高清局部，合并重复检测；多 4 次模型调用">
+                        <Switch checked={deepScan} onCheckedChange={setDeepScan} />
+                        分块精读工位编号
+                      </label>
+                    </>
+                  ) : (
+                    // AI 只在顶栏「AI 模型」里配置：这里只有一句话
+                    <AiReminder className="border-none px-1 py-0.5" />
+                  )}
                 </div>
-              ) : (
-                ai && <AiSetupInline title="AI 识别房间与工位" />
               )}
               <Button variant="ghost" className="w-full justify-start" disabled={!img || busy} onClick={() => setStep("calibrate")} title="不描摹，按比例铺成底图，之后在编辑器里画">
                 <ImagePlus className="h-4 w-4" />

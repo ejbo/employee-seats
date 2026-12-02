@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { ApiError } from "@/lib/api";
+import { AI_BUSY, AI_REMINDERS } from "@/lib/ai/status";
 import {
   GUEST_NAME,
   GUEST_PROVIDER,
@@ -10,13 +11,27 @@ import {
   effectiveFileLimits,
   guestOfficeAccess,
   resolveDemoSettings,
+  type DemoAiMode,
   type GuestOfficeAccess,
 } from "./mode";
-import { RateLimiter, type RateDecision } from "./rate-limit";
+import { ConcurrencyGate, RateLimiter, type RateDecision } from "./rate-limit";
 
 /** 演示模式设置；未开启时为 null（见 ./mode.ts）。 */
 export const demoSettings = resolveDemoSettings(env);
 export const isDemoMode = demoSettings !== null;
+
+/** 访客的 AI（DEMO_AI）：off = 不运行（默认），byok = 访客自带 key；演示模式未开启时 null。 */
+export const demoAiMode: DemoAiMode | null = demoSettings?.ai ?? null;
+
+/** 公开演示不运行 AI（DEMO_AI=off）：访客的 AI 请求一律 403。 */
+export function demoAiOff(): ApiError {
+  return new ApiError(403, "demo_ai_off", { message: AI_REMINDERS["demo-off"] });
+}
+
+/** 访客的 AI 调用全站同时进行的数量满了（DEMO_AI_MAX_CONCURRENT）。 */
+export function guestAiBusy(): ApiError {
+  return new ApiError(429, "ai_busy", { message: AI_BUSY, retryAfter: 30 });
+}
 
 /** 生效的上传（MB）/ 导入（行）上限。 */
 export const fileLimits = effectiveFileLimits(env, demoSettings);
@@ -55,7 +70,11 @@ export async function ensureGuestUser(): Promise<string> {
 }
 
 // 限速器挂在 globalThis 上：每个路由的服务端包可能各有一份模块实例，限额必须是整个进程共用的。
-const globalForLimits = globalThis as unknown as { seatsDemoLimiters?: { read: RateLimiter; write: RateLimiter }; seatsGuestAiLimiter?: RateLimiter };
+const globalForLimits = globalThis as unknown as {
+  seatsDemoLimiters?: { read: RateLimiter; write: RateLimiter };
+  seatsGuestAiLimiter?: RateLimiter;
+  seatsGuestAiGate?: ConcurrencyGate;
+};
 
 function limiters() {
   if (!demoSettings) return null;
@@ -80,6 +99,32 @@ export function takeGuestAiToken(ip: string): RateDecision {
   if (!demoSettings) return { ok: true, retryAfterSec: 0 };
   globalForLimits.seatsGuestAiLimiter ??= new RateLimiter(demoSettings.aiCallsPerHour, Date.now, 10_000, 3_600_000);
   return globalForLimits.seatsGuestAiLimiter.take(ip);
+}
+
+function guestAiGate(): ConcurrencyGate | null {
+  if (!demoSettings) return null;
+  return (globalForLimits.seatsGuestAiGate ??= new ConcurrencyGate(demoSettings.aiMaxConcurrent));
+}
+
+/** 全站同时进行的访客 AI 调用是否已满（先看一眼：满了就不扣每小时的次数）。 */
+export function guestAiFull(): boolean {
+  return guestAiGate()?.full ?? false;
+}
+
+/**
+ * 访客的一次 AI 调用（一次模型请求 / 列模型 / 连接检查）占一个全站名额，结束即还；满了直接 429 ai_busy，不排队。
+ * 演示模式未开启时直接执行。
+ */
+export async function withGuestAiSlot<T>(fn: () => Promise<T>): Promise<T> {
+  const gate = guestAiGate();
+  if (!gate) return fn();
+  const release = gate.tryAcquire();
+  if (!release) throw guestAiBusy();
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
 }
 
 export function rateLimited(retryAfterSec: number): Response {

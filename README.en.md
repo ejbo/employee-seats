@@ -126,15 +126,17 @@ Everything is configured through environment variables; [`.env.example`](.env.ex
 
 Signed-in accounts are linked to roster employees by employee number or email.
 
-**AI (optional)**: an admin opens 「管理 → AI 模型」 (`/admin/ai`), picks a provider and pastes an API key; no
-config files, no restart. The list leads with OpenAI, Claude, Gemini, DeepSeek, Qwen (通义千问), Zhipu GLM, Kimi
+**AI (optional)** is configured in exactly one place: the 「AI 模型」 button in the top bar, next to the theme
+toggle. An admin picks a provider there and pastes an API key; no config files, no restart. Other signed-in users
+see the same dialog read-only (which provider and model are in use, never the address or key). The list leads with OpenAI, Claude, Gemini, DeepSeek, Qwen (通义千问), Zhipu GLM, Kimi
 and Doubao (豆包); 「更多」 adds Grok, OpenRouter, Mistral, Groq, Z.ai, MiniMax, SiliconFlow (硅基流动), Meta and
 local Ollama / LM Studio / vLLM, and any OpenAI- or Anthropic-compatible endpoint can be added as custom. A key
 pasted under the wrong provider connects to the one it belongs to. Besides the main model you can set a separate
-vision model for floor-plan and photo recognition. Keys are stored encrypted (AES-256-GCM, key derived from
+vision model for floor-plan and photo recognition (it defaults to the main model, and the dialog says so when the
+main model is known not to read images). Keys are stored encrypted (AES-256-GCM, key derived from
 `AUTH_SECRET`) and only their last four characters are ever shown.
 
-Without settings on that page the environment variables are used; the page wins when both exist:
+Without settings in that dialog the environment variables are used; the dialog wins when both exist:
 
 | Provider | Example |
 |---|---|
@@ -143,9 +145,8 @@ Without settings on that page the environment variables are used; the page wins 
 | Any OpenAI-compatible server (vLLM, Ollama, LiteLLM, model gateways) | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<a vision model>` |
 
 With neither, floor plans and objects use the manual flows. Every place that needs AI (the assistant window,
-floor-plan recognition, 「从照片生成」) shows admins a compact provider + key + model form right there (same
-detection and validation as the settings page, saved to the same setting); everyone else sees one line asking
-them to contact an admin. Admins also get 「AI 模型」 in the user menu.
+floor-plan recognition, 「从照片生成」) shows a single line pointing to the top-bar 「AI 模型」 (clicking it opens
+that dialog). Old `/admin/ai` links land back in the app with the dialog open.
 
 **MCP (optional)** is configured in code / environment, not in the UI. In the deployment directory run
 
@@ -175,12 +176,22 @@ Without `JBOO_*` nothing changes. Details (in Chinese): [docs/jboo.md](docs/jboo
 ## Public demo
 
 `DEMO_MODE=true` turns an instance into a public demo with no sign-in: visitors land as a shared guest who can
-browse, assign seats, edit layouts, import rosters and create offices and custom objects, while account and
+browse, assign seats, edit layouts, import rosters and create offices and custom objects (manual floor-plan
+tracing and generation, editing and seat assignment run in the browser and stay available), while account and
 permission management, the server's AI settings, MCP and deleting the sample offices are refused on the server.
-Guests bring their own AI key: pasted in the assistant window, floor-plan recognition or 「从照片生成」, it stays in
-that browser only and travels with each AI request in a header; the server uses it for that request and never
-stores or logs it, only talks to the preset providers' official addresses, never lends the server's own model to
-guests, and limits guest AI calls per IP (`DEMO_AI_CALLS_PER_HOUR`, default 30 an hour). Guest requests are
+
+`DEMO_AI` decides what guests get from AI:
+
+- `off` (default): the public demo runs no AI. Guests still see the top-bar 「AI 模型」, the assistant launcher and
+  the AI buttons, which explain in one line that the demo doesn't run AI and link to this repository to self-host;
+  every AI route, recognition, assistant call and MCP refuses guests on the server, and guest keys are never read.
+- `byok`: guests paste their own key in the top-bar 「AI 模型」 (and only there). It stays in that browser and
+  travels with each AI request in a header; the server uses it for that request and never stores or logs it, only
+  talks to the preset providers' official addresses, never lends the server's own model to guests, limits guest
+  AI calls per IP (`DEMO_AI_CALLS_PER_HOUR`, default 30 an hour) and caps how many run at once across the site
+  (`DEMO_AI_MAX_CONCURRENT`, default 2; extra calls get a friendly "busy, try again later").
+
+Guest requests are
 rate-limited per IP, uploads, imports and the number of things guests create are capped, and
 `pnpm demo:reset` (run it nightly) removes what guests created and restores the sample offices. The owner
 signs in with a local account at `/auth/login?owner`. `FRAME_ANCESTORS` lets other sites embed the app in an

@@ -17,10 +17,10 @@ const bodySchema = z.object({
   feedback: z.string().max(300).optional(),
 });
 
-/** 照片 → 参数化物件（办公室管理员及以上：能编辑布局的人才需要建物件；演示访客用自己的 key）。 */
+/** 照片 → 参数化物件（办公室管理员及以上：能编辑布局的人才需要建物件；演示访客只在 DEMO_AI=byok 时用自己的 key）。 */
 export async function POST(req: Request) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ ai: true });
     if (!gate.ok) return gate.response;
     if (gate.actor.role === "USER") {
       const anyOffice = await prisma.officePermission.count({ where: { userId: gate.actor.id, role: "MANAGER" } });

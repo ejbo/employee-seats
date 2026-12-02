@@ -1,5 +1,5 @@
 /**
- * AI 服务商预设（「管理 → AI 模型」的服务商列表）。纯数据，前后端共用。
+ * AI 服务商预设（顶栏「AI 模型」的服务商列表）。纯数据，前后端共用。
  *
  * - kind：接口风格。openai = OpenAI 兼容（POST {baseUrl}/chat/completions、GET {baseUrl}/models）；
  *   anthropic = Anthropic Messages（{baseUrl}/v1/messages、/v1/models）。
@@ -198,3 +198,13 @@ export function presetForKey(apiKey: string | null | undefined): AiPreset | unde
 
 /** 服务商标志（public/providers/<id>.svg）；没有文件的显示首字母。 */
 export const PRESETS_WITH_LOGO = new Set(["openai", "anthropic", "gemini", "deepseek", "qwen", "zhipu", "moonshot", "doubao", "xai", "openrouter", "mistral", "groq", "zai", "minimax", "siliconflow", "meta", "ollama", "lmstudio", "vllm"]);
+
+/**
+ * 已知不能看图的模型：预设写明了哪些推荐模型能看图（vision），而这个模型在推荐列表里却不在其中。
+ * 预设没写 vision、或模型不在推荐列表里 = 不确定，返回 false。
+ */
+export function knownTextOnly(presetId: string | null | undefined, model: string): boolean {
+  const p = presetById(presetId);
+  if (!p?.vision?.length) return false;
+  return p.models.includes(model) && !p.vision.includes(model);
+}

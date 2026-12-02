@@ -2,19 +2,21 @@ import "server-only";
 /**
  * AI 调用用哪个模型（每个 AI 路由都经过这里）：
  *
- * - 普通用户：服务器配置（「管理 → AI 模型」或 LLM_* 环境变量，见 settings.ts）。
- * - 演示访客：只用访客自己的 key（自带 key，BYOK）。key 存在访客浏览器里，随每个请求以请求头带来
+ * - 普通用户：服务器配置（顶栏「AI 模型」或 LLM_* 环境变量，见 settings.ts）。
+ * - 演示访客，DEMO_AI=off（默认）：公开演示不运行 AI，一律 403 demo_ai_off，请求头里的 key 一概不读。
+ * - 演示访客，DEMO_AI=byok：只用访客自己的 key（自带 key，BYOK）。key 存在访客浏览器里，随每个请求以请求头带来
  *   （byok-shared.ts::BYOK_HEADER），服务器只在这一次请求里用它：不写库、不写审计、不打日志、不回显，
  *   报错里出现也会被抹掉（connect.ts::scrubKey）。服务器配置的模型对访客永远不用。
  *
  * 防 SSRF（服务器在内网里）：访客只能指定预设服务商 + 官方地址的序号，地址由服务器按预设表查出来，
  * 不接受任何访客给的地址；本机 / 局域网服务与「自定义」不在可选范围；出站请求不跟随重定向。
- * 模型必须是预设列出的，或服务商自己列出的（列表按服务商缓存）。访客的 AI 调用按 IP 每小时限次。
+ * 模型必须是预设列出的，或服务商自己列出的（列表按服务商缓存）。访客的 AI 调用按 IP 每小时限次，
+ * 每次出站调用另占一个全站名额（DEMO_AI_MAX_CONCURRENT，满了 429 ai_busy，不排队）。
  */
 import { ApiError } from "@/lib/api";
 import type { Actor } from "@/lib/auth/guards";
 import { clientIp } from "@/lib/demo/rate-limit";
-import { takeGuestAiToken } from "@/lib/demo/guest";
+import { demoAiMode, demoAiOff, guestAiBusy, guestAiFull, takeGuestAiToken, withGuestAiSlot } from "@/lib/demo/guest";
 import { scrubKey, type AiModelInfo } from "./connect";
 import { connectPreset, listModels } from "./discover";
 import { llmFetch } from "./egress";
@@ -58,7 +60,14 @@ export function readGuestAi(headers: Headers): GuestAi | null {
 export const guestFetch: typeof fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
   llmFetch(input, { ...(init ?? {}), redirect: "error" })) as typeof fetch;
 
+/** 访客能用 AI 吗：DEMO_AI=byok 才行（在读请求头里的 key 之前调用）。 */
+function assertGuestAiOn() {
+  if (demoAiMode !== "byok") throw demoAiOff();
+}
+
 function takeAiCall(headers: Headers) {
+  // 全站名额已满：直接请稍后再试，不扣这个 IP 每小时的次数
+  if (guestAiFull()) throw guestAiBusy();
   const d = takeGuestAiToken(clientIp(headers));
   if (!d.ok) throw new ApiError(429, "rate_limited", { retryAfter: d.retryAfterSec, message: `AI 调用太频繁，请 ${Math.max(1, Math.ceil(d.retryAfterSec / 60))} 分钟后再试` });
 }
@@ -83,16 +92,17 @@ async function assertGuestModel(g: GuestAi & { model: string }) {
   if (presetModels(g.preset).has(g.model) || isListed(g, g.model)) return;
   let models: AiModelInfo[] = [];
   try {
-    const found = await listModels({ name: g.preset.name, kind: g.preset.kind, baseUrl: g.baseUrl, apiKey: g.apiKey, fetchImpl: guestFetch });
+    const found = await withGuestAiSlot(() => listModels({ name: g.preset.name, kind: g.preset.kind, baseUrl: g.baseUrl, apiKey: g.apiKey, fetchImpl: guestFetch }));
     models = found.models;
   } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError(502, "ai_failed", { message: scrubKey(e instanceof Error ? e.message : "连接失败", g.apiKey) });
   }
   remember(g, models);
   if (!models.some((m) => m.id === g.model)) throw invalid(`${g.preset.name} 没有列出模型「${g.model}」，请重新选择`);
 }
 
-/** 用访客的 key 建调用实例；报错信息里抹掉 key。 */
+/** 用访客的 key 建调用实例：每次模型请求占一个全站名额；报错信息里抹掉 key。 */
 function guestProvider(g: GuestAi & { model: string }): LLMProvider {
   const inner = providerFor({ provider: g.preset.kind === "anthropic" ? "anthropic" : "openai-compatible", apiKey: g.apiKey, baseUrl: g.baseUrl, model: g.model, name: g.preset.name }, guestFetch);
   return {
@@ -100,8 +110,9 @@ function guestProvider(g: GuestAi & { model: string }): LLMProvider {
     model: inner.model,
     async complete(opts) {
       try {
-        return await inner.complete(opts);
+        return await withGuestAiSlot(() => inner.complete(opts));
       } catch (e) {
+        if (e instanceof ApiError) throw e;
         if (e instanceof Error) e.message = scrubKey(e.message, g.apiKey);
         throw e;
       }
@@ -110,8 +121,8 @@ function guestProvider(g: GuestAi & { model: string }): LLMProvider {
 }
 
 /**
- * 这个请求用哪个模型。访客：只看请求头里的 key（没有 → null），并扣一次 AI 限次；其他人：服务器配置（没配置 → null）。
- * `required` 时没有可用模型直接抛 503 ai_not_configured（访客的带 byok: true，前端据此显示 key 表单）。
+ * 这个请求用哪个模型。其他人：服务器配置（没配置 → null）。访客：DEMO_AI=off 时 403（不读 key）；byok 时只看请求头里的
+ * key（没有 → null），并扣一次 AI 限次。`required` 时没有可用模型直接抛 503 ai_not_configured（报错指回顶栏「AI 模型」）。
  */
 export async function requestAi(actor: Actor, headers: Headers, slot: AiSlot, opts: { required: true }): Promise<LLMProvider>;
 export async function requestAi(actor: Actor, headers: Headers, slot: AiSlot, opts?: { required?: boolean }): Promise<LLMProvider | null>;
@@ -121,6 +132,7 @@ export async function requestAi(actor: Actor, headers: Headers, slot: AiSlot, op
     if (opts.required) throw notConfiguredFor(actor);
     return null;
   }
+  assertGuestAiOn();
   const g = readGuestAi(headers);
   if (!g?.model) {
     if (opts.required) throw notConfiguredFor(actor);
@@ -145,6 +157,7 @@ export interface GuestConnectResult {
  * 返回的 region / model 由浏览器存起来，之后随请求头带回。
  */
 export async function guestConnect(headers: Headers, requestedPreset: string): Promise<GuestConnectResult> {
+  assertGuestAiOn();
   const apiKey = headers.get(BYOK_HEADER.key)?.trim() ?? "";
   if (!isPlausibleKey(apiKey)) throw invalid("请粘贴完整的 API key");
   const preset = guestPresetFor(requestedPreset, apiKey);
@@ -153,8 +166,9 @@ export async function guestConnect(headers: Headers, requestedPreset: string): P
   const addresses = officialAddresses(preset);
   let found;
   try {
-    found = await connectPreset(preset, apiKey, addresses, guestFetch);
+    found = await withGuestAiSlot(() => connectPreset(preset, apiKey, addresses, guestFetch));
   } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError(502, "ai_failed", { message: scrubKey(e instanceof Error ? e.message : "连接失败", apiKey) });
   }
   const tidy = (u: string) => u.replace(/\/+$/, "");

@@ -66,3 +66,32 @@ export function clientIp(h: { get(name: string): string | null }): string {
   const fwd = h.get("x-forwarded-for")?.split(",")[0]?.trim();
   return fwd || "unknown";
 }
+
+/**
+ * 同时进行的上限（不排队）：拿到名额就返回释放函数（重复调用只释放一次），满了返回 null，由调用方直接拒绝。
+ * 与 RateLimiter 一样只在本进程内生效。
+ */
+export class ConcurrencyGate {
+  private running = 0;
+
+  constructor(private readonly max: number) {}
+
+  tryAcquire(): (() => void) | null {
+    if (this.running >= this.max) return null;
+    this.running++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.running--;
+    };
+  }
+
+  get full(): boolean {
+    return this.running >= this.max;
+  }
+
+  get active(): number {
+    return this.running;
+  }
+}

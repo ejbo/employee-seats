@@ -6,6 +6,7 @@ vi.mock("@/lib/llm", () => ({}));
 vi.mock("@/lib/assistant/service", () => ({ toolSchemas: { list_offices: z.object({}), preview_roster: z.object({}), preview_move: z.object({}) }, toolDescriptions: { list_offices: "list", preview_roster: "roster", preview_move: "move" }, runAssistantTool: mocks.tool }));
 import { answerAssistant } from "@/lib/assistant/chat";
 import { parsePastedTable } from "@/lib/import/parse";
+import { AI_REMINDERS } from "@/lib/ai/status";
 const provider = { id: "openai-compatible" as const, model: "m", complete: (...a: unknown[]) => mocks.complete(...a) };
 const actor = { id: "u", name: "用户", email: "user@example.com", employeeNo: "001", role: "ADMIN" as const, canChangePassword: false, guest: false };
 const input = { message: "把文件中所有员工搬到 3F", history: [], officeId: "o1" };
@@ -29,11 +30,13 @@ describe("assistant file and tool boundaries", () => {
     const res = await answerAssistant(actor, input, provider);
     expect(mocks.tool).toHaveBeenCalledTimes(1); expect(res.message).toContain("未完成");
   });
-  it("without a model: previews an uploaded file as a plain merge, otherwise asks for a key (guests) or an admin", async () => {
+  it("without a model: previews an uploaded file as a plain merge, otherwise points to the top-bar 「AI 模型」", async () => {
     const res = await answerAssistant(actor, input, null, undefined, rows);
     expect(res.message).toContain("AI 尚未配置");
     expect(mocks.tool).toHaveBeenCalledWith(actor, "preview_roster", expect.objectContaining({ mode: "merge" }));
-    await expect(answerAssistant(actor, input, null)).rejects.toMatchObject({ status: 503, code: "ai_not_configured" });
-    await expect(answerAssistant({ ...actor, guest: true }, input, null)).rejects.toMatchObject({ status: 503, extra: { byok: true } });
+    await expect(answerAssistant(actor, input, null)).rejects.toMatchObject({ status: 503, code: "ai_not_configured", extra: { message: AI_REMINDERS.setup } });
+    await expect(answerAssistant({ ...actor, role: "USER" }, input, null)).rejects.toMatchObject({ status: 503, extra: { message: AI_REMINDERS["ask-admin"] } });
+    await expect(answerAssistant({ ...actor, guest: true }, input, null)).rejects.toMatchObject({ status: 503, extra: { message: AI_REMINDERS["guest-key"] } });
+    for (const kind of ["setup", "ask-admin", "guest-key"] as const) expect(AI_REMINDERS[kind]).toContain("顶栏「AI 模型」");
   });
 });

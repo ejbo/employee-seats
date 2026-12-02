@@ -1,6 +1,6 @@
 /**
  * 与提供方无关的 LLM 接口（内容为 text + image 分段）。
- * 换模型 / 换提供方在「管理 → AI 模型」或 env 里改（见 settings.ts、index.ts），调用方不动。
+ * 换模型 / 换提供方在顶栏「AI 模型」或 env 里改（见 settings.ts、index.ts），调用方不动。
  */
 export type LLMImagePart = { type: "image"; mime: "image/jpeg" | "image/png" | "image/webp"; base64: string };
 export type LLMTextPart = { type: "text"; text: string };

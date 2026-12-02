@@ -1,5 +1,5 @@
 /**
- * 生效的 AI 配置。优先级：「管理 → AI 模型」存在库里的（AiModelSetting）> LLM_* 环境变量。
+ * 生效的 AI 配置。优先级：顶栏「AI 模型」存在库里的（AiModelSetting）> LLM_* 环境变量。
  *
  * - chat（主模型）：有库里的 chat 行就用它，否则用环境变量（config.ts::resolveLLMConfig）。
  * - vision（识图模型，户型图 / 照片识别用）：有库里的 vision 行就用它，否则同主模型。
@@ -28,7 +28,7 @@ export interface StoredAiSetting {
 }
 
 export interface EffectiveConfig extends LLMConfig {
-  /** db = 管理页设置；env = 环境变量；none = 都没有（未配置） */
+  /** db = 顶栏「AI 模型」里的设置；env = 环境变量；none = 都没有（未配置） */
   source: "db" | "env" | "none";
   kind: AiKind;
   /** 预设 id（按地址认出来的；认不出为 null） */

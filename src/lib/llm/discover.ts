@@ -1,5 +1,5 @@
 /**
- * 连接检查（「管理 → AI 模型」用）：列出一个地址 + key 能用的模型、发一句最短的对话测延迟。
+ * 连接检查（顶栏「AI 模型」用）：列出一个地址 + key 能用的模型、发一句最短的对话测延迟。
  * 出站请求都走 llmFetch（遵守 HTTPS_PROXY / NO_PROXY）；报错翻译成能照着做的话，非 JSON 响应体不回显。
  */
 import { llmFetch } from "./egress";

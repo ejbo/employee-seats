@@ -8,6 +8,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { GlobalSearch } from "./global-search";
 import { DemoBadge } from "@/components/demo/demo-badge";
+import { AiModelButton } from "@/components/ai-settings/ai-button";
 
 export function TopBar({ user, groups, demo }: { user: Actor; groups: OfficeGroup[]; demo: boolean }) {
   return (
@@ -24,6 +25,7 @@ export function TopBar({ user, groups, demo }: { user: Actor; groups: OfficeGrou
         <GlobalSearch />
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        <AiModelButton />
         <ThemeToggle />
         <UserMenu user={user} />
       </div>

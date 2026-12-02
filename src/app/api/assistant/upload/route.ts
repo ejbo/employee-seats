@@ -9,7 +9,7 @@ import { requestAi } from "@/lib/llm/byok";
 export const maxDuration = 300;
 export async function POST(req: Request) {
   try {
-    const gate = await gateApi();
+    const gate = await gateApi({ ai: true });
     if (!gate.ok) return gate.response;
     const fd = await req.formData();
     const file = fd.get("file"), officeId = String(fd.get("officeId") ?? ""), floorId = String(fd.get("floorId") ?? "");

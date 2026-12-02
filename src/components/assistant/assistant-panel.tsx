@@ -25,7 +25,7 @@ function downloadFile(file: NonNullable<AssistantReply["download"]>) {
  * 助手对话（放在浮窗里）。active：窗口开着时才拉办公室列表；aiHeaders：演示访客自带的 key（随对话请求带上）；
  * onHandOff：户型图交给导入向导之后（向导是模态对话框，浮窗先收起）。
  */
-export function AssistantChat({ active, autoFocus, aiHeaders, onHandOff }: { active: boolean; autoFocus?: boolean; aiHeaders: () => Record<string, string>; onHandOff: () => void }) {
+export function AssistantChat({ active, aiHeaders, onHandOff }: { active: boolean; aiHeaders: () => Record<string, string>; onHandOff: () => void }) {
   const { data } = useSWR<{ offices: Office[] }>(active ? "/api/assistant/context" : null, fetcher);
   const pathname = usePathname(), router = useRouter();
   const { mutate } = useSWRConfig();
@@ -102,7 +102,7 @@ export function AssistantChat({ active, autoFocus, aiHeaders, onHandOff }: { act
     </div>
     <form className="space-y-2 border-t border-border pt-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       {file && <div className="flex items-center justify-between rounded bg-muted px-2 py-1 text-xs"><span className="truncate">{file.name}</span><button type="button" aria-label="移除附件" onClick={() => setFile(null)}><X className="h-4 w-4" /></button></div>}
-      <Textarea data-autofocus autoFocus={autoFocus} aria-label="给 AI 助手的指令" rows={3} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：把 2F 的研发一部搬到 3F（先预览）" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+      <Textarea data-autofocus aria-label="给 AI 助手的指令" rows={3} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：把 2F 的研发一部搬到 3F（先预览）" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
       <div className="flex items-center justify-between"><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" />发送文件</Button><Button type="submit" size="sm" disabled={busy || !!executing || (!text.trim() && !file)}><Send className="h-4 w-4" />发送</Button></div>
       <input ref={fileRef} type="file" accept=".png,.jpg,.jpeg,.webp,.csv,.xlsx,.txt,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size > 20 * 1024 * 1024) toast.error("附件最大 20 MB"); else setFile(f ?? null); e.target.value = ""; }} />
     </form>

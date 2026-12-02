@@ -20,11 +20,11 @@ export class LLMConfigError extends Error {
   }
 }
 
-const NOT_CONFIGURED = "AI 模型未配置：管理员在「管理 → AI 模型」设置（或设置 LLM_* 环境变量）";
+const NOT_CONFIGURED = "AI 模型未配置：管理员在顶栏「AI 模型」设置（或设置 LLM_* 环境变量）";
 
 /**
  * 生效的模型配置：chat = 主模型（助手），vision = 识图模型（户型图 / 照片识别，未单独设置时同主模型）。
- * 「管理 → AI 模型」里的设置优先于 LLM_* 环境变量，改完立即生效（settings.ts）。
+ * 顶栏「AI 模型」里的设置优先于 LLM_* 环境变量，改完立即生效（settings.ts）。
  */
 export async function currentLLMConfig(slot: AiSlot = "chat"): Promise<EffectiveConfig> {
   const ai = await effectiveAi();
@@ -35,9 +35,9 @@ export async function isLLMConfigured(slot: AiSlot = "chat"): Promise<boolean> {
   return isEffectiveConfigured(await currentLLMConfig(slot));
 }
 
-/** 按配置建一个调用实例（不缓存：配置随时可能在管理页被改掉，实例本身很轻）。 */
+/** 按配置建一个调用实例（不缓存：配置随时可能在「AI 模型」里被改掉，实例本身很轻）。 */
 export function providerFor(cfg: Pick<LLMConfig, "provider" | "apiKey" | "baseUrl" | "model"> & { name?: string; keyUnreadable?: boolean }, fetchImpl: typeof fetch = llmFetch): LLMProvider {
-  if (cfg.keyUnreadable) throw new LLMConfigError("保存的 API key 无法解密（AUTH_SECRET 变过？），请在「管理 → AI 模型」重新输入");
+  if (cfg.keyUnreadable) throw new LLMConfigError("保存的 API key 无法解密（AUTH_SECRET 变过？），请在顶栏「AI 模型」重新输入");
   if (!cfg.baseUrl || !cfg.model) throw new LLMConfigError(NOT_CONFIGURED);
   if (cfg.provider === "anthropic") {
     if (!cfg.apiKey) throw new LLMConfigError(NOT_CONFIGURED);

@@ -18,6 +18,7 @@ import { parseDecor } from "@/lib/map/schema";
 import { recognizedSchema, toFloorElements } from "@/lib/ai/floorplan";
 import { recognizeFloorPlan } from "@/lib/ai/floorplan-recognize";
 import { isLLMConfigured } from "@/lib/llm";
+import { notConfiguredFor } from "@/lib/llm/not-configured";
 import { buildSeatTableXlsx } from "@/lib/export/seats-xlsx";
 import { signProposal, verifyProposal } from "./token";
 import { moveInputSchema, rosterRowSchema, type AssistantProposal } from "./schema";
@@ -145,7 +146,7 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
     const floor = await prisma.floor.findUnique({ where: { id: input.floorId } });
     if (!floor) throw new ApiError(404, "not_found");
     await requireOffice(prisma, actor, floor.officeId);
-    if (!(await isLLMConfigured("vision"))) throw new ApiError(503, "ai_not_configured", { message: "AI 模型未配置：管理员在「管理 → AI 模型」设置" });
+    if (!(await isLLMConfigured("vision"))) throw notConfiguredFor(actor);
     const started = Date.now();
     const { result } = await recognizeFloorPlan({ ...input, signal });
     await writeAudit(prisma, actor, {

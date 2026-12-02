@@ -5,8 +5,8 @@ import { apiError, parseBody } from "@/lib/api";
 import { aiSettingsView, removeSetting, saveSchema, saveSetting } from "@/lib/llm/admin";
 
 /**
- * 「管理 → AI 模型」（ADMIN）。演示访客一律 403：服务器的模型对访客不可见也不可用，
- * 访客在同一页面看到的是自带 key 的表单（key 只存在访客浏览器里，见 llm/byok.ts）。
+ * 顶栏「AI 模型」对话框背后的服务器设置（ADMIN；其他登录用户在对话框里只读，读的是 /api/ai/status）。
+ * 演示访客一律 403：服务器的模型对访客不可见也不可用（DEMO_AI=byok 时访客在同一个对话框里填自己的 key，见 llm/byok.ts）。
  */
 export async function GET() {
   try {
