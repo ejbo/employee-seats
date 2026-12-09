@@ -1,179 +1,252 @@
 # 座位图 · employee-seats
 
-[English](README.en.md)
+**中文** · [English](README.en.md)
 
-开源、可自托管的办公室座位图。每层楼是一张可编辑的蓝图：画房间、摆工位、导入花名册、把人拖到座位上；
-同一份数据同时提供 2D 平面图和 3D 立体视图，任何同事登录后都能搜人、看座位。
+开源、可自托管的现代化办公室空间与工位管理系统。每层楼都是一张实时可编辑的数字蓝图：支持**户型图一键导入与 AI 识别渲染**、**2D / 3D 联动户型与物件编辑**、**拍照生成参数化 3D 家具**，以及通过**内置 AI 助手与标准 MCP 协议**用自然语言查询、调整、批量搬迁员工与工位。任何同事登录后都能全局搜人、看座位、分享深链接。
 
 ![总览](docs/screenshots/overview.png)
 
-| 2D 平面图 | 3D 视图 |
+| 2D 标准蓝图 | 2D 材质渲染平面图 |
 |---|---|
-| ![2D 平面图](docs/screenshots/floor-2d.png) | ![3D 视图](docs/screenshots/floor-3d.png) |
+| ![2D 平面图](docs/screenshots/floor-2d.png) | ![2D 渲染平面图](docs/screenshots/floor-render.png) |
 
-| 编辑器 | 导入花名册 |
+| 3D 立体视图 | 花名册差异导入 |
 |---|---|
-| ![编辑器](docs/screenshots/editor.png) | ![导入](docs/screenshots/import.png) |
+| ![3D 视图](docs/screenshots/floor-3d.png) | ![导入花名册](docs/screenshots/import.png) |
 
-## 功能
+---
 
-- **查看与搜索**：区域 → 城市 → 办公室 → 楼层；按姓名、工号或座位号全局搜索并飞行定位；部门淡色区域与图例筛选；`?seat=A12` 深链接；导出 PNG / SVG / Excel。
-- **蓝图编辑器**：拖出矩形建房间、拉边拖角、拼成 L 形；墙由房间边界自动生成，相邻房间共用一面墙；门吸附在墙上可滑动、换开向；智能吸附与参考线、尺寸标注和标尺；对齐 / 分布 / 旋转 / 镜像、重新编号、按房间自动排工位、跨楼层复制粘贴；撤销重做、自动保存、多人编辑冲突保护。
-- **物件库**：80 多件程序化物件——升降桌、转角沙发、休闲椅、卡座、咖啡中岛、咖啡机、会议电视、玻璃隔断、专注舱、各种绿植、吊灯、形象墙、乒乓球台…带 3D 缩略图，拖进来或点击盖章；台灯、咖啡机这类桌面物件会自动落到下面的桌面上，地毯、吊灯可以和家具叠放。「自定义物件」用几何部件拼出新物件（实时 3D 预览），保存后全楼可用、可再编辑。
-- **座位分配**：把未落座的员工拖到座位上，移动、交换、释放；离职即释放座位。
-- **3D 视图与 3D 编辑**：程序化工位（椅背按部门着色、在座时屏幕点亮，每张桌子上的绿植、台灯、杯子、双屏各不相同）与参数化家具、楼梯 / 电梯构件，按房间类型贴地面材质；整层实例化渲染；矮墙 / 全高 / 隐藏，左键平移、右键旋转、Q/E 转向。编辑模式同样可以切到 3D，拖出房间与区域、摆放物件，与 2D 共用自动保存和撤销。
-- **显示风格**：标准蓝图、「图纸」（以导入的原图纸为底，叠加工位）和「渲染」（材质、家具俯视、电梯动画），2D / 3D / 编辑器通用。
-- **花名册导入**：Excel / CSV / 直接粘贴；表头自动识别，认不出的列可以手动对应；先预览差异（新建、更新、落座、移动、释放、离职）再写入，有问题的行直接告诉你怎么改。
-- **户型图导入**：上传户型图后在图上描出房间、标定比例，生成可编辑的房间、墙和门；也可以只把它当底图。配置了 AI 时可先让视觉模型识别房间、工位区和每张桌面的编号与朝向（可分块精读），校对后一步生成，再用名单按座位编号批量落座；校对结果可存成导入包换电脑继续。
-- **照片生成 3D 物件**（需 AI）：上传家具照片生成参数化模型，可带反馈重新生成，生成后在物件编辑器里逐个部件调整。
-- **AI 助手与 MCP**（需 AI）：右下角的「AI 助手」是一个不挡页面的浮动窗口（可拖动、改大小、收起，位置按浏览器记住），用自然语言查人和空位、调整员工信息、按部门或名单批量换楼层、导出座位表；所有改动先给出可核对的预览，确认后才执行并记审计。同一套工具也通过 MCP（`/api/mcp`）提供给 Claude、Cursor 等外部智能体。见 [AI 助手与 MCP](docs/office-import-and-assistant.md)。
-- **示例办公室与使用指引**：一键加载 4 个示例办公室（7 层楼、上百个房间、近 900 件家具、300 多名员工：带形象墙的大堂、咖啡吧与中岛、游戏室、阅读角、专注舱），新用户第一次进楼层页会看到几步简短的指引，用户菜单里可随时重看。
-- **中 / EN 双语**：顶栏和登录页的「中 / EN」一键切换，按浏览器记住；第一次访问跟随浏览器语言。办公室、员工、部门等名称按录入原样显示。
-- **权限与审计**：超级管理员 → 管理员 → 办公室管理员 → 座位编辑 → 员工；所有改动都有审计日志。
-- **离线可用**：字体随应用分发，3D 家具是程序化模型，运行时不访问任何 CDN；只有可选的 AI 与 Jboo 接入需要访问外部服务。
+## 核心亮点
+
+### 1. 户型图直接导入，自动识别生成渲染后的平面图与 3D 空间
+
+上传原始建筑图纸、物业平面图或装修图（PNG / JPG / WebP），即可快速把静态图片变成**可编辑、可渲染、可分配工位**的结构化楼层数据：
+
+- **AI 视觉自动识别**：一次识别出房间轮廓与类型（会议室、茶水间、储物间、开放办公区等）、门洞位置、比例尺标注，以及开放区每张工位的桌面位置、朝向与座位编号；开启「**分块精读工位编号**」还会额外读取 4 块重叠高清切片并自动去重合并，密集小字工位图也能准确读出。
+- **磁性吸附校对与真实比例标定**：识别后可在底图上拖拽顶点校对（自动磁性吸附图纸线条），规则工位组支持按行列一键重排填号；直接选用图上的尺寸标注（如 `24.0 m`，支持米 / 英尺英寸换算）或拉线标定真实比例，一步生成并支持整次一键撤销。
+- **三种显示风格 + 3D 即时渲染**：生成后的楼层无需额外建模，即可在 **标准蓝图**、**图纸模式**（原图纸去色增强垫底 + 叠加工位）与 **渲染模式**（按房间类型铺设木地板 / 地砖 / 地毯矢量材质、墙体环境光遮蔽与阴影、家具俯视投影、电梯动画）之间自由切换，并同步生成可漫游的 **3D 立体楼层**。
+- **跨设备导入包与无 AI 兜底**：校对进度可导出为 `.json` 导入包（`office-floorplan` v1）换电脑或楼层继续；未配置 AI 时同样支持在图纸上手动描摹房间与门，或直接作为比例底图使用。
+
+| 户型图识别与校对向导 | 识别生成后的渲染平面图 |
+|---|---|
+| ![户型图导入向导](docs/screenshots/floorplan-import.png) | ![渲染平面图](docs/screenshots/floor-render.png) |
+
+> **典型流程示例**：
+> 1. 在楼层页点击 **导入 → 导入户型图**，拖入物业给的 `3F-CAD.png`，补充说明填 `“浅灰色是走廊，左侧工位 A 区、右侧 B 区”`，点击 **AI 识别房间与工位**。
+> 2. 在「房间」与「工位」步骤微调门扇或模糊编号，在「比例与生成」选择图上识别出的 `24.0 m` 尺寸标注，点击 **生成到楼层** —— 房间、墙体、门与 24 个编号工位一次落成。
+> 3. 紧接着在第五步上传 `座位编号,工号,姓名,部门` 表格，全层员工按座位号自动批量落座。
+
+---
+
+### 2. 可编辑的办公室户型、工位与 80+ 物件库（2D / 3D 双视图互通）
+
+无需 CAD 基础，像拼积木一样搭建与维护整栋办公楼的房间格局、部门区域和办公设施：
+
+- **智能房间与派生墙体**：拖拽矩形建房间、拉边拖角调整尺寸、多个矩形拼成 L 形或异形直角多边形；墙体由房间边界自动派生，相邻房间自动共用一面墙；门自动吸附在墙段上，可沿墙滑动、一键切换内外开向与铰链方向。
+- **专业排版工具**：标尺、实时尺寸面积标注、智能对齐参考线（按住 `⌥` 临时关闭吸附、`⇧` 锁轴）；多选对齐、等距分布、旋转、镜像、按行列生成工位阵列、按房间自动排满工位、批量重新编号、跨楼层复制粘贴；全操作撤销重做、自动保存与乐观锁多人冲突保护。
+- **80+ 程序化物件与智能安放规则**：内置升降桌、L 形工位、长条工位、转角沙发、卡座、咖啡中岛、意式咖啡机、专注舱、电话亭、会议电视、白板、形象墙、乒乓球台、桌上足球、琴叶榕、散尾葵、条形吊灯等 80 余种带 3D 缩略图的物件。桌面物件（咖啡机、台灯、双屏显示器、花瓶）自动抬升落到下方的台面或桌面上，地毯与吊灯可与家具自然叠放。
+- **2D 与 3D 同源编辑**：编辑模式下可随时切到 **3D 视图**，直接在三维空间里拖出房间、摆放物件、切换矮墙 / 全高墙 / 隐藏墙体，与 2D 编辑器共用同一份状态、自动保存与撤销栈。
+
+| 2D 蓝图编辑器与物件库 | 3D 立体楼层与细节陈设 |
+|---|---|
+| ![蓝图编辑器](docs/screenshots/editor.png) | ![3D 楼层视图](docs/screenshots/floor-3d.png) |
+
+---
+
+### 3. 接入 AI 助手与 MCP，用自然语言查询、修改、调配员工及工位
+
+系统内置**不遮挡页面的浮动 AI 助手窗口**，并通过标准 **Model Context Protocol（MCP，`/api/mcp`）** 将同一套工具开放给 **Claude Code、Claude Desktop、Cursor** 等外部智能体：
+
+- **浮动窗口伴随操作**：右下角唤起，无背景遮罩，可自由拖动、缩放或收起成标题条，边看地图边对话。
+- **先预览、确认后执行的安全机制**：所有写操作（改员工资料、分配工位、整部门跨楼层搬迁、导入户型）**模型只能生成签名预览卡片，绝不能直接改库**。预览绑定当前用户、参数与数据快照哈希（15 分钟有效）；点击确认后在数据库**可串行化事务**内二次校验权限与最新快照、防重放写入审计日志，且搬迁从不强行挤走已有员工。
+
+![AI 助手与批量搬迁预览](docs/screenshots/assistant-mcp.png)
+
+#### 自然语言指令示例（内置 AI 助手与外部 MCP 客户端通用）
+
+- **日常查询与找空位（只读直答）**
+  - `“查一下上海总部大厦 2F 目前有哪些空闲工位？”`
+  - `“平台研发部的人都坐在哪几层？帮我找一下工号 9100015 的座位号。”`
+- **员工信息修改与工位调整（生成变更预览 → 确认执行）**
+  - `“把工号 9100278 的职位改为销售总监，保留原座位 A01。”`
+  - `“新增员工周雨航（工号 9200101，销售部，客户经理），安排到销售中心 12F 的 A04 工位。”`
+- **按部门或名单跨楼层 / 跨办公室批量搬迁**
+  - `“把总部大厦 2F 的测试质量部整组搬到研发中心 5F，按自然编号匹配空位。”`
+  - `“把工号 9100021、9100022、9100025 三位同事搬到 3F 的 C01、C02、C03 工位。”`
+- **文件驱动与报表导出**
+  - 直接在助手窗口拖入 `.xlsx` / `.csv` 花名册：`“按这份表格预览本层工位调整”`（服务端处理全量行，不截断）。
+  - 直接拖入户型图图片：`“这是新租的 8F 平面图，帮我识别房间和工位”`（自动跳转对应楼层打开识别向导）。
+  - `“导出总部大厦 2F 的座位表 Excel”`（直接生成可下载的 `.xlsx` 文件，且导出的表头可修改后原样导回）。
+
+#### 外部智能体接入 MCP 示例
+
+在部署目录运行一条命令生成仅显示一次的令牌（服务端只存 SHA-256 哈希，权限实时跟随所绑定账号）：
+
+```bash
+pnpm mcp:token -- --user admin@example.com
+```
+
+将输出的 `MCP_CREDENTIALS` 写入环境变量并重启服务后，即可在 **Claude Code** 或 **Cursor** 中直接连接：
+
+```bash
+# Claude Code 一键添加
+claude mcp add --transport http employee-seats https://seats.example.com/api/mcp \
+  --header "Authorization: Bearer esk_your_generated_token"
+```
+
+```json
+// Cursor (~/.cursor/mcp.json)
+{
+  "mcpServers": {
+    "employee-seats": {
+      "url": "https://seats.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer esk_your_generated_token"
+      }
+    }
+  }
+}
+```
+
+MCP 暴露的完整业务工具清单（详见 [AI 助手与 MCP 文档](docs/office-import-and-assistant.md)）：
+`list_offices` · `find_employees` · `list_seats` · `recognize_floorplan` · `preview_layout` · `preview_roster` · `preview_roster_file` · `preview_move` · `export_seats` · `execute_proposal`。
+
+---
+
+### 4. 拍照导入现实物品，生成参数化 3D 模型并全场景渲染
+
+办公室里有特殊款式的家具、设备或文化摆件不在内置物件库里？拍张照片即可把它变成 2D / 3D 通用的标准构件：
+
+- **照片 → 参数化 3D 规格（`ObjectSpec`）**：在编辑器物件库点击「**从照片生成**」，上传实拍图或产品图，视觉模型会自动拆解出几何部件组合（方块、圆角块、圆柱、锥台、球体）、长宽高比例与语义材质色（木纹、软垫、金属、石材、玻璃、发光灯具等），实时生成 3D 立体预览与 2D 俯视轮廓。
+- **自然语言迭代 + 逐部件精修**：支持用一句话补充要求重新生成，也可以切换到「部件」面板对任意部件的尺寸、坐标、转角和配色逐一微调。
+- **一次保存，全楼层多风格同步渲染**：保存到物件库后，该物件自动出现在自定义分类中，摆上任意楼层即可同时参与 **3D 实例化渲染**、**2D 渲染模式的俯视投影**、**3D 缩略图生成**与叠放碰撞检查 —— 全程纯参数化几何，无需管理庞大的 `.glb` 文件或外部 CDN。
+
+![从照片生成 3D 物件](docs/screenshots/photo-object.png)
+
+> **拍照生成提示词示例**：
+> - 上传休闲椅照片 + `“胡桃木木框扶手，焦糖色皮质坐垫与靠背，宽 80cm”`
+> - 上传咖啡吧设备照片 + `“1.5m 宽浅橡木咖啡柜，台面带银色双头意式咖啡机”`
+> - 上传机房设备或展台照片 + `“黑色双门服务器机柜，正面带蓝色状态指示灯，高 2m”`
+
+---
+
+## 更多实用特性
+
+- **中 / EN 双语实时切换**：顶栏与登录页一键切换中文 / 英文（首次访问自动跟随浏览器语言，选择按浏览器记住）。内置的 **4 个示例办公室**（上海总部大厦、杭州研发中心、深圳销售中心、新加坡办公室，共 7 层楼、100+ 房间、近 900 件家具、330+ 名员工）的办公室、城市、区域、房间、部门及人员信息均支持**随用户语言自动切换中英文显示**；用户自行录入的真实办公室与花名册数据则保持原样显示。
+- **拖拽式座位分配**：分配模式下将未落座员工直接拖上空工位；在座员工拖到另一张工位即可一键移动或与对方交换座位；员工标记离职时自动释放工位。
+- **全局搜索与深链接**：`⌘K` / `Ctrl+K` 按姓名、工号、座位号或办公室跨语言搜索，点击结果自动平滑飞行定位并高亮座位；支持 `?seat=A12`、`?view=3d`、`?style=render` URL 深链接直接分享给同事。
+- **花名册导入与往返编辑**：支持 Excel / CSV 上传或从电子表格直接粘贴；中英文表头自动识别，未知列名可手动映射；导入前逐行预览新建、更新、落座、移动、释放与离职差异；导出的 Excel 座位表可修改后直接再导入。
+- **细粒度权限与完整审计**：`超级管理员 → 管理员 → 办公室管理员 → 座位编辑 → 普通员工` 五级权限体系；座位分配、布局保存、名单导入、AI 预览执行与权限变更均记录完整审计日志。
+- **纯离线内网可用**：Geist 字体随应用打包，3D 家具与贴图全部程序化生成，运行时不请求任何外部 CDN；除可选的 AI 模型与 Jboo 登录外，可在完全隔离的内网环境中独立运行。
+
+---
 
 ## 快速开始
 
-### Docker Compose
+### Docker Compose（推荐）
 
 ```bash
 git clone https://github.com/ejbo/employee-seats.git
 cd employee-seats
 echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env
-docker compose up -d --build                         # http://localhost:3000
+docker compose up -d --build                         # 访问 http://localhost:3000
 ```
 
-首次打开会引导你创建超级管理员账号。想先看效果：登录后进「管理」点「加载示例办公室」，
-或者运行 `docker compose --profile demo run --rm seed`。
+首次打开会引导创建超级管理员账号。想立即体验完整效果：登录后进入「**管理**」点击「**加载示例办公室**」，或运行：
 
-应用容器启动时会自动执行数据库迁移；数据库数据和上传文件分别保存在 `db-data`、`uploads` 两个卷里。
-部署到子路径（如 `https://example.com/seats`）时，在 `.env` 里设置 `NEXT_BASE_PATH=/seats` 与
-`AUTH_URL=https://example.com/seats/api/auth` 后重新 `docker compose up -d --build`。
+```bash
+docker compose --profile demo run --rm seed
+```
+
+应用容器启动时会自动执行数据库迁移；数据库文件与上传文件分别持久化在 `db-data`、`uploads` 卷中。
+若需部署在子路径（如 `https://example.com/seats`），在 `.env` 中设置 `NEXT_BASE_PATH=/seats` 与 `AUTH_URL=https://example.com/seats/api/auth` 后重新执行 `docker compose up -d --build`。
 
 ### 本地开发
 
-需要 Node.js 22、pnpm 11 和 PostgreSQL 16+。
+环境要求：Node.js 22+、pnpm 11、PostgreSQL 16+。
 
 ```bash
 pnpm install
-cp .env.example .env.local     # 填 DATABASE_URL、AUTH_SECRET
+cp .env.example .env.local     # 填写 DATABASE_URL 与 AUTH_SECRET
 pnpm db:migrate
-pnpm db:seed                   # 可选：示例办公室（可重复执行；--remove 移除）
+pnpm db:seed                   # 可选：加载双语示例办公室（幂等可重复运行；加 --remove 移除）
 pnpm dev                       # http://localhost:3000，首次打开创建超级管理员
 ```
 
-想跳过建号：在 `.env.local` 里设 `ENABLE_DEV_LOGIN=true`、`AUTH_LOCAL=false`、`SUPER_ADMIN_EMAILS=admin@example.com`，
-然后用开发登录输入 `admin@example.com`。更多开发说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+本地快速跳过建号：在 `.env.local` 中设置 `ENABLE_DEV_LOGIN=true`、`SUPER_ADMIN_EMAILS=admin@example.com`，即可在登录页通过「开发登录」一键进入超管账号。更多说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 配置
+---
 
-所有配置都通过环境变量完成，完整列表和说明见 [`.env.example`](.env.example)。
+## 配置说明
+
+所有配置通过环境变量管理，完整说明见 [`.env.example`](.env.example)，部署前可运行 `pnpm preflight` 做连通性与配置自检。
 
 | 变量 | 说明 |
 |---|---|
-| `DATABASE_URL` | PostgreSQL 连接串，带 `?schema=employee_seats` |
-| `AUTH_SECRET` | 会话密钥，`openssl rand -base64 32`；设定后保持不变 |
-| `AUTH_URL` | 应用的公开地址；子路径部署时以 `/api/auth` 结尾 |
-| `NEXT_BASE_PATH` | 子路径（构建期变量，如 `/seats`），改动后需重新构建 |
-| `UPLOAD_DIR` | 底图、物件缩略图等上传文件目录 |
-| `FRAME_ANCESTORS` | 允许用 iframe 嵌入本应用的站点（空格或逗号分隔的来源） |
-| `DEMO_MODE` | 公开演示模式（见下文），默认关闭 |
+| `DATABASE_URL` | PostgreSQL 连接串（含 `?schema=employee_seats`） |
+| `AUTH_SECRET` | 会话与密钥加密主密钥（`openssl rand -base64 32`），设定后请保持稳定 |
+| `AUTH_URL` | 应用公开访问地址；子路径部署时以 `/api/auth` 结尾 |
+| `NEXT_BASE_PATH` | 子路径前缀（构建期变量，如 `/seats`），修改后需重新 build |
+| `UPLOAD_DIR` | 户型底图等上传文件的存储目录 |
+| `FRAME_ANCESTORS` | 允许通过 `<iframe>` 嵌入本应用的来源域名（空格或逗号分隔） |
+| `DEMO_MODE` | 公开免登录演示模式开关（默认 `false`，见下文） |
 
-**登录**（可同时启用多种，登录页只显示已启用的）
+### 登录方式（可同时启用多种）
 
-| 方式 | 变量 |
+| 方式 | 环境变量 |
 |---|---|
-| 本地账号（邮箱 + 密码，默认开启） | `AUTH_LOCAL`；`AUTH_ALLOW_SIGNUP` 控制自助注册（默认关闭）；`AUTH_ALLOWED_EMAIL_DOMAINS` 限制邮箱域名 |
-| OpenID Connect（Keycloak、Authentik、Okta、Microsoft Entra ID、Google Workspace…） | `OIDC_ISSUER` `OIDC_CLIENT_ID` `OIDC_CLIENT_SECRET` `OIDC_DISPLAY_NAME`，可选 `OIDC_EMPLOYEE_NO_CLAIM` |
-| Jboo（见下文） | `JBOO_URL` `JBOO_APP_ID`，可选 `JBOO_SECRET_KEY` |
-| 开发登录（仅本地开发，生产环境无效） | `ENABLE_DEV_LOGIN=true` |
-| 自动成为超级管理员的邮箱 | `SUPER_ADMIN_EMAILS`（逗号分隔） |
+| 本地账号（邮箱 + 密码，默认开启） | `AUTH_LOCAL`；`AUTH_ALLOW_SIGNUP` 控制自助注册；`AUTH_ALLOWED_EMAIL_DOMAINS` 限制邮箱域名 |
+| OpenID Connect（Keycloak、Authentik、Okta、Entra ID、Google Workspace 等） | `OIDC_ISSUER` `OIDC_CLIENT_ID` `OIDC_CLIENT_SECRET` `OIDC_DISPLAY_NAME`，可选 `OIDC_EMPLOYEE_NO_CLAIM` |
+| Jboo 平台集成 | `JBOO_URL` `JBOO_APP_ID`，可选 `JBOO_SECRET_KEY`（详见 [docs/jboo.md](docs/jboo.md)） |
+| 开发登录（仅非生产环境生效） | `ENABLE_DEV_LOGIN=true` |
+| 自动授予超级管理员的邮箱 | `SUPER_ADMIN_EMAILS`（逗号分隔） |
 
-登录账号按工号或邮箱自动关联到花名册里的员工。
+登录账号会按工号或邮箱自动与花名册中的员工记录关联。
 
-**AI（可选）**：只在一个地方配置：顶栏主题切换旁的「AI 模型」。管理员在那里选服务商、粘贴 API key 即可，不用改配置、不用重启；
-其他登录用户在同一个对话框里只读地看到正在用哪家、哪个模型（看不到地址与 key）。
-列表里有 OpenAI、Claude、Gemini、DeepSeek、通义千问、智谱 GLM、Kimi、豆包，「更多」里有 Grok、OpenRouter、Mistral、Groq、
-Z.ai、MiniMax、硅基流动、Meta 和本机的 Ollama / LM Studio / vLLM，也可以接自定义的 OpenAI / Anthropic 兼容端点；
-贴错行的 key 会自动连到它所属的服务商。主模型之外可以另设一个能看图的「识图模型」给户型图 / 照片识别用（默认同主模型；
-主模型已知不能看图时对话框里会提示）。
-key 用 AES-256-GCM 加密存库（密钥由 `AUTH_SECRET` 派生），页面上只显示末 4 位。
+### AI 模型配置（可选）
 
-页面上没有设置时，退回环境变量（适合用配置文件管理的部署）；页面上的设置优先：
+AI **只在顶栏主题按钮旁的「AI 模型」一处配置**：管理员选择服务商并粘贴 API Key 即刻生效，无需改配置文件、无需重启；其他登录用户在同一对话框只读查看当前生效的服务商与模型（绝不暴露地址和 Key）。
 
-| 提供方 | 示例 |
-|---|---|
-| OpenAI | `LLM_PROVIDER=openai-compatible` `OPENAI_API_KEY=…`（`LLM_MODEL` 默认 `gpt-5.6-sol`） |
-| Anthropic | `LLM_PROVIDER=anthropic` `ANTHROPIC_API_KEY=…` |
-| 任意 OpenAI 兼容服务（vLLM、Ollama、LiteLLM、企业网关） | `LLM_PROVIDER=openai-compatible` `LLM_BASE_URL=…/v1` `LLM_API_KEY=…` `LLM_MODEL=<支持图片输入的模型>` |
+- **内置预设**：OpenAI、Claude、Gemini、DeepSeek、通义千问（Qwen）、智谱 GLM、Kimi、豆包，以及 Grok、OpenRouter、Mistral、Groq、Z.ai、MiniMax、硅基流动、Meta 与本机 Ollama / LM Studio / vLLM，同时支持任意自定义 OpenAI / Anthropic 兼容端点（贴错服务商行的 Key 会自动识别归属）。
+- **主模型 + 识图模型双槽位**：可单独为户型图 / 照片识别指定视觉模型（默认复用主模型；主模型不支持看图时界面自动提示）。API Key 经 `AUTH_SECRET` 派生的 AES-256-GCM 加密落库，界面仅展示末 4 位。
+- **环境变量兜底**：界面未保存设置时回退读取 `LLM_PROVIDER`、`OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（界面设置优先）。均未配置时，户型图描摹与自定义物件仍可纯手动使用。
 
-都不配置时，户型图和物件走手动流程；用到 AI 的地方（AI 助手窗口、户型图识别、「从照片生成」）只显示一句话，
-提醒去顶栏「AI 模型」里设置（点它打开同一个对话框）。旧的 `/admin/ai` 链接会跳回应用并打开这个对话框。
+---
 
-**MCP（可选）**：在代码 / 环境变量里配置，界面上没有令牌页。在部署目录运行
+## 公开演示模式（Demo Mode）
 
-```bash
-pnpm mcp:token -- --user admin@example.com            # 已有 MCP_CREDENTIALS 时加 --existing 合并
-```
+设置 `DEMO_MODE=true` 可将实例变为免登录的公开在线体验环境：访客打开即以受限共享身份进入，可体验双语切换、分配座位、编辑 2D/3D 布局、手动描摹户型图、导入名单、新建办公室与自定义物件；账号权限管理、服务端 AI 配置、MCP 以及删除内置示例办公室等操作在服务端严格拒绝。配合定时任务每晚运行 `pnpm demo:reset` 即可清理访客新建数据并原地恢复示例办公室。
 
-生成一个令牌（只显示这一次）、要写进环境变量的 `MCP_CREDENTIALS`（只含 SHA-256 与用户 id），以及 Claude Code
-（`claude mcp add --transport http …`）、Claude Desktop、Cursor 的配置；写好后重启生效。令牌代表所选用户，权限与停用状态实时生效；
-撤销 = 从 `MCP_CREDENTIALS` 删掉那一条。没设置时端点关闭（404）；有浏览器 Origin 的客户端还需要 `MCP_ALLOWED_ORIGINS`。
-见 [AI 助手与 MCP](docs/office-import-and-assistant.md#mcp)。
+演示环境下的 AI 策略由 `DEMO_AI` 控制：
+- `off`（默认）：公开演示不运行 AI，服务端拒绝所有访客 AI 请求且不读取任何客户端 Key。
+- `byok`（自带 Key）：访客可在顶栏「AI 模型」填入自己的 API Key（仅保存在访客浏览器本地，随单次请求头发送，服务端用完即弃、不落库不记日志，且仅允许连接预设服务商官方 HTTPS 地址，支持按 IP 每小时限额 `DEMO_AI_CALLS_PER_HOUR` 与全站并发上限 `DEMO_AI_MAX_CONCURRENT`）。
 
-## 在 Jboo 里使用
-
-座位图也可以作为 [Jboo](https://jboo.ca) 上的应用运行：在 Jboo 桌面版和网页版里打开即登录、主题跟随 Jboo，
-自己的站点上多一个「使用 Jboo 登录」。一条命令登记应用并写好配置：
-
-```bash
-JBOO_PASSWORD=<开发者账号密码> pnpm jboo:setup --jboo https://jboo.example.com --login <开发者账号>
-```
-
-不设置 `JBOO_*` 时没有任何影响。细节见 [docs/jboo.md](docs/jboo.md)。
-
-## 公开演示
-
-`DEMO_MODE=true` 把实例变成免登录的公开演示：访客打开就以共享的「访客」身份进入，可以查看、分配座位、编辑布局、
-导入名单、新建办公室和自定义物件（手动描摹户型图、生成房间、编辑、落座都在浏览器里算，不受影响）；
-账号与授权管理、服务器的 AI 设置、MCP、删除示例办公室等操作在服务端拒绝。
-
-演示里的 AI 由 `DEMO_AI` 决定：
-
-- `off`（默认）：公开演示不运行 AI。访客照样看得到顶栏「AI 模型」、右下角的 AI 助手和各处的 AI 按钮，点开只有一句
-  「公开演示不运行 AI，可下载源码自行部署」（链接到本仓库）；所有 AI 路由、识别、助手和 MCP 在服务端拒绝访客，
-  访客带来的 key 一概不读。
-- `byok`：访客在顶栏「AI 模型」里粘贴自己的 key（只在这一处），key 只存在访客自己的浏览器里，每次请求随请求头带来、
-  服务器用完即弃（不存库、不记日志），只连预设服务商的官方地址，服务器配置的模型从不给访客用；访客的 AI 调用按 IP
-  每小时限次（`DEMO_AI_CALLS_PER_HOUR`，默认 30），全站同时进行的另有上限（`DEMO_AI_MAX_CONCURRENT`，默认 2，
-  满了提示「正忙，请稍后再试」）。
-
-访客请求按 IP 限速，
-上传 / 导入 / 新建数量有更小的上限，`pnpm demo:reset`（建议每晚定时运行）删掉访客建的数据并恢复示例办公室。
-管理员从 `/auth/login?owner` 用本地账号登录。`FRAME_ANCESTORS` 允许其他站点用 iframe 嵌入。细节见
-[部署指南](docs/deploy.md#9-演示模式公开展示)。
+---
 
 ## 花名册导入模板
 
-在楼层页点「导入」→「下载名单模板」。列：
-`座位编号 | 工号 | 姓名 | 部门 | 备注 | 楼层 | 团队 | 职位 | 邮箱 | 电话 | 状态`，顺序不限，表头叫法不同也可以在导入时手动对应。
-工号是员工的唯一身份；同一座位编号在多个楼层出现时需填「楼层」；`状态=离职` 表示离职并释放座位；只有座位编号的一行表示清空该座位。
-导出的座位表与导入使用同一套表头，可以导出 → 修改 → 再导入。
+在任意楼层页点击「**导入 → 下载名单模板**」即可获取带本办公室座位清单的 Excel 模板（模板语言跟随当前界面语言，导入时中英文表头均自动兼容）：
 
-## 文档
+`座位编号 | 工号 | 姓名 | 部门 | 备注 | 楼层 | 团队 | 职位 | 邮箱 | 电话 | 状态`
 
-- [部署指南](docs/deploy.md)：反向代理、子路径、HTTPS、升级
-- [架构说明](docs/architecture.md)：数据模型、地图约定、编辑器、3D 与 AI 设计
+- **工号**是员工唯一标识；同一座位编号在多层出现时填写「楼层」区分。
+- `状态=离职`（或 `Left`）自动标记离职并释放其座位；整行只填 `座位编号` 表示清空该座位。
+- 导出的座位表与导入使用完全一致的字段体系，支持 **导出 Excel → 批量修改 → 重新导入** 无损往返。
+
+---
+
+## 文档索引
+
+- [部署指南](docs/deploy.md)：Docker / 原生部署、反向代理、子路径、HTTPS、升级与演示模式
+- [架构说明](docs/architecture.md)：数据模型、地图几何约定、编辑器、3D 渲染与 AI / MCP 安全设计
 - [户型图快速导入、AI 助手与 MCP](docs/office-import-and-assistant.md)
 - [接入 Jboo](docs/jboo.md)
 - [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
 
 ## 技术栈
 
-Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · Prisma 7 + PostgreSQL · Auth.js v5 ·
-SVG 编辑器（zustand + zundo）· react-three-fiber / three.js · exceljs
+Next.js 16 · React 19 · TypeScript · Tailwind CSS v4 · Prisma 7 + PostgreSQL · Auth.js v5 · SVG 编辑器（zustand + zundo）· react-three-fiber / three.js · Model Context Protocol SDK · exceljs
 
-## 许可
+## 开源许可
 
-[MIT](LICENSE)。第三方组件与素材（Geist 字体 OFL、three.js MIT、MCP TypeScript SDK MIT 等）见
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[MIT](LICENSE)。第三方开源组件与字体许可（Geist 字体 OFL、three.js MIT、MCP TypeScript SDK MIT、LobeHub Provider Icons MIT 等）详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
