@@ -1,5 +1,16 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import type { Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import {
+  localizeDemoDecor,
+  localizeDemoDepartment,
+  localizeDemoEmployee,
+  localizeDemoOffice,
+  localizeDemoSeatNote,
+  localizeDemoZoneName,
+} from "@/lib/demo/i18n";
+import { isDemoOfficeDescription } from "@/lib/demo/marker";
 import { parseDecor, zoneGeometrySchema } from "@/lib/map/schema";
 import type { EmployeeSummary, FloorScene, ObjectTypeSummary, SeatEl, ZoneEl } from "@/lib/map/types";
 
@@ -15,6 +26,8 @@ export interface FloorPageData {
 const employeeSelect = {
   id: true,
   employeeNo: true,
+  employeeKey: true,
+  email: true,
   name: true,
   departmentId: true,
   team: true,
@@ -22,26 +35,57 @@ const employeeSelect = {
   isActive: true,
 } as const;
 
-export async function loadFloorPageData(floorId: string): Promise<FloorPageData | null> {
-  const floor = await prisma.floor.findUnique({
-    where: { id: floorId },
-    include: {
-      office: {
-        select: {
-          id: true,
-          name: true,
-          region: true,
-          city: true,
-          floors: { select: { id: true, name: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
-        },
-      },
-      zones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
-      seats: { include: { employee: { select: employeeSelect } }, orderBy: { code: "asc" } },
-    },
-  });
-  if (!floor) return null;
+function toEmployeeSummary(
+  e: {
+    id: string;
+    employeeNo: string;
+    employeeKey: string;
+    email: string;
+    name: string;
+    departmentId: string | null;
+    team: string;
+    title: string;
+    isActive: boolean;
+  },
+  locale: Locale,
+): EmployeeSummary {
+  const loc = localizeDemoEmployee(e, locale);
+  return {
+    id: loc.id,
+    employeeNo: loc.employeeNo,
+    name: loc.name,
+    departmentId: loc.departmentId,
+    team: loc.team,
+    title: loc.title,
+    isActive: loc.isActive,
+  };
+}
 
-  const [departments, unassigned, objectTypeRows] = await Promise.all([
+export async function loadFloorPageData(floorId: string, localeArg?: Locale): Promise<FloorPageData | null> {
+  const [locale, floor] = await Promise.all([
+    localeArg ?? getLocale(),
+    prisma.floor.findUnique({
+      where: { id: floorId },
+      include: {
+        office: {
+          select: {
+            id: true,
+            name: true,
+            region: true,
+            city: true,
+            description: true,
+            floors: { select: { id: true, name: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] },
+          },
+        },
+        zones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+        seats: { include: { employee: { select: employeeSelect } }, orderBy: { code: "asc" } },
+      },
+    }),
+  ]);
+  if (!floor) return null;
+  const isDemo = isDemoOfficeDescription(floor.office.description);
+
+  const [departments, unassignedRaw, objectTypeRows] = await Promise.all([
     prisma.department.findMany({ select: { id: true, name: true, color: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.employee.findMany({
       where: { isActive: true, seat: null },
@@ -56,7 +100,7 @@ export async function loadFloorPageData(floorId: string): Promise<FloorPageData 
 
   const employees: Record<string, EmployeeSummary> = {};
   const seats: SeatEl[] = floor.seats.map((s) => {
-    if (s.employee) employees[s.employee.id] = s.employee;
+    if (s.employee) employees[s.employee.id] = toEmployeeSummary(s.employee, locale);
     return {
       kind: "seat",
       id: s.id,
@@ -68,7 +112,7 @@ export async function loadFloorPageData(floorId: string): Promise<FloorPageData 
       rotation: s.rotation,
       zoneId: s.zoneId,
       status: s.status,
-      note: s.note,
+      note: isDemo || s.id.startsWith("demo-") ? localizeDemoSeatNote(s.note, locale) : s.note,
       employeeId: s.employeeId,
       style: (["desk-basic", "desk-l", "desk-l-left", "bench"].includes(s.style) ? s.style : "desk-basic") as SeatEl["style"],
     };
@@ -77,8 +121,12 @@ export async function loadFloorPageData(floorId: string): Promise<FloorPageData 
   for (const z of floor.zones) {
     const g = zoneGeometrySchema.safeParse(z.geometry);
     if (!g.success) continue;
-    zones.push({ kind: "zone", id: z.id, name: z.name, departmentId: z.departmentId, color: z.color, geometry: g.data, sortOrder: z.sortOrder });
+    const zName = isDemo || z.id.startsWith("demo-") ? localizeDemoZoneName(z.name, locale) : z.name;
+    zones.push({ kind: "zone", id: z.id, name: zName, departmentId: z.departmentId, color: z.color, geometry: g.data, sortOrder: z.sortOrder });
   }
+  const rawDecor = parseDecor(floor.decor);
+  const decor = isDemo ? localizeDemoDecor(rawDecor, locale) : rawDecor;
+  const localizedOffice = localizeDemoOffice(floor.office, locale);
 
   return {
     scene: {
@@ -94,13 +142,13 @@ export async function loadFloorPageData(floorId: string): Promise<FloorPageData 
       },
       seats,
       zones,
-      decor: parseDecor(floor.decor),
+      decor,
       objectTypes,
       employees,
-      departments: Object.fromEntries(departments.map((d) => [d.id, d])),
+      departments: Object.fromEntries(departments.map((d) => [d.id, localizeDemoDepartment(d, locale)])),
     },
-    office: { id: floor.office.id, name: floor.office.name, region: floor.office.region, city: floor.office.city },
+    office: { id: localizedOffice.id, name: localizedOffice.name, region: localizedOffice.region, city: localizedOffice.city },
     floors: floor.office.floors,
-    unassigned,
+    unassigned: unassignedRaw.map((e) => toEmployeeSummary(e, locale)),
   };
 }

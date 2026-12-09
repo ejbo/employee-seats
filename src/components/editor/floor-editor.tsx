@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, CloudOff, LayoutGrid, Loader2, Sofa, Square, Wand2 } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
 import { useAutosave } from "@/hooks/use-autosave";
@@ -24,7 +24,7 @@ import { useObjectTypesStore } from "@/stores/object-types-store";
 import type { RoomEl, SeatEl } from "@/lib/map/types";
 import { polygonArea } from "@/lib/map/rectilinear";
 import type { RenderStyle } from "@/lib/map/render-style";
-import { useT } from "@/i18n/client";
+import { useLocale, useT } from "@/i18n/client";
 
 function Loading3D() {
   const t = useT("editor");
@@ -64,17 +64,24 @@ export function FloorEditor({
   const wizardOpen = useEditorUiStore((s) => s.floorplanWizardOpen);
   const setWizardOpen = useEditorUiStore((s) => s.setFloorplanWizardOpen);
   const ready = hydratedFloorId === floorId;
+  const locale = useLocale();
+  const hydratedLocaleRef = useRef(locale);
   const t = useT("editor");
 
   useEffect(() => {
     if (view === "3d" && tool === "image") useEditorStore.getState().setTool("select");
   }, [view, tool]);
 
-  // 进入编辑器：把当前场景灌进 store（切换楼层时重新灌）；自定义物件登记表也同步
+  // 进入编辑器：把当前场景灌进 store（切换楼层或未修改时切换语言重新灌）；自定义物件登记表也同步
   useEffect(() => {
-    if (useEditorStore.getState().floorId !== floorId) useEditorStore.getState().hydrate(payload.scene);
+    const store = useEditorStore.getState();
+    const localeChanged = hydratedLocaleRef.current !== locale;
+    if (store.floorId !== floorId || (localeChanged && store.saveStatus !== "dirty")) {
+      store.hydrate(payload.scene);
+      hydratedLocaleRef.current = locale;
+    }
     if (payload.scene.objectTypes) useObjectTypesStore.getState().merge(Object.values(payload.scene.objectTypes));
-  }, [floorId, payload.scene]);
+  }, [floorId, locale, payload.scene]);
 
   // 从楼层顶栏 / 空状态带进来的工具（hydrate 会把工具重置为选择，所以等载入完成再切）
   useEffect(() => {

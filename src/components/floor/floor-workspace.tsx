@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { ArrowLeftRight, Download, FileSpreadsheet, LayoutGrid, Loader2, Square, UserMinus, UserRoundCheck, Wand2, X } from "lucide-react";
 import { api, fetcher } from "@/lib/api-client";
-import { useT } from "@/i18n/client";
+import { useLocale, useT } from "@/i18n/client";
 import { withBasePath } from "@/lib/base-path";
 import type { OfficeCapabilities } from "@/lib/permissions";
 import type { FloorPageData } from "@/lib/floors/scene";
@@ -43,10 +43,11 @@ type PendingConfirm =
 
 export function FloorWorkspace({ initial }: { initial: FloorPagePayload }) {
   const floorId = initial.scene.floor.id;
+  const locale = useLocale();
   const t = useT("floor");
   const tAll = useT();
   const { view, mode, style, seat: seatParam, update } = useFloorUrlState();
-  const { data, mutate } = useSWR<FloorPagePayload>(`/api/floors/${floorId}`, fetcher, {
+  const { data, mutate } = useSWR<FloorPagePayload>([`/api/floors/${floorId}`, locale], ([url]: [string, string]) => fetcher<FloorPagePayload>(url), {
     fallbackData: initial,
     revalidateOnFocus: true,
     refreshInterval: mode === "edit" ? 0 : 30_000,

@@ -4,7 +4,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { gateApi, loadOfficeCapabilities } from "@/lib/auth/guards";
 import { apiError, json, parseQuery } from "@/lib/api";
+import { localizeDemoOffice } from "@/lib/demo/i18n";
 import { isAdmin } from "@/lib/permissions";
+import { getLocale } from "@/i18n/server";
 
 const querySchema = z.object({
   officeId: z.string().optional(),
@@ -41,11 +43,12 @@ export async function GET(req: Request) {
     ]);
     const officeIds = Array.from(new Set(items.map((i) => i.officeId).filter((x): x is string => Boolean(x))));
     const floorIds = Array.from(new Set(items.map((i) => i.floorId).filter((x): x is string => Boolean(x))));
-    const [offices, floors] = await Promise.all([
-      prisma.office.findMany({ where: { id: { in: officeIds } }, select: { id: true, name: true } }),
+    const [locale, offices, floors] = await Promise.all([
+      getLocale(),
+      prisma.office.findMany({ where: { id: { in: officeIds } }, select: { id: true, name: true, description: true } }),
       prisma.floor.findMany({ where: { id: { in: floorIds } }, select: { id: true, name: true } }),
     ]);
-    const officeName = new Map(offices.map((o) => [o.id, o.name]));
+    const officeName = new Map(offices.map((o) => [o.id, localizeDemoOffice(o, locale).name]));
     const floorName = new Map(floors.map((f) => [f.id, f.name]));
     return NextResponse.json({
       items: items.map((i) => ({ ...i, officeName: i.officeId ? (officeName.get(i.officeId) ?? null) : null, floorName: i.floorId ? (floorName.get(i.floorId) ?? null) : null })),

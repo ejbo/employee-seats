@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { canManageEmployees, requireUser } from "@/lib/auth/guards";
 import { EmployeeTable } from "@/components/employees/employee-table";
 import { ImportRefresher } from "@/components/import/import-refresher";
-import { getT } from "@/i18n/server";
+import { localizeDemoDepartment } from "@/lib/demo/i18n";
+import { getLocale, getT } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT("employees");
@@ -12,11 +13,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EmployeesPage() {
   const actor = await requireUser("/employees");
-  const [canEdit, departments, t] = await Promise.all([
+  const [canEdit, rawDepartments, locale, t] = await Promise.all([
     canManageEmployees(actor),
     prisma.department.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, color: true } }),
+    getLocale(),
     getT("employees"),
   ]);
+  const departments = rawDepartments.map((d) => localizeDemoDepartment(d, locale));
   return (
     <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
       <div className="flex flex-wrap items-end justify-between gap-4">

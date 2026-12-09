@@ -1,6 +1,9 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import type { Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { demoEmployeeSearchKeys, localizeDemoDepartment, localizeDemoEmployee, localizeDemoOffice } from "@/lib/demo/i18n";
 import { canonicalAccountText } from "@/lib/employee-key";
 import type { EmployeeQuery } from "./schema";
 
@@ -23,14 +26,15 @@ export const employeeListSelect = {
     select: {
       id: true,
       code: true,
-      floor: { select: { id: true, name: true, office: { select: { id: true, name: true, city: true } } } },
+      floor: { select: { id: true, name: true, office: { select: { id: true, name: true, city: true, description: true } } } },
     },
   },
 } satisfies Prisma.EmployeeSelect;
 
 export type EmployeeListItem = Prisma.EmployeeGetPayload<{ select: typeof employeeListSelect }>;
 
-export async function searchEmployees(q: EmployeeQuery) {
+export async function searchEmployees(q: EmployeeQuery, localeArg?: Locale) {
+  const locale = localeArg ?? (await getLocale());
   const where: Prisma.EmployeeWhereInput = {};
   if (q.active !== "all") where.isActive = q.active !== "0";
   if (q.departmentId) where.departmentId = q.departmentId;
@@ -42,14 +46,16 @@ export async function searchEmployees(q: EmployeeQuery) {
   if (q.q) {
     const term = q.q.replace(/\s+/g, "");
     const key = canonicalAccountText(term);
+    const demoKeys = demoEmployeeSearchKeys(q.q);
     where.OR = [
       { name: { contains: term, mode: "insensitive" } },
       { employeeNo: { contains: term, mode: "insensitive" } },
       ...(key ? [{ employeeKey: { contains: key } }] : []),
+      ...(demoKeys.length ? [{ employeeKey: { in: demoKeys } }] : []),
       { email: { contains: term, mode: "insensitive" } },
     ];
   }
-  const [total, items] = await Promise.all([
+  const [total, rawItems] = await Promise.all([
     prisma.employee.count({ where }),
     prisma.employee.findMany({
       where,
@@ -59,5 +65,21 @@ export async function searchEmployees(q: EmployeeQuery) {
       take: q.pageSize,
     }),
   ]);
+  const items: EmployeeListItem[] = rawItems.map((item) => {
+    const emp = localizeDemoEmployee(item, locale);
+    return {
+      ...emp,
+      department: emp.department ? localizeDemoDepartment(emp.department, locale) : null,
+      seat: emp.seat
+        ? {
+            ...emp.seat,
+            floor: {
+              ...emp.seat.floor,
+              office: localizeDemoOffice(emp.seat.floor.office, locale),
+            },
+          }
+        : null,
+    };
+  });
   return { items, total, page: q.page, pageSize: q.pageSize };
 }

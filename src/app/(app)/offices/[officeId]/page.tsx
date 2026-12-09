@@ -7,16 +7,19 @@ import { OccupancyBar, StatPill } from "@/components/offices/occupancy";
 import { OfficeActions } from "@/components/offices/office-actions";
 import { OfficePermissions } from "@/components/offices/office-permissions";
 import { FloorFormDialog } from "@/components/offices/floor-form-dialog";
-import { getT } from "@/i18n/server";
+import { demoOfficeDescription } from "@/lib/demo/i18n";
+import { getLocale, getT } from "@/i18n/server";
 
 export default async function OfficePage({ params }: { params: Promise<{ officeId: string }> }) {
   const { officeId } = await params;
   const actor = await requireUser(`/offices/${officeId}`);
-  const office = await getOfficeSummary(officeId);
+  const locale = await getLocale();
+  const office = await getOfficeSummary(officeId, locale);
   if (!office) notFound();
   const caps = await loadOfficeCapabilities(actor, officeId);
   const free = office.total - office.occupied - office.disabled - office.reserved;
   const t = await getT("offices");
+  const description = demoOfficeDescription(office.description, locale);
 
   return (
     <div className="mx-auto max-w-6xl px-6 pb-24 pt-8">
@@ -32,7 +35,7 @@ export default async function OfficePage({ params }: { params: Promise<{ officeI
               {office.address}
             </p>
           )}
-          {office.description && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{office.description}</p>}
+          {description && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{description}</p>}
         </div>
         <OfficeActions office={office} caps={caps} />
       </div>

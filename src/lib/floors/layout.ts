@@ -7,6 +7,8 @@ import type { Actor } from "@/lib/auth/guards";
 import { normalizeSeatCode } from "@/lib/employee-key";
 import type { LayoutSaveBody } from "./ops-schema";
 import { assertGuestSeatQuota } from "@/lib/demo/guest";
+import { canonicalizeDemoLayoutBody } from "@/lib/demo/i18n";
+import { isDemoOfficeDescription } from "@/lib/demo/marker";
 
 export interface LayoutSaveResult {
   version: number;
@@ -29,9 +31,10 @@ export async function saveLayout(actor: Actor, floorId: string, body: LayoutSave
   return prisma.$transaction((tx) => applyLayoutInTransaction(tx, actor, floorId, body), { timeout: 60_000 });
 }
 
-export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, actor: Actor, floorId: string, body: LayoutSaveBody): Promise<LayoutSaveResult> {
-  const floor = await tx.floor.findUnique({ where: { id: floorId }, select: { id: true, officeId: true, version: true, name: true } });
+export async function applyLayoutInTransaction(tx: Prisma.TransactionClient, actor: Actor, floorId: string, rawBody: LayoutSaveBody): Promise<LayoutSaveResult> {
+  const floor = await tx.floor.findUnique({ where: { id: floorId }, select: { id: true, officeId: true, version: true, name: true, office: { select: { description: true } } } });
   if (!floor) throw new ApiError(404, "not_found");
+  const body = isDemoOfficeDescription(floor.office.description) ? canonicalizeDemoLayoutBody(rawBody) : rawBody;
   const bump = await tx.floor.updateMany({ where: { id: floorId, version: body.baseVersion }, data: { version: { increment: 1 } } });
   if (bump.count === 0) throw new ApiError(409, "version_conflict", { currentVersion: floor.version });
 

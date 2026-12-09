@@ -5,20 +5,25 @@ import { ApiError, apiError, parseBody } from "@/lib/api";
 import { writeAudit } from "@/lib/audit";
 import { departmentInputSchema } from "@/lib/offices/schema";
 import { paletteColor } from "@/lib/map/colors";
+import { localizeDemoDepartmentName } from "@/lib/demo/i18n";
 import { isSampleDepartment } from "@/lib/demo/mode";
+import { getLocale } from "@/i18n/server";
 
 export async function GET() {
   try {
     const gate = await gateApi({ read: true });
     if (!gate.ok) return gate.response;
-    const departments = await prisma.department.findMany({
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: { _count: { select: { employees: { where: { isActive: true } }, zones: true } } },
-    });
+    const [locale, departments] = await Promise.all([
+      getLocale(),
+      prisma.department.findMany({
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: { _count: { select: { employees: { where: { isActive: true } }, zones: true } } },
+      }),
+    ]);
     return NextResponse.json({
       departments: departments.map((d) => ({
         id: d.id,
-        name: d.name,
+        name: localizeDemoDepartmentName(d.name, locale),
         color: d.color,
         sortOrder: d.sortOrder,
         employeeCount: d._count.employees,

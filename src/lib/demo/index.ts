@@ -14,6 +14,7 @@ export interface DemoEmployee {
   employeeNo: string;
   employeeKey: string;
   name: string;
+  nameEn: string;
   department: string;
   team: string;
   title: string;
@@ -51,6 +52,7 @@ export function buildDemoDataset(): DemoDataset {
       employeeNo,
       employeeKey: accountMatchKey(employeeNo)!,
       name: person.name,
+      nameEn: person.nameEn,
       department,
       team: book.choose(dept.teams),
       title: title ?? book.choose(dept.titles),

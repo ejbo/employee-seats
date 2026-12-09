@@ -10,6 +10,14 @@ import { env } from "@/lib/env";
 import type { Actor } from "@/lib/auth/guards";
 import { effectiveOfficeRank, isAdmin } from "@/lib/permissions";
 import { actorLabel, writeAudit, writeAuditMany, type Db } from "@/lib/audit";
+import {
+  canonicalDemoDepartmentName,
+  demoEmployeeSearchKeys,
+  localizeDemoDepartment,
+  localizeDemoEmployee,
+  localizeDemoEmployeeName,
+  localizeDemoOffice,
+} from "@/lib/demo/i18n";
 import { guestOfficeAccess, guestOfficeCapabilities, isGuestAccount } from "@/lib/demo/mode";
 import { loadImportSnapshot, applyImportInTransaction } from "@/lib/import/apply";
 import { computeImportDiff } from "@/lib/import/diff";
@@ -71,8 +79,9 @@ async function moveState(db: Db, actor: Actor, input: z.infer<typeof moveInputSc
   if (!source || !target) throw new ApiError(404, "not_found");
   await requireOffice(db, actor, source.officeId, 2, t);
   await requireOffice(db, actor, target.officeId, 2, t);
+  const deptName = input.department ? canonicalDemoDepartmentName(input.department) : undefined;
   const [employees, targets] = await Promise.all([
-    db.employee.findMany({ where: { isActive: true, seat: { floorId: source.id }, ...(input.department ? { department: { name: input.department } } : {}) }, select: { id: true, employeeNo: true, name: true, seat: { select: { id: true, code: true } } }, orderBy: { id: "asc" }, take: 2001 }),
+    db.employee.findMany({ where: { isActive: true, seat: { floorId: source.id }, ...(deptName ? { department: { name: deptName } } : {}) }, select: { id: true, employeeNo: true, employeeKey: true, email: true, name: true, seat: { select: { id: true, code: true } } }, orderBy: { id: "asc" }, take: 2001 }),
     db.seat.findMany({ where: { floorId: target.id }, select: { id: true, code: true, status: true, employeeId: true }, orderBy: { id: "asc" } }),
   ]);
   if (employees.length > 2000) throw new ApiError(400, "too_many_rows", { message: t("assistant.server.tooManyPeople", { max: "2000" }) });
@@ -80,7 +89,7 @@ async function moveState(db: Db, actor: Actor, input: z.infer<typeof moveInputSc
   if (keys && new Set(keys).size !== keys.length) throw new ApiError(400, "duplicate_employee");
   const chosen = keys ? keys.map((key) => employees.find((e) => accountMatchKey(e.employeeNo) === key)) : employees;
   if (chosen.some((e) => !e)) throw new ApiError(400, "employee_not_on_source_floor", { message: t("assistant.server.notOnSourceFloor") });
-  const people = chosen.filter((e): e is (typeof employees)[number] => !!e).map((e) => ({ id: e.id, name: e.name, employeeNo: e.employeeNo, seatId: e.seat!.id, code: e.seat!.code }));
+  const people = chosen.filter((e): e is (typeof employees)[number] => !!e).map((e) => ({ id: e.id, name: localizeDemoEmployeeName(e, t.locale), employeeNo: e.employeeNo, seatId: e.seat!.id, code: e.seat!.code }));
   const plan = planMove(people, targets, input.targetSeatCodes, translatorFor(t.locale, "assistant"));
   return { ...plan, source, target, stateHash: hash({ people, targets }) };
 }
@@ -116,18 +125,57 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
   if (name === "list_offices") {
     const offices = await prisma.office.findMany({ select: { id: true, name: true, city: true, region: true, createdById: true, description: true, floors: { select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }, permissions: { where: { userId: actor.id }, select: { role: true } } }, orderBy: [{ region: "asc" }, { city: "asc" }, { sortOrder: "asc" }, { name: "asc" }] });
     const rank = (o: (typeof offices)[number]) => (actor.guest ? guestOfficeCapabilities(guestOfficeAccess(o, actor.id)).rank : effectiveOfficeRank(actor.role, o.permissions[0]?.role));
-    return { offices: offices.map((o) => ({ id: o.id, name: o.name, city: o.city, region: o.region, floors: o.floors, canManage: rank(o) >= 2 })) };
+    return {
+      offices: offices.map((o) => {
+        const loc = localizeDemoOffice(o, t.locale);
+        return { id: loc.id, name: loc.name, city: loc.city, region: loc.region, floors: o.floors, canManage: rank(o) >= 2 };
+      }),
+    };
   }
   if (name === "find_employees") {
     const input = toolSchemas.find_employees.parse(raw);
-    const where: Prisma.EmployeeWhereInput = { ...(input.query ? { OR: [{ name: { contains: input.query, mode: "insensitive" } }, { employeeNo: { contains: input.query, mode: "insensitive" } }] } : {}), ...(input.floorId ? { seat: { floorId: input.floorId } } : {}), ...(input.department ? { department: { name: input.department } } : {}) };
-    const employees = await prisma.employee.findMany({ where, select: { employeeNo: true, name: true, isActive: true, department: { select: { name: true } }, team: true, seat: { select: { code: true, floorId: true, officeId: true, floor: { select: { name: true } } } } }, orderBy: { employeeNo: "asc" }, take: input.limit + 1 });
-    return { employees: employees.slice(0, input.limit), hasMore: employees.length > input.limit };
+    const demoKeys = input.query ? demoEmployeeSearchKeys(input.query) : [];
+    const deptName = input.department ? canonicalDemoDepartmentName(input.department) : undefined;
+    const where: Prisma.EmployeeWhereInput = {
+      ...(input.query
+        ? {
+            OR: [
+              { name: { contains: input.query, mode: "insensitive" } },
+              { employeeNo: { contains: input.query, mode: "insensitive" } },
+              ...(demoKeys.length ? [{ employeeKey: { in: demoKeys } }] : []),
+            ],
+          }
+        : {}),
+      ...(input.floorId ? { seat: { floorId: input.floorId } } : {}),
+      ...(deptName ? { department: { name: deptName } } : {}),
+    };
+    const employees = await prisma.employee.findMany({ where, select: { employeeNo: true, employeeKey: true, email: true, name: true, isActive: true, department: { select: { name: true } }, team: true, seat: { select: { code: true, floorId: true, officeId: true, floor: { select: { name: true } } } } }, orderBy: { employeeNo: "asc" }, take: input.limit + 1 });
+    return {
+      employees: employees.slice(0, input.limit).map((e) => {
+        const loc = localizeDemoEmployee(e, t.locale);
+        return {
+          employeeNo: loc.employeeNo,
+          name: loc.name,
+          isActive: loc.isActive,
+          department: e.department ? localizeDemoDepartment(e.department, t.locale) : null,
+          team: loc.team,
+          seat: e.seat,
+        };
+      }),
+      hasMore: employees.length > input.limit,
+    };
   }
   if (name === "list_seats") {
     const input = toolSchemas.list_seats.parse(raw);
-    const seats = await prisma.seat.findMany({ where: { floorId: input.floorId, ...(input.freeOnly ? { status: "ACTIVE", employeeId: null } : {}) }, select: { code: true, status: true, employee: { select: { employeeNo: true, name: true } } }, orderBy: { code: "asc" }, skip: input.offset, take: input.limit + 1 });
-    return { seats: seats.slice(0, input.limit), hasMore: seats.length > input.limit };
+    const seats = await prisma.seat.findMany({ where: { floorId: input.floorId, ...(input.freeOnly ? { status: "ACTIVE", employeeId: null } : {}) }, select: { code: true, status: true, employee: { select: { employeeNo: true, employeeKey: true, email: true, name: true } } }, orderBy: { code: "asc" }, skip: input.offset, take: input.limit + 1 });
+    return {
+      seats: seats.slice(0, input.limit).map((s) => ({
+        code: s.code,
+        status: s.status,
+        employee: s.employee ? { employeeNo: s.employee.employeeNo, name: localizeDemoEmployeeName(s.employee, t.locale) } : null,
+      })),
+      hasMore: seats.length > input.limit,
+    };
   }
   if (name === "preview_roster") {
     const input = rosterInput.parse(raw), state = await rosterState(prisma, actor, input, t), d = state.diff;
@@ -143,7 +191,7 @@ export async function runAssistantTool(actor: Actor, name: AssistantTool, raw: u
   if (name === "export_seats") {
     const input = toolSchemas.export_seats.parse(raw);
     if (input.floorId) { const floor = await prisma.floor.findUnique({ where: { id: input.floorId } }); if (!floor || (input.officeId && input.officeId !== floor.officeId)) throw new ApiError(404, "not_found"); }
-    const { buffer, filename } = await buildSeatTableXlsx(input);
+    const { buffer, filename } = await buildSeatTableXlsx(input, t);
     return { download: { filename, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", base64: buffer.toString("base64") } };
   }
   if (name === "recognize_floorplan") {

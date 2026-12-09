@@ -1,5 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import type { Locale } from "@/i18n/config";
+import { getLocale } from "@/i18n/server";
+import { localizeDemoOffice } from "@/lib/demo/i18n";
 
 export interface FloorStats {
   total: number;
@@ -55,8 +58,9 @@ export async function floorStatsMap(): Promise<Map<string, FloorStats>> {
 }
 
 /** 全部办公室 + 楼层 + 座位统计（侧栏、总览页）。 */
-export async function listOfficesWithStats(): Promise<OfficeSummary[]> {
-  const [offices, stats] = await Promise.all([
+export async function listOfficesWithStats(localeArg?: Locale): Promise<OfficeSummary[]> {
+  const [locale, offices, stats] = await Promise.all([
+    localeArg ?? getLocale(),
     prisma.office.findMany({
       orderBy: [{ region: "asc" }, { city: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
       include: { floors: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, sortOrder: true } } },
@@ -64,6 +68,7 @@ export async function listOfficesWithStats(): Promise<OfficeSummary[]> {
     floorStatsMap(),
   ]);
   return offices.map((o) => {
+    const localized = localizeDemoOffice(o, locale);
     const floors: FloorSummary[] = o.floors.map((f) => ({ ...f, ...(stats.get(f.id) ?? zero()) }));
     const agg = floors.reduce(
       (acc, f) => ({
@@ -76,10 +81,10 @@ export async function listOfficesWithStats(): Promise<OfficeSummary[]> {
     );
     return {
       id: o.id,
-      region: o.region,
-      city: o.city,
-      name: o.name,
-      address: o.address,
+      region: localized.region,
+      city: localized.city,
+      name: localized.name,
+      address: localized.address,
       description: o.description,
       sortOrder: o.sortOrder,
       floors,
@@ -88,8 +93,8 @@ export async function listOfficesWithStats(): Promise<OfficeSummary[]> {
   });
 }
 
-export async function getOfficeSummary(id: string): Promise<OfficeSummary | null> {
-  const all = await listOfficesWithStats();
+export async function getOfficeSummary(id: string, localeArg?: Locale): Promise<OfficeSummary | null> {
+  const all = await listOfficesWithStats(localeArg);
   return all.find((o) => o.id === id) ?? null;
 }
 

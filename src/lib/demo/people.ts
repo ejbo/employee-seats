@@ -71,8 +71,13 @@ const EN_LAST = ["Tan", "Lim", "Ng", "Wong", "Lee", "Nair", "Goh", "Chua", "Ong"
 
 export interface DemoPerson {
   name: string;
+  nameEn: string;
   /** 邮箱本地部分（不含域名） */
   handle: string;
+}
+
+function cap(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
 }
 
 /** 生成不重名的人员（中文名 2 或 3 字；海外办公室一半英文名）。 */
@@ -109,7 +114,7 @@ export class NameBook {
       const name = `${s}${g1}${g2}`;
       if (this.used.has(name)) continue;
       this.used.add(name);
-      return { name, handle: this.uniqueHandle(`${sp}${p1}${p2}`) };
+      return { name, nameEn: `${cap(`${p1}${p2}`)} ${cap(sp)}`, handle: this.uniqueHandle(`${sp}${p1}${p2}`) };
     }
     throw new Error("NameBook: 名字用尽");
   }
@@ -121,7 +126,7 @@ export class NameBook {
       const name = `${first} ${last}`;
       if (this.used.has(name)) continue;
       this.used.add(name);
-      return { name, handle: this.uniqueHandle(`${first}.${last}`.toLowerCase()) };
+      return { name, nameEn: name, handle: this.uniqueHandle(`${first}.${last}`.toLowerCase()) };
     }
     throw new Error("NameBook: 名字用尽");
   }

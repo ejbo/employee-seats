@@ -6,7 +6,10 @@ import { writeAudit } from "@/lib/audit";
 import { getOfficeSummary } from "@/lib/offices/queries";
 import { officePatchSchema } from "@/lib/offices/schema";
 import { demoForbidden } from "@/lib/demo/guest";
+import { canonicalizeDemoOfficePatch, localizeDemoOffice } from "@/lib/demo/i18n";
+import { isDemoOfficeDescription } from "@/lib/demo/marker";
 import { guestOfficeAccess } from "@/lib/demo/mode";
+import { getLocale } from "@/i18n/server";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,11 +32,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const { id } = await params;
     const gate = await gateApi({ role: "ADMIN" });
     if (!gate.ok) return gate.response;
-    const patch = await parseBody(req, officePatchSchema);
+    const rawPatch = await parseBody(req, officePatchSchema);
     const before = await prisma.office.findUnique({ where: { id } });
     if (!before) throw new ApiError(404, "not_found");
     // 演示访客只能改自己建的办公室（示例办公室的名称、描述是重置时认它们的依据）。
     if (gate.actor.guest && guestOfficeAccess(before, gate.actor.id) !== "own") throw demoForbidden();
+    const patch = isDemoOfficeDescription(before.description) ? canonicalizeDemoOfficePatch(rawPatch) : rawPatch;
     const office = await prisma.office.update({ where: { id }, data: patch });
     await writeAudit(prisma, gate.actor, {
       action: "office.update",
@@ -45,7 +49,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       // i18n-exempt: audit summary, stored in the log as written (CLAUDE.md › i18n)
       summary: `修改办公室 ${office.name}`,
     });
-    return NextResponse.json({ office });
+    return NextResponse.json({ office: localizeDemoOffice(office, await getLocale()) });
   } catch (e) {
     return apiError(e);
   }

@@ -7,6 +7,7 @@
  */
 import { createContext, useCallback, useContext, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useSWRConfig } from "swr";
 import { htmlLang, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, type Locale } from "./config";
 import { createTranslator, type At, type Dictionary, type Messages, type Namespace, type Translator } from "./core";
 import { createFormat, type Format } from "./format";
@@ -52,17 +53,19 @@ export function writeLocaleCookie(locale: Locale): void {
   document.cookie = `${LOCALE_COOKIE}=${locale}; path=${path}; max-age=${LOCALE_COOKIE_MAX_AGE}; samesite=lax${secure}`;
 }
 
-/** Switch language: cookie + `<html lang>` now, then re-render the server components for the same URL. */
+/** Switch language: cookie + `<html lang>` now, then re-render the server components and revalidate SWR caches. */
 export function useSetLocale(): { setLocale: (locale: Locale) => void; pending: boolean } {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [pending, startTransition] = useTransition();
   const setLocale = useCallback(
     (locale: Locale) => {
       writeLocaleCookie(locale);
       document.documentElement.lang = htmlLang(locale);
+      void mutate(() => true);
       startTransition(() => router.refresh());
     },
-    [router],
+    [mutate, router],
   );
   return { setLocale, pending };
 }

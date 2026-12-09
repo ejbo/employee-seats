@@ -7,7 +7,9 @@ import { isAdmin } from "@/lib/permissions";
 import { hasBlockingProblems, ImportFileError, mappingProblems, parsePastedTable, parseUpload, type ParseResult, type TableOptions } from "@/lib/import/parse";
 import { computeImportDiff, type ImportMode, type ImportT } from "@/lib/import/diff";
 import { loadImportSnapshot } from "@/lib/import/apply";
-import { getT } from "@/i18n/server";
+import { canonicalizeDemoImportRows, localizeDemoImportDiff } from "@/lib/demo/i18n";
+import { isDemoOfficeDescription } from "@/lib/demo/marker";
+import { getLocale, getT } from "@/i18n/server";
 
 export const runtime = "nodejs";
 
@@ -37,8 +39,10 @@ export async function POST(req: Request) {
     if (!officeId) throw new ApiError(400, "invalid_input", { message: t("request.missingOffice") });
     const gate = await gateApi({ office: officeId, need: "MANAGER" });
     if (!gate.ok) return gate.response;
-    const office = await prisma.office.findUnique({ where: { id: officeId }, select: { id: true } });
+    const office = await prisma.office.findUnique({ where: { id: officeId }, select: { id: true, description: true } });
     if (!office) throw new ApiError(404, "not_found");
+    const isDemo = isDemoOfficeDescription(office.description);
+    const locale = await getLocale();
 
     const opts: TableOptions = { columns: readColumns(form.get("columns"), t) as TableOptions["columns"], headerRow: form.get("headerRow") !== "0" };
     const file = form.get("file");
@@ -72,12 +76,14 @@ export async function POST(req: Request) {
       parsed.rows = parsed.rows.map((row) => ({ ...row, floor: row.floor || floor.name }));
     }
 
+    if (isDemo) parsed.rows = canonicalizeDemoImportRows(parsed.rows);
     const problems = mappingProblems(parsed.columns);
     const base = { officeId, mode, rows: parsed.rows, matched: parsed.matched, unknownHeaders: parsed.unknownHeaders, headers: parsed.headers, columns: parsed.columns, sample: parsed.sample, problems };
     if (parsed.rows.length === 0 || hasBlockingProblems(problems)) return NextResponse.json({ ...base, diff: null });
 
     const snapshot = await loadImportSnapshot(prisma, officeId);
-    const diff = computeImportDiff({ rows: parsed.rows, mode, snapshot, actorIsAdmin: isAdmin(gate.actor.role) && !gate.actor.guest, t });
+    const rawDiff = computeImportDiff({ rows: parsed.rows, mode, snapshot, actorIsAdmin: isAdmin(gate.actor.role) && !gate.actor.guest, t });
+    const diff = isDemo ? localizeDemoImportDiff(rawDiff, locale) : rawDiff;
     return NextResponse.json({ ...base, diff });
   } catch (e) {
     return apiError(e);
